@@ -50,7 +50,17 @@ export type DocumentSetBackgroundCommand = {
   parameters: DocumentSetBackgroundParams;
 };
 
-export type PublicCommand = ShapeCreateCommand | TextCreateCommand | DocumentSetBackgroundCommand;
+export interface ObjectMoveParams {
+  /** Objects to move together (relative positions are preserved). */
+  objectIds: string[];
+  /** Translation in document pixels. */
+  dx: number;
+  dy: number;
+}
+
+export type ObjectMoveCommand = { operation: "object.move"; parameters: ObjectMoveParams };
+
+export type PublicCommand = ShapeCreateCommand | TextCreateCommand | DocumentSetBackgroundCommand | ObjectMoveCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

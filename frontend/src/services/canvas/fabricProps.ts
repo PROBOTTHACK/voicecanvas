@@ -20,17 +20,17 @@ export const DEFAULT_STROKE_WIDTH = 1;
 export const SELECTION_ACCENT = "#6366F1";
 
 /**
- * Interaction state shared by every object. VC-004a: objects are selectable
- * (accent border, no handles) but movement, scaling and rotation stay locked
- * until the matching gesture -> command paths exist (VC-004b/c). Skew and flip
- * are locked permanently: the model has no skew or flip.
+ * Interaction state shared by every object. Objects are selectable and
+ * draggable (VC-004b; a locked model object stays immovable, see `baseProps`).
+ * Scaling and rotation stay locked and handles hidden until VC-004c. Skew and
+ * flip are locked permanently: the model has no skew or flip.
  */
 export const INTERACTION_PROPS = {
   selectable: true,
   evented: true,
   hasControls: false,
-  lockMovementX: true,
-  lockMovementY: true,
+  lockMovementX: false,
+  lockMovementY: false,
   lockScalingX: true,
   lockScalingY: true,
   lockRotation: true,
@@ -40,7 +40,8 @@ export const INTERACTION_PROPS = {
   borderColor: SELECTION_ACCENT,
   borderScaleFactor: 1.5,
   padding: 0,
-  hoverCursor: "pointer",
+  hoverCursor: "move",
+  moveCursor: "move",
 } as const;
 
 type InteractionProps = Pick<RectProps, keyof typeof INTERACTION_PROPS>;
@@ -84,6 +85,9 @@ export function baseProps(object: CanvasObject): BaseProps {
     strokeWidth: hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0,
     strokeUniform: true,
     ...INTERACTION_PROPS,
+    // A locked object can still be selected, but never dragged.
+    lockMovementX: object.locked,
+    lockMovementY: object.locked,
   };
 }
 

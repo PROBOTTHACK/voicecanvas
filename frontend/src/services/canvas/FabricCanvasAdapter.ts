@@ -1,8 +1,9 @@
 import { ActiveSelection, cache, Canvas, Textbox, type FabricObject } from "fabric";
-import type { CommandStatus, TextSyncLayoutParams } from "../../features/commands/types";
+import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
+import { moveDelta } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
@@ -25,10 +26,26 @@ export interface FabricCanvasAdapterOptions {
    * changes the adapter applies itself (`applySelection`, reconcile).
    */
   onSelectionChanged?: (ids: string[]) => void;
+  /**
+   * Called once per completed canvas gesture (deferred to a microtask, outside
+   * Fabric's mouse-up handling) with the document command it produced.
+   * Anything but "success" makes the adapter revert the objects to the model.
+   */
+  onGestureCommitted?: (command: PublicCommand) => CommandStatus;
 }
 
-/** Multi-selection: movable/deletable later (VC-004b/d); never resized or rotated as a group. */
-const GROUP_SELECTION_PROPS = { ...INTERACTION_PROPS, hasControls: false } as const;
+/** Multi-selection: movable (delete in VC-004d); never resized or rotated as a group. */
+const groupSelectionProps = (lockMovement: boolean) =>
+  ({ ...INTERACTION_PROPS, hasControls: false, lockMovementX: lockMovement, lockMovementY: lockMovement }) as const;
+
+/** A canvas gesture in progress, from Fabric's `before:transform` to its end. */
+interface Gesture {
+  /** Objects being transformed (stable IDs, layer order). */
+  ids: string[];
+  /** History head when the gesture started; a different head at commit = stale. */
+  startHead: string | null;
+  cancelled: boolean;
+}
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -44,8 +61,9 @@ const isText = (object: CanvasObject): object is TextObject => object.type === "
  * Model -> canvas: `reconcile()` diffs the document by object ID and updates
  * Fabric. Fabric objects are never treated as the document. Renderer-derived
  * text layout flows back only as `text.sync_layout` measurements tagged with
- * the rendered revision/operation. Selection syncs both ways by document ID;
- * gestures (VC-004b/c) will respect `isApplyingModel`.
+ * the rendered revision/operation. Selection syncs both ways by document ID.
+ * A completed drag becomes exactly one `object.move` command; Fabric is never
+ * the source of truth for where an object is.
  */
 export class FabricCanvasAdapter {
   private readonly root: HTMLDivElement;
@@ -62,6 +80,8 @@ export class FabricCanvasAdapter {
   private dprQuery: MediaQueryList | null = null;
   private applyingModel = false;
   private disposed = false;
+  private gesture: Gesture | null = null;
+  private readonly fabricListeners: (() => void)[] = [];
 
   constructor(host: HTMLElement, options: FabricCanvasAdapterOptions = {}) {
     this.options = options;
@@ -84,6 +104,17 @@ export class FabricCanvasAdapter {
     this.canvas.on("selection:created", this.handleFabricSelection);
     this.canvas.on("selection:updated", this.handleFabricSelection);
     this.canvas.on("selection:cleared", this.handleFabricSelection);
+    this.fabricListeners.push(
+      this.canvas.on("before:transform", ({ transform }) => this.beginGesture(transform.target)),
+      this.canvas.on("object:modified", ({ transform, action, target }) =>
+        this.endGesture(target, transform?.original, action),
+      ),
+      this.canvas.on("mouse:up", () => {
+        this.gesture = null; // click without movement: no object:modified, nothing to commit
+      }),
+    );
+    // Capture phase: runs before the editor's Escape-clears-selection shortcut.
+    window.addEventListener("keydown", this.handleKeyDown, true);
     this.watchDevicePixelRatio();
     document.fonts.addEventListener("loadingdone", this.handleFontsLoaded);
   }
@@ -185,7 +216,7 @@ export class FabricCanvasAdapter {
         this.canvas.setActiveObject(objects[0]);
       } else if (objects.length > 1) {
         const group = new ActiveSelection(objects, { canvas: this.canvas });
-        group.set(GROUP_SELECTION_PROPS);
+        group.set(groupSelectionProps(this.anyLocked(wanted)));
         this.canvas.setActiveObject(group);
       }
     } finally {
@@ -196,9 +227,107 @@ export class FabricCanvasAdapter {
 
   private readonly handleFabricSelection = (): void => {
     const active = this.canvas.getActiveObject();
-    if (active instanceof ActiveSelection) active.set(GROUP_SELECTION_PROPS);
+    if (active instanceof ActiveSelection) active.set(groupSelectionProps(this.anyLocked(this.activeObjectIds())));
     if (this.applyingModel || this.disposed) return;
     this.options.onSelectionChanged?.(this.activeObjectIds());
+  };
+
+  private anyLocked(ids: readonly string[]): boolean {
+    return ids.some((id) => this.modelById.get(id)?.locked === true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Gestures (canvas -> model): one command per completed gesture
+  // -------------------------------------------------------------------------
+
+  /** True between the start of a canvas transform and its end (diagnostics). */
+  isGestureActive(): boolean {
+    return this.gesture !== null;
+  }
+
+  /** Document IDs a Fabric transform target stands for (a single object or a group), in layer order. */
+  private idsOfTarget(target: FabricObject): string[] {
+    const members = new Set<FabricObject>(target instanceof ActiveSelection ? target.getObjects() : [target]);
+    return this.renderedObjectIds().filter((id) => {
+      const fabricObject = this.fabricById.get(id);
+      return fabricObject !== undefined && members.has(fabricObject);
+    });
+  }
+
+  private beginGesture(target: FabricObject): void {
+    if (this.applyingModel || this.disposed) return;
+    this.gesture = {
+      ids: this.idsOfTarget(target),
+      startHead: this.current?.basis.sourceOperationId ?? null,
+      cancelled: false,
+    };
+  }
+
+  /**
+   * Fabric's `object:modified`: fires at most once per gesture, and only if
+   * something changed. Cancelled gestures and anything but a drag (scaling and
+   * rotation are locked until VC-004c) are reverted to the model; a drag
+   * becomes one `object.move`, committed in a microtask.
+   */
+  private endGesture(
+    target: FabricObject,
+    original: { left: number; top: number } | undefined,
+    action: string | undefined,
+  ): void {
+    const gesture = this.gesture;
+    this.gesture = null;
+    if (this.applyingModel || this.disposed || !gesture || gesture.ids.length === 0) return;
+    if (gesture.cancelled || !original || action !== "drag") {
+      this.reapplyModel(gesture.ids);
+      return;
+    }
+    const delta = moveDelta(target, original);
+    queueMicrotask(() => this.commitMove(gesture, delta.dx, delta.dy));
+  }
+
+  private commitMove(gesture: Gesture, dx: number, dy: number): void {
+    if (this.disposed) return;
+    // The history head moved during the drag (undo/redo/another edit): the
+    // gesture was computed against an outdated document. Discard it.
+    if ((this.current?.basis.sourceOperationId ?? null) !== gesture.startHead) {
+      this.reapplyModel(gesture.ids);
+      return;
+    }
+    const status = this.options.onGestureCommitted?.({
+      operation: "object.move",
+      parameters: { objectIds: gesture.ids, dx, dy },
+    });
+    // On success the store changed and reconcile already re-rendered from the
+    // model. Otherwise (no-op, rejected, failed) the store is unchanged, so
+    // put Fabric back to the model explicitly.
+    if (status !== "success") this.reapplyModel(gesture.ids);
+  }
+
+  /** Re-applies the model to the given objects (after a cancelled/stale/unapplied gesture). */
+  private reapplyModel(ids: readonly string[]): void {
+    if (this.disposed) return;
+    const affected = new Set(ids);
+    const restoreSelection = this.releaseGroupSelectionIf((id) => affected.has(id));
+    this.applyingModel = true;
+    try {
+      for (const id of ids) {
+        const fabricObject = this.fabricById.get(id);
+        const model = this.modelById.get(id);
+        if (fabricObject && model && !updateFabricObject(fabricObject, model)) this.replaceInPlace(model, fabricObject);
+      }
+    } finally {
+      this.applyingModel = false;
+    }
+    restoreSelection();
+    this.canvas.requestRenderAll();
+  }
+
+  /** Escape during a gesture cancels it (and is consumed so it doesn't also clear the selection). */
+  private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || this.disposed || !this.gesture || this.gesture.cancelled) return;
+    event.preventDefault();
+    this.gesture.cancelled = true;
+    this.canvas.endCurrentTransform(); // public API; fires object:modified if anything had moved
   };
 
   /**
@@ -237,7 +366,9 @@ export class FabricCanvasAdapter {
     for (const [id, fabricObject] of this.fabricById) {
       if (!(fabricObject instanceof Textbox)) continue;
       const { width, height } = fabricObject;
-      metrics.push({ id, width, height, left: fabricObject.left - width / 2, top: fabricObject.top - height / 2 });
+      // getCenterPoint() is absolute even while grouped (left/top would be group-relative).
+      const center = fabricObject.getCenterPoint();
+      metrics.push({ id, width, height, left: center.x - width / 2, top: center.y - height / 2 });
     }
     return metrics;
   }
@@ -359,6 +490,9 @@ export class FabricCanvasAdapter {
     this.disposed = true;
     this.measurementGeneration += 1; // invalidate any pending measurement
     document.fonts.removeEventListener("loadingdone", this.handleFontsLoaded);
+    window.removeEventListener("keydown", this.handleKeyDown, true);
+    for (const dispose of this.fabricListeners.splice(0)) dispose();
+    this.gesture = null;
     this.canvas.off("selection:created", this.handleFabricSelection);
     this.canvas.off("selection:updated", this.handleFabricSelection);
     this.canvas.off("selection:cleared", this.handleFabricSelection);

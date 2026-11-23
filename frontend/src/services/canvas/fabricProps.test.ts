@@ -60,14 +60,15 @@ describe("baseProps", () => {
     expect(baseProps({ ...rect, stroke: "#FF0000", strokeWidth: 6 })).toMatchObject({ strokeWidth: 6 });
   });
 
-  it("VC-004a: selectable with accent border, no handles, transforms locked, skew/flip locked", () => {
+  it("VC-004b: draggable with accent border, no handles; scale/rotate/skew/flip locked", () => {
     for (const object of [rect, circle]) {
       expect(baseProps(object)).toMatchObject({
         selectable: true,
         evented: true,
         hasControls: false,
-        lockMovementX: true,
-        lockMovementY: true,
+        lockMovementX: false,
+        lockMovementY: false,
+        hoverCursor: "move",
         lockScalingX: true,
         lockScalingY: true,
         lockRotation: true,
@@ -77,6 +78,10 @@ describe("baseProps", () => {
         borderColor: "#6366F1",
       });
     }
+  });
+
+  it("a locked model object can be selected but not dragged", () => {
+    expect(baseProps({ ...rect, locked: true })).toMatchObject({ selectable: true, lockMovementX: true, lockMovementY: true });
   });
 });
 
@@ -151,7 +156,7 @@ describe("textboxProps", () => {
   });
 
   it("text is selectable but never editable on the canvas; transforms locked in VC-004a", () => {
-    expect(textboxProps(text)).toMatchObject({ selectable: true, evented: true, editable: false, hasControls: false, lockMovementX: true });
+    expect(textboxProps(text)).toMatchObject({ selectable: true, evented: true, editable: false, hasControls: false, lockMovementX: false });
   });
 
   it("defaults optional typography", () => {

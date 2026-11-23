@@ -222,6 +222,55 @@ describe("selection in history", () => {
   });
 });
 
+describe("object.move via dispatcher", () => {
+  const move = (objectIds: string[], dx: number, dy: number, origin: "canvas" | "ui" | "voice" = "canvas") =>
+    dispatchCommand({ command: { operation: "object.move", parameters: { objectIds, dx, dy } }, origin });
+
+  it("canvas gestures may move; one history entry; selection recorded", () => {
+    const a = createRect().targetIds[0];
+    const b = createText().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a, b] });
+    const before = state();
+
+    const result = move([a, b], 40, -10);
+    expect(result).toMatchObject({ status: "success", origin: "canvas", operation: "object.move", targetIds: [a, b] });
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+    expect(state().documentRevision).toBe(before.documentRevision + 1);
+    const entry = state().history.past.at(-1)!;
+    expect(entry).toMatchObject({ operation: "object.move", origin: "canvas", selectionBefore: [a, b], selectionAfter: [a, b] });
+    expect(state().selectedObjectIds).toEqual([a, b]);
+  });
+
+  it("undo/redo restore positions and selection exactly", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    const original = state().document;
+    move([a], 25, 35);
+    const moved = state().document;
+
+    useEditorStore.setState({ selectedObjectIds: [] });
+    undo();
+    expect(state().document).toBe(original);
+    expect(state().selectedObjectIds).toEqual([a]);
+    redo();
+    expect(state().document).toBe(moved);
+    expect(state().selectedObjectIds).toEqual([a]);
+  });
+
+  it("a zero move is skipped: no entry, no revision change", () => {
+    const a = createRect().targetIds[0];
+    const before = state();
+    expect(move([a], 0, 0).status).toBe("skipped");
+    expect(state().history).toBe(before.history);
+    expect(state().documentRevision).toBe(before.documentRevision);
+  });
+
+  it("voice cannot move objects (AI allowlist empty)", () => {
+    const a = createRect().targetIds[0];
+    expect(move([a], 5, 5, "voice")).toMatchObject({ status: "rejected" });
+  });
+});
+
 describe("dispatchInternal: text.sync_layout", () => {
   it("updates height without creating a history entry and amends the source entry", () => {
     const created = createText();

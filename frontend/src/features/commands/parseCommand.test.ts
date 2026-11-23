@@ -34,12 +34,16 @@ describe("parsePublicCommand", () => {
 
 describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
-    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "shape.create", "text.create"]);
+    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "object.move", "shape.create", "text.create"]);
   });
 
   it("keeps the AI allowlist separate from the UI registry and empty until granted", () => {
     expect(AI_OPERATION_ALLOWLIST).toEqual([]);
     expect(ORIGIN_PERMISSIONS.voice).toBe(AI_OPERATION_ALLOWLIST);
     expect(ORIGIN_PERMISSIONS.ui).toEqual(PUBLIC_OPERATIONS);
+  });
+
+  it("canvas gestures may only send the transforms they produce", () => {
+    expect(ORIGIN_PERMISSIONS.canvas).toEqual(["object.move"]);
   });
 });

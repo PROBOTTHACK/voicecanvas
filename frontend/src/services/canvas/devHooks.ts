@@ -5,6 +5,7 @@ export interface VoiceCanvasDebugHook {
   renderedObjectIds(): string[];
   renderedTextMetrics(): { id: string; width: number; height: number; left: number; top: number }[];
   activeObjectIds(): string[];
+  gestureActive(): boolean;
 }
 
 declare global {
@@ -20,6 +21,7 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     renderedObjectIds: () => adapter.renderedObjectIds(),
     renderedTextMetrics: () => adapter.renderedTextMetrics(),
     activeObjectIds: () => adapter.activeObjectIds(),
+    gestureActive: () => adapter.isGestureActive(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

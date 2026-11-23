@@ -1,6 +1,6 @@
-import { dispatchInternal } from "../../features/commands/dispatch";
+import { dispatchCommand, dispatchInternal } from "../../features/commands/dispatch";
 import { headOperationId } from "../../features/commands/history";
-import type { CommandStatus, TextSyncLayoutParams } from "../../features/commands/types";
+import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import { setSelection } from "../../features/selection/selection";
 import type { EditorState } from "../../store/editorStore";
 import type { RenderBasis } from "./FabricCanvasAdapter";
@@ -22,6 +22,14 @@ export function needsReconcile(state: EditorState, previous: EditorState): boole
 /** Sends renderer text measurements through the trusted internal command path. */
 export function syncTextLayout(parameters: TextSyncLayoutParams): CommandStatus {
   return dispatchInternal({ command: { operation: "text.sync_layout", parameters }, origin: "canvas" }).status;
+}
+
+/**
+ * A completed canvas gesture -> one public command with origin "canvas"
+ * (parsed, permission-checked, validated and recorded like any other edit).
+ */
+export function commitCanvasGesture(command: PublicCommand): CommandStatus {
+  return dispatchCommand({ command, origin: "canvas" }).status;
 }
 
 /** User selection on the canvas -> store (selection-only: no history, no revision). */

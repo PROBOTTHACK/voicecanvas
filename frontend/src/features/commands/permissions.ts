@@ -9,14 +9,14 @@ import type { CommandOrigin, PublicOperation } from "./types";
 export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
 
 /**
- * Public operations each origin may dispatch. Canvas gestures get their
- * operations (move/resize/rotate) in VC-004; renderer-internal operations go
- * through `dispatchInternal`, not this table.
+ * Public operations each origin may dispatch. Canvas gestures may only send
+ * the transforms they produce (move now; resize/rotate in VC-004c).
+ * Renderer-internal operations go through `dispatchInternal`, not this table.
  */
 export const ORIGIN_PERMISSIONS: Readonly<Record<CommandOrigin, readonly PublicOperation[]>> = {
   ui: PUBLIC_OPERATIONS,
   voice: AI_OPERATION_ALLOWLIST,
-  canvas: [],
+  canvas: ["object.move"],
 };
 
 const ORIGIN_LABELS: Record<CommandOrigin, string> = {

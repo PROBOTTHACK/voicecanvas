@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
 import {
+  commitCanvasGesture,
   needsReconcile,
   needsSelectionSync,
   renderBasisOf,
@@ -33,6 +34,7 @@ export function CanvasStage() {
     const adapter = new FabricCanvasAdapter(host, {
       onTextLayoutMeasured: syncTextLayout,
       onSelectionChanged: selectFromCanvas,
+      onGestureCommitted: commitCanvasGesture,
     });
     adapterRef.current = adapter;
     const initial = useEditorStore.getState();

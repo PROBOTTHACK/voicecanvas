@@ -23,6 +23,16 @@ Logical names; payload schemas must stay consistent app-wide. **Not all in Sprin
 }
 ```
 
+## Implemented operations (parameters)
+| Operation | Parameters | Notes |
+|---|---|---|
+| `shape.create` | `shape` (rectangle\|circle), optional `x, y, width, height, rotation, opacity, fill, stroke, strokeWidth, cornerRadius` | Centered when x/y omitted |
+| `text.create` | optional `text, x, y, width, rotation, opacity, fill, fontFamily, fontSize, fontWeight, fontStyle, textAlign, lineHeight, letterSpacing` | Height is measured by the renderer |
+| `document.set_background` | `color` (#RGB/#RRGGBB) | |
+| `object.move` | `objectIds: string[]`, `dx`, `dy` (document px) | Relative translation; same delta for all targets; atomic; zero delta = no-op. Allowed from UI and canvas gestures (not yet from voice). |
+
+Internal (never public / never in the AI allowlist): `text.sync_layout`.
+
 ## Validation
 Reject: unknown operation, missing params, negative/zero dimensions, out-of-limit sizes, invalid colors, unsupported types, unknown/deleted object IDs, invalid group relationships. Enforce sane canvas/object limits.
 

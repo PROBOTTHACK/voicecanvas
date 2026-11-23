@@ -2,10 +2,12 @@ import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import type { CanvasObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
+import { BackgroundField } from "./BackgroundField";
 
 /**
- * Contextual properties. Read-only until the command engine lands (VC-003/004);
- * edits will dispatch commands, never mutate the store directly.
+ * Contextual properties. Edits dispatch commands, never mutate the store
+ * directly. Only the document background is editable so far; object fields
+ * become editable with VC-004.
  */
 export function PropertiesPanel() {
   const document = useEditorStore(selectDocument);
@@ -18,8 +20,8 @@ export function PropertiesPanel() {
         <dl className="space-y-2">
           <Field label="Name" value={document.name} />
           <Field label="Size" value={`${document.width} × ${document.height} px`} />
-          <Field label="Background" value={document.background.toUpperCase()} swatch={document.background} />
         </dl>
+        <BackgroundField color={document.background} />
       </PanelSection>
     );
   }

@@ -1,30 +1,42 @@
 import { useState } from "react";
 import { Circle, MousePointer2, Square, Type, type LucideIcon } from "lucide-react";
 import { dispatchCommand } from "../../features/commands/dispatch";
-import type { ShapeCreateParams } from "../../features/commands/types";
+import type { CommandResult, PublicCommand } from "../../features/commands/types";
 import { IconButton } from "../ui/IconButton";
 
 type ToolDefinition =
   | { kind: "mode"; id: "select"; label: string; icon: LucideIcon }
-  | { kind: "insert-shape"; id: ShapeCreateParams["shape"]; label: string; icon: LucideIcon }
-  | { kind: "disabled"; id: "text"; label: string; icon: LucideIcon };
+  | { kind: "insert"; id: "rectangle" | "circle" | "text"; label: string; icon: LucideIcon; command: PublicCommand };
 
 const TOOLS: ToolDefinition[] = [
   { kind: "mode", id: "select", label: "Select", icon: MousePointer2 },
-  { kind: "insert-shape", id: "rectangle", label: "Rectangle", icon: Square },
-  { kind: "insert-shape", id: "circle", label: "Circle", icon: Circle },
-  { kind: "disabled", id: "text", label: "Text", icon: Type }, // enabled in M4
+  {
+    kind: "insert",
+    id: "rectangle",
+    label: "Rectangle",
+    icon: Square,
+    command: { operation: "shape.create", parameters: { shape: "rectangle" } },
+  },
+  {
+    kind: "insert",
+    id: "circle",
+    label: "Circle",
+    icon: Circle,
+    command: { operation: "shape.create", parameters: { shape: "circle" } },
+  },
+  { kind: "insert", id: "text", label: "Text", icon: Type, command: { operation: "text.create", parameters: {} } },
 ];
 
 /**
- * Select is the only mode. Shape buttons are one-click insert actions: they
- * dispatch `shape.create` with defaults, and the engine centers the shape.
+ * Select is the only mode. Rectangle/Circle/Text are one-click insert actions:
+ * they dispatch a create command with defaults, and the engine centers the
+ * object.
  */
 export function CanvasToolbar() {
   const [status, setStatus] = useState<string | null>(null);
 
-  const insertShape = (shape: ShapeCreateParams["shape"]) => {
-    const result = dispatchCommand({ command: { operation: "shape.create", parameters: { shape } }, origin: "ui" });
+  const insert = (command: PublicCommand) => {
+    const result: CommandResult = dispatchCommand({ command, origin: "ui" });
     setStatus(result.status === "success" ? null : result.message);
   };
 
@@ -37,8 +49,7 @@ export function CanvasToolbar() {
             icon={tool.icon}
             label={tool.label}
             active={tool.kind === "mode"}
-            disabled={tool.kind === "disabled"}
-            onClick={tool.kind === "insert-shape" ? () => insertShape(tool.id) : undefined}
+            onClick={tool.kind === "insert" ? () => insert(tool.command) : undefined}
             className="w-full"
           />
         ))}

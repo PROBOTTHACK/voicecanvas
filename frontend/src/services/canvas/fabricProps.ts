@@ -1,5 +1,6 @@
-import type { EllipseProps, RectProps } from "fabric";
-import type { CanvasObject, CircleObject, RectangleObject } from "../../types/document";
+import type { EllipseProps, RectProps, TextboxProps } from "fabric";
+import { DEFAULT_TEXT } from "../../features/document/defaults";
+import type { CanvasObject, CircleObject, RectangleObject, TextObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -32,13 +33,21 @@ type BaseProps = Pick<
   | "evented"
 >;
 
+/**
+ * Center point for a box whose top-left is (x, y). Text uses its *rendered*
+ * size here, so its top-left stays exactly at the model's x/y even when the
+ * measured width/height differ from the model.
+ */
+export function centerFor(x: number, y: number, width: number, height: number): { left: number; top: number } {
+  return { left: x + width / 2, top: y + height / 2 };
+}
+
 export function baseProps(object: CanvasObject): BaseProps {
   const hasStroke = object.stroke !== undefined;
   return {
     originX: "center",
     originY: "center",
-    left: object.x + object.width / 2,
-    top: object.y + object.height / 2,
+    ...centerFor(object.x, object.y, object.width, object.height),
     angle: object.rotation,
     opacity: object.opacity,
     visible: object.visible,
@@ -73,4 +82,47 @@ export function ellipseProps(circle: CircleObject): EllipseFabricProps {
     rx: circle.width / 2,
     ry: circle.height / 2,
   };
+}
+
+export type TextboxFabricProps = Omit<BaseProps, "left" | "top"> &
+  Pick<
+    TextboxProps,
+    | "width"
+    | "fontFamily"
+    | "fontSize"
+    | "fontWeight"
+    | "fontStyle"
+    | "textAlign"
+    | "lineHeight"
+    | "charSpacing"
+    | "splitByGrapheme"
+  > & {
+    /** IText class property (not part of TextboxProps). */
+    editable: boolean;
+  };
+
+/**
+ * Textbox props, excluding position: text position is set by the adapter from
+ * the rendered size (see `centerFor`). Fabric `charSpacing` is in 1/1000 em.
+ */
+export function textboxProps(text: TextObject): TextboxFabricProps {
+  const { left: _left, top: _top, ...base } = baseProps(text);
+  return {
+    ...base,
+    width: text.width,
+    fontFamily: text.fontFamily,
+    fontSize: text.fontSize,
+    fontWeight: text.fontWeight,
+    fontStyle: text.fontStyle ?? "normal",
+    textAlign: text.textAlign ?? "left",
+    lineHeight: text.lineHeight ?? DEFAULT_TEXT.lineHeight,
+    charSpacing: ((text.letterSpacing ?? 0) * 1000) / text.fontSize,
+    splitByGrapheme: false, // wrap at words; long words grow the box (synced to the model)
+    editable: false, // no on-canvas text editing until VC-004+
+  };
+}
+
+/** CSS font shorthand used to load/check a text object's font. */
+export function fontSpec(text: TextObject): string {
+  return `${text.fontStyle ?? "normal"} ${text.fontWeight} ${text.fontSize}px "${text.fontFamily}"`;
 }

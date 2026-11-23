@@ -1,25 +1,59 @@
-import { Canvas, type FabricObject } from "fabric";
-import type { CanvasDocument, CanvasObject } from "../../types/document";
+import { cache, Canvas, Textbox, type FabricObject } from "fabric";
+import type { CommandStatus, TextSyncLayoutParams } from "../../features/commands/types";
+import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
-import { createFabricObject, updateFabricObject } from "./objectMapping";
+import { fontSpec } from "./fabricProps";
+import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
+import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
+
+/** Which store state a reconcile rendered; measurements are tagged with it. */
+export interface RenderBasis {
+  revision: number;
+  /** History head at render time (the operation that produced this document). */
+  sourceOperationId: string | null;
+}
+
+export interface FabricCanvasAdapterOptions {
+  /**
+   * Called (asynchronously, never inside a store notification) with renderer
+   * text measurements to sync into the model. Returns the command status.
+   */
+  onTextLayoutMeasured?: (parameters: TextSyncLayoutParams) => CommandStatus;
+}
+
+interface RenderSnapshot {
+  doc: CanvasDocument;
+  basis: RenderBasis;
+}
+
+const isText = (object: CanvasObject): object is TextObject => object.type === "text";
 
 /**
  * The only bridge between the document model and Fabric.js.
  * Model -> canvas: `reconcile()` diffs the document by object ID and updates
- * Fabric. Fabric objects are never treated as the document. Canvas -> model
- * (gesture sync) arrives in VC-004 and will respect `isApplyingModel`.
+ * Fabric. Fabric objects are never treated as the document. Renderer-derived
+ * text layout flows back only as `text.sync_layout` measurements tagged with
+ * the rendered revision/operation. Canvas gestures arrive in VC-004 and will
+ * respect `isApplyingModel`.
  */
 export class FabricCanvasAdapter {
   private readonly root: HTMLDivElement;
   private readonly canvas: Canvas;
+  private readonly options: FabricCanvasAdapterOptions;
   private readonly fabricById = new Map<string, FabricObject>();
   private readonly modelById = new Map<string, CanvasObject>();
+  /** objectId -> signature of the last measurement that should not be resent. */
+  private readonly lastSentLayout = new Map<string, string>();
+  private current: RenderSnapshot | null = null;
+  private measurementGeneration = 0;
+  private fontsChanged = false;
   private viewport: Viewport | null = null;
   private dprQuery: MediaQueryList | null = null;
   private applyingModel = false;
   private disposed = false;
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, options: FabricCanvasAdapterOptions = {}) {
+    this.options = options;
     // Own root element per adapter: StrictMode/HMR can mount a new adapter
     // while the previous one is still disposing asynchronously.
     this.root = document.createElement("div");
@@ -34,6 +68,7 @@ export class FabricCanvasAdapter {
       enableRetinaScaling: true,
     });
     this.watchDevicePixelRatio();
+    document.fonts.addEventListener("loadingdone", this.handleFontsLoaded);
   }
 
   /** True while the adapter itself is writing to Fabric (event handlers must ignore). */
@@ -41,9 +76,14 @@ export class FabricCanvasAdapter {
     return this.applyingModel;
   }
 
-  /** Brings the Fabric scene in line with the document. Idempotent. */
-  reconcile(doc: CanvasDocument): void {
+  /**
+   * Brings the Fabric scene in line with the document. Idempotent. `basis`
+   * identifies the store state being rendered; any newer reconcile supersedes
+   * pending text measurements taken against an older one.
+   */
+  reconcile(doc: CanvasDocument, basis: RenderBasis): void {
     if (this.disposed) return;
+    this.current = { doc, basis };
     this.applyingModel = true;
     try {
       this.canvas.backgroundColor = doc.background;
@@ -73,6 +113,9 @@ export class FabricCanvasAdapter {
       for (const id of this.modelById.keys()) {
         if (!present.has(id)) this.modelById.delete(id);
       }
+      for (const id of this.lastSentLayout.keys()) {
+        if (!present.has(id)) this.lastSentLayout.delete(id);
+      }
 
       // Layer order follows the document array (index 0 = bottom).
       let index = 0;
@@ -86,6 +129,7 @@ export class FabricCanvasAdapter {
       this.applyingModel = false;
     }
     this.canvas.requestRenderAll();
+    this.scheduleTextMeasurement();
   }
 
   /** Document object IDs currently rendered, bottom to top (diagnostics/verification). */
@@ -96,6 +140,17 @@ export class FabricCanvasAdapter {
       const id = idByFabric.get(fabricObject);
       return id === undefined ? [] : [id];
     });
+  }
+
+  /** Rendered size/position of text objects (diagnostics/verification). */
+  renderedTextMetrics(): { id: string; width: number; height: number; left: number; top: number }[] {
+    const metrics: { id: string; width: number; height: number; left: number; top: number }[] = [];
+    for (const [id, fabricObject] of this.fabricById) {
+      if (!(fabricObject instanceof Textbox)) continue;
+      const { width, height } = fabricObject;
+      metrics.push({ id, width, height, left: fabricObject.left - width / 2, top: fabricObject.top - height / 2 });
+    }
+    return metrics;
   }
 
   /**
@@ -112,6 +167,89 @@ export class FabricCanvasAdapter {
     this.fabricById.set(object.id, replacement);
   }
 
+  // -------------------------------------------------------------------------
+  // Text measurement (renderer -> model), race-safe
+  // -------------------------------------------------------------------------
+
+  /** Starts a new measurement pass; any pass still awaiting fonts becomes stale. */
+  private scheduleTextMeasurement(): void {
+    const snapshot = this.current;
+    if (this.disposed || !snapshot || !this.options.onTextLayoutMeasured) return;
+    const texts = snapshot.doc.objects.filter(isText);
+    if (texts.length === 0) return;
+    const generation = ++this.measurementGeneration;
+    void this.measureText(generation, snapshot, texts);
+  }
+
+  private isStale(generation: number, snapshot: RenderSnapshot): boolean {
+    return this.disposed || generation !== this.measurementGeneration || this.current !== snapshot;
+  }
+
+  private async measureText(generation: number, snapshot: RenderSnapshot, texts: TextObject[]): Promise<void> {
+    const fonts = document.fonts;
+    // Load exactly the faces/unicode subsets this text needs.
+    const neededLoading = texts.some((text) => !fonts.check(fontSpec(text), text.text));
+    try {
+      await Promise.all(texts.map((text) => fonts.load(fontSpec(text), text.text)));
+    } catch {
+      // Font failed to load: measure with whatever the browser falls back to.
+    }
+
+    // Text, font properties, revision or originating operation changed while
+    // waiting: a newer reconcile owns measurement now. Discard.
+    if (this.isStale(generation, snapshot)) return;
+
+    if (neededLoading || this.fontsChanged) {
+      this.fontsChanged = false;
+      this.relayoutTextAfterFontLoad(texts);
+    }
+
+    const rendered = new Map<string, RenderedTextSize>();
+    for (const text of texts) {
+      const textbox = this.fabricById.get(text.id);
+      if (textbox instanceof Textbox) rendered.set(text.id, { width: textbox.width, height: textbox.height });
+    }
+    const measurements = collectTextMeasurements(texts, rendered, this.lastSentLayout);
+    if (measurements.length === 0) return;
+
+    const status = this.options.onTextLayoutMeasured?.({
+      basedOnRevision: snapshot.basis.revision,
+      sourceOperationId: snapshot.basis.sourceOperationId,
+      measurements,
+    });
+    // Applied: the next reconcile measures equal sizes (nothing to resend).
+    // Rejected/failed: never resend the same measurement. Skipped (stale):
+    // a newer reconcile is already re-measuring against fresh state.
+    if (status === "rejected" || status === "failed") {
+      for (const measurement of measurements) this.lastSentLayout.set(measurement.objectId, measurementSignature(measurement));
+    }
+  }
+
+  /** Fabric caches glyph widths per family; clear and re-layout after fonts load. */
+  private relayoutTextAfterFontLoad(texts: TextObject[]): void {
+    for (const family of new Set(texts.map((text) => text.fontFamily))) cache.clearFontCache(family);
+    this.applyingModel = true;
+    try {
+      for (const text of texts) {
+        const textbox = this.fabricById.get(text.id);
+        if (textbox instanceof Textbox) layoutTextbox(textbox, text);
+      }
+    } finally {
+      this.applyingModel = false;
+    }
+    this.canvas.requestRenderAll();
+  }
+
+  private readonly handleFontsLoaded = (): void => {
+    if (this.disposed) return;
+    this.fontsChanged = true;
+    this.scheduleTextMeasurement();
+  };
+
+  // -------------------------------------------------------------------------
+  // Viewport & lifecycle
+  // -------------------------------------------------------------------------
+
   /**
    * Sizes the canvas element (CSS px; Fabric multiplies the backstore by the
    * device pixel ratio) and sets zoom via the viewport transform only.
@@ -127,10 +265,14 @@ export class FabricCanvasAdapter {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.measurementGeneration += 1; // invalidate any pending measurement
+    document.fonts.removeEventListener("loadingdone", this.handleFontsLoaded);
     this.dprQuery?.removeEventListener("change", this.handleDevicePixelRatioChange);
     this.dprQuery = null;
     this.fabricById.clear();
     this.modelById.clear();
+    this.lastSentLayout.clear();
+    this.current = null;
     this.root.remove(); // detach immediately so a replacement adapter never overlaps
     await this.canvas.dispose();
   }

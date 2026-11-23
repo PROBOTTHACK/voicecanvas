@@ -16,7 +16,7 @@ const createText = (text = "Hello") =>
   dispatchCommand({ command: { operation: "text.create", parameters: { text } }, origin: "ui" });
 
 /** Builds a sync request against the *current* store state (as the adapter would). */
-function syncRequest(height: number, overrides: Partial<InternalCommand["parameters"]> = {}): CommandRequest<InternalCommand> {
+function syncRequest(height: number, overrides: Partial<InternalCommand["parameters"]> = {}, width?: number): CommandRequest<InternalCommand> {
   const s = state();
   const text = s.document.objects.find((o): o is TextObject => o.type === "text")!;
   return {
@@ -26,7 +26,7 @@ function syncRequest(height: number, overrides: Partial<InternalCommand["paramet
       parameters: {
         basedOnRevision: s.documentRevision,
         sourceOperationId: headOperationId(s.history),
-        measurements: [{ objectId: text.id, height, layoutKey: textLayoutKey(text) }],
+        measurements: [{ objectId: text.id, width: width ?? text.width, height, layoutKey: textLayoutKey(text) }],
         ...overrides,
       },
     },
@@ -183,6 +183,22 @@ describe("dispatchInternal: text.sync_layout", () => {
     expect(entry.after).toBe(state().document); // redo will restore the measured layout
   });
 
+  it("width growth amends only the originating entry; older entries and x/y untouched", () => {
+    createRect();
+    const created = createText("Supercalifragilistic");
+    const olderEntry = state().history.past[0];
+    const before = state().document.objects[1] as TextObject;
+
+    const result = dispatchInternal(syncRequest(80, {}, before.width + 150));
+    expect(result.status).toBe("success");
+    const after = state().document.objects[1] as TextObject;
+    expect(after).toMatchObject({ width: before.width + 150, height: 80, x: before.x, y: before.y });
+    expect(state().history.past).toHaveLength(2);
+    expect(state().history.past[0]).toBe(olderEntry); // never touches other operations' history
+    expect(state().history.past[1].operationId).toBe(created.operationId);
+    expect(state().history.past[1].after).toBe(state().document);
+  });
+
   it("does not loop: an identical follow-up measurement is skipped", () => {
     createText();
     dispatchInternal(syncRequest(81.2));
@@ -245,7 +261,7 @@ describe("dispatchInternal: text.sync_layout", () => {
         parameters: {
           basedOnRevision: s.documentRevision,
           sourceOperationId: headOperationId(s.history),
-          measurements: [{ objectId: text.id, height: 500, layoutKey: textLayoutKey({ ...text, text: "Old" }) }],
+          measurements: [{ objectId: text.id, width: 900, height: 500, layoutKey: textLayoutKey({ ...text, text: "Old" }) }],
         },
       },
     });

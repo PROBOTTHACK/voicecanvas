@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CircleObject, RectangleObject } from "../../types/document";
-import { baseProps, ellipseProps, rectProps } from "./fabricProps";
+import type { CircleObject, RectangleObject, TextObject } from "../../types/document";
+import { baseProps, centerFor, ellipseProps, fontSpec, rectProps, textboxProps } from "./fabricProps";
 
 const rect: RectangleObject = {
   id: "rect-1",
@@ -79,5 +79,75 @@ describe("ellipseProps", () => {
 
   it("supports non-uniform sizes", () => {
     expect(ellipseProps({ ...circle, width: 300, height: 120 })).toMatchObject({ rx: 150, ry: 60 });
+  });
+});
+
+const text: TextObject = {
+  id: "text-1",
+  type: "text",
+  x: 240,
+  y: 500,
+  width: 600,
+  height: 74.24,
+  rotation: 0,
+  opacity: 1,
+  visible: true,
+  locked: false,
+  fill: "#111111",
+  text: "Add a heading",
+  fontFamily: "Inter Variable",
+  fontSize: 64,
+  fontWeight: "700",
+  fontStyle: "normal",
+  textAlign: "left",
+  lineHeight: 1.16,
+  letterSpacing: 0,
+};
+
+describe("centerFor", () => {
+  it("keeps the top-left fixed for any rendered size", () => {
+    expect(centerFor(240, 500, 600, 72.3)).toEqual({ left: 540, top: 536.15 });
+    expect(centerFor(240, 500, 900, 150)).toEqual({ left: 690, top: 575 });
+  });
+});
+
+describe("textboxProps", () => {
+  it("maps typography and leaves position to the adapter", () => {
+    const props = textboxProps(text);
+    expect(props).toMatchObject({
+      width: 600,
+      fontFamily: "Inter Variable",
+      fontSize: 64,
+      fontWeight: "700",
+      fontStyle: "normal",
+      textAlign: "left",
+      lineHeight: 1.16,
+      charSpacing: 0,
+      fill: "#111111",
+      originX: "center",
+      originY: "center",
+      splitByGrapheme: false,
+    });
+    expect(props).not.toHaveProperty("left");
+    expect(props).not.toHaveProperty("top");
+  });
+
+  it("converts letter spacing (px) to Fabric charSpacing (1/1000 em)", () => {
+    expect(textboxProps({ ...text, letterSpacing: 3.2 }).charSpacing).toBeCloseTo(50); // 3.2px / 64px * 1000
+  });
+
+  it("keeps text non-selectable, non-evented and non-editable until VC-004", () => {
+    expect(textboxProps(text)).toMatchObject({ selectable: false, evented: false, editable: false });
+  });
+
+  it("defaults optional typography", () => {
+    const { fontStyle: _s, textAlign: _a, lineHeight: _l, letterSpacing: _ls, ...bare } = text;
+    expect(textboxProps(bare as TextObject)).toMatchObject({ fontStyle: "normal", textAlign: "left", lineHeight: 1.16, charSpacing: 0 });
+  });
+});
+
+describe("fontSpec", () => {
+  it("builds a CSS font shorthand for loading/checking", () => {
+    expect(fontSpec(text)).toBe('normal 700 64px "Inter Variable"');
   });
 });

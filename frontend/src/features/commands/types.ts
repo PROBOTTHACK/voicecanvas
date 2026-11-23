@@ -68,6 +68,8 @@ export interface InternalCommandBasis {
 
 export interface TextMeasurement {
   objectId: string;
+  /** Rendered box width. Only ever grows the model width (long words). */
+  width: number;
   height: number;
   /** `textLayoutKey()` of the object as it was measured. */
   layoutKey: string;

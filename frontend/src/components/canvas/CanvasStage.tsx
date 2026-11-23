@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
+import { needsReconcile, renderBasisOf, syncTextLayout } from "../../services/canvas/canvasStoreBridge";
 import { exposeAdapterInDev } from "../../services/canvas/devHooks";
 import { FabricCanvasAdapter } from "../../services/canvas/FabricCanvasAdapter";
 import { selectDocument, useEditorStore } from "../../store/editorStore";
@@ -23,11 +24,12 @@ export function CanvasStage() {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const adapter = new FabricCanvasAdapter(host);
+    const adapter = new FabricCanvasAdapter(host, { onTextLayoutMeasured: syncTextLayout });
     adapterRef.current = adapter;
-    adapter.reconcile(useEditorStore.getState().document);
+    const initial = useEditorStore.getState();
+    adapter.reconcile(initial.document, renderBasisOf(initial));
     const unsubscribe = useEditorStore.subscribe((state, previous) => {
-      if (state.document !== previous.document) adapter.reconcile(state.document);
+      if (needsReconcile(state, previous)) adapter.reconcile(state.document, renderBasisOf(state));
     });
     const removeDevHook = exposeAdapterInDev(adapter);
     return () => {

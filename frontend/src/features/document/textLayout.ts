@@ -31,3 +31,6 @@ export function estimateTextHeight(text: string, fontSize: number, lineHeight: n
   const lines = text.split("\n").length;
   return Math.max(1, lines * fontSize * lineHeight);
 }
+
+/** Size differences within this tolerance (px) are considered equal (prevents sync churn). */
+export const TEXT_SIZE_TOLERANCE = 0.5;

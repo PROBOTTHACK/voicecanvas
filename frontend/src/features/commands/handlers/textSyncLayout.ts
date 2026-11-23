@@ -1,12 +1,9 @@
-import { textLayoutKey } from "../../document/textLayout";
+import { TEXT_SIZE_TOLERANCE, textLayoutKey } from "../../document/textLayout";
 import type { CanvasObject } from "../../../types/document";
 import type { CommandHandler, HandlerOutcome, TextMeasurement } from "../types";
 import { DIMENSION_RULE, checkNumber, isPlainObject, type Check } from "../validation";
 
-/** Measurements within this tolerance are considered equal (prevents churn). */
-export const TEXT_HEIGHT_TOLERANCE = 0.5;
-
-const MEASUREMENT_KEYS = ["objectId", "height", "layoutKey"];
+const MEASUREMENT_KEYS = ["objectId", "width", "height", "layoutKey"];
 
 function checkMeasurements(value: unknown): Check<TextMeasurement[]> {
   if (!Array.isArray(value) || value.length === 0) {
@@ -20,18 +17,24 @@ function checkMeasurements(value: unknown): Check<TextMeasurement[]> {
     if (typeof item.objectId !== "string" || typeof item.layoutKey !== "string") {
       return { ok: false, message: "A text measurement is malformed." };
     }
+    const width = checkNumber(item.width, "The measured text width", DIMENSION_RULE);
+    if (!width.ok) return width;
     const height = checkNumber(item.height, "The measured text height", DIMENSION_RULE);
     if (!height.ok) return height;
-    measurements.push({ objectId: item.objectId, height: height.value, layoutKey: item.layoutKey });
+    measurements.push({ objectId: item.objectId, width: width.value, height: height.value, layoutKey: item.layoutKey });
   }
   return { ok: true, value: measurements };
 }
 
 /**
- * INTERNAL. Writes renderer-measured text heights into the model. Revision /
- * history-head staleness is checked by the dispatcher; this handler additionally
- * ignores measurements whose layout key no longer matches the object, so a
- * delayed measurement can never overwrite newer text content or layout.
+ * INTERNAL. Writes renderer-measured text size into the model:
+ * - height follows the measurement (beyond the tolerance);
+ * - width only ever GROWS, and only when the renderer's box is wider than the
+ *   model by more than the tolerance (a single word wider than the box).
+ * Position (x/y = top-left) is never changed. Revision / history-head
+ * staleness is checked by the dispatcher; this handler additionally ignores
+ * measurements whose layout key no longer matches the object, so a delayed
+ * measurement can never overwrite newer text content or layout.
  */
 export const textSyncLayoutHandler: CommandHandler = {
   parameterKeys: ["basedOnRevision", "sourceOperationId", "measurements"],
@@ -46,13 +49,20 @@ export const textSyncLayoutHandler: CommandHandler = {
     const measurements = checkMeasurements(params.measurements);
     if (!measurements.ok) return { kind: "rejected", message: measurements.message };
 
-    const updates = new Map<string, number>();
+    const updates = new Map<string, { width: number; height: number }>();
     for (const measurement of measurements.value) {
       const target = document.objects.find((object) => object.id === measurement.objectId);
       if (!target || target.type !== "text") continue; // deleted or not text: ignore
       if (textLayoutKey(target) !== measurement.layoutKey) continue; // stale measurement
-      if (Math.abs(target.height - measurement.height) <= TEXT_HEIGHT_TOLERANCE) continue;
-      updates.set(target.id, measurement.height);
+
+      const heightChanged = Math.abs(target.height - measurement.height) > TEXT_SIZE_TOLERANCE;
+      const widthGrew = measurement.width - target.width > TEXT_SIZE_TOLERANCE;
+      if (!heightChanged && !widthGrew) continue;
+
+      updates.set(target.id, {
+        width: widthGrew ? measurement.width : target.width,
+        height: heightChanged ? measurement.height : target.height,
+      });
     }
 
     if (updates.size === 0) {
@@ -60,8 +70,8 @@ export const textSyncLayoutHandler: CommandHandler = {
     }
 
     const objects: CanvasObject[] = document.objects.map((object) => {
-      const height = updates.get(object.id);
-      return height === undefined ? object : { ...object, height };
+      const size = updates.get(object.id);
+      return size === undefined ? object : { ...object, width: size.width, height: size.height };
     });
 
     return {

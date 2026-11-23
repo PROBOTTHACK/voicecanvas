@@ -212,10 +212,27 @@ describe("text.sync_layout (internal handler)", () => {
     const outcome = sync(doc, {
       basedOnRevision: 1,
       sourceOperationId: "op-1",
-      measurements: [{ objectId: text.id, height: 90.5, layoutKey: textLayoutKey(text) }],
+      measurements: [{ objectId: text.id, width: text.width, height: 90.5, layoutKey: textLayoutKey(text) }],
     });
     expect(outcome.result).toMatchObject({ status: "success", targetIds: [text.id] });
     expect(outcome.document.objects[0]).toEqual({ ...text, height: 90.5 });
+  });
+
+  it("grows width only beyond the tolerance and never shrinks it; position is preserved", () => {
+    const doc = docWithText();
+    const text = doc.objects[0] as TextObject;
+    const key = textLayoutKey(text);
+    const at = (width: number, height: number) =>
+      sync(doc, { basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: text.id, width, height, layoutKey: key }] });
+
+    const grown = at(text.width + 120, text.height).document.objects[0];
+    expect(grown).toEqual({ ...text, width: text.width + 120 }); // x/y unchanged
+
+    expect(at(text.width + 0.5, text.height).result.status).toBe("skipped"); // within tolerance
+    const narrower = at(text.width - 200, text.height + 10).document.objects[0];
+    expect(narrower).toEqual({ ...text, height: text.height + 10 }); // width never shrinks
+    expect(narrower.x).toBe(text.x);
+    expect(narrower.y).toBe(text.y);
   });
 
   it("skips stale layout keys, missing objects and sub-tolerance differences", () => {
@@ -225,9 +242,9 @@ describe("text.sync_layout (internal handler)", () => {
       basedOnRevision: 1,
       sourceOperationId: null,
       measurements: [
-        { objectId: text.id, height: 200, layoutKey: textLayoutKey({ ...text, text: "older" }) },
-        { objectId: "missing", height: 200, layoutKey: "x" },
-        { objectId: text.id, height: text.height + 0.4, layoutKey: textLayoutKey(text) },
+        { objectId: text.id, width: 900, height: 200, layoutKey: textLayoutKey({ ...text, text: "older" }) },
+        { objectId: "missing", width: 900, height: 200, layoutKey: "x" },
+        { objectId: text.id, width: text.width + 0.4, height: text.height + 0.4, layoutKey: textLayoutKey(text) },
       ],
     });
     expect(outcome.result.status).toBe("skipped");
@@ -238,8 +255,10 @@ describe("text.sync_layout (internal handler)", () => {
     [{ sourceOperationId: null, measurements: [] }, /revision/],
     [{ basedOnRevision: 1, sourceOperationId: null, measurements: [] }, /at least one measurement/],
     [{ basedOnRevision: 1, sourceOperationId: 5, measurements: [{}] }, /invalid source operation/],
-    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", height: 0, layoutKey: "k" }] }, /greater than zero/],
-    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", height: 5, layoutKey: "k", text: "x" }] }, /malformed/],
+    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", width: 10, height: 0, layoutKey: "k" }] }, /height must be greater than zero/],
+    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", width: 0, height: 5, layoutKey: "k" }] }, /width must be greater than zero/],
+    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", height: 5, layoutKey: "k" }] }, /width must be a number/],
+    [{ basedOnRevision: 1, sourceOperationId: null, measurements: [{ objectId: "a", width: 10, height: 5, layoutKey: "k", text: "x" }] }, /malformed/],
   ])("rejects malformed sync %j", (parameters, message) => {
     const doc = docWithText();
     const outcome = sync(doc, parameters);

@@ -1,8 +1,8 @@
-import { cache, Canvas, Textbox, type FabricObject } from "fabric";
+import { ActiveSelection, cache, Canvas, Textbox, type FabricObject } from "fabric";
 import type { CommandStatus, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
-import { fontSpec } from "./fabricProps";
+import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
@@ -19,7 +19,18 @@ export interface FabricCanvasAdapterOptions {
    * text measurements to sync into the model. Returns the command status.
    */
   onTextLayoutMeasured?: (parameters: TextSyncLayoutParams) => CommandStatus;
+  /**
+   * Called when the USER changes the selection on the canvas (click,
+   * Shift+click, marquee, click on empty canvas). Never called for selection
+   * changes the adapter applies itself (`applySelection`, reconcile).
+   */
+  onSelectionChanged?: (ids: string[]) => void;
 }
+
+/** Multi-selection: movable/deletable later (VC-004b/d); never resized or rotated as a group. */
+const GROUP_SELECTION_PROPS = { ...INTERACTION_PROPS, hasControls: false } as const;
+
+const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 interface RenderSnapshot {
   doc: CanvasDocument;
@@ -33,8 +44,8 @@ const isText = (object: CanvasObject): object is TextObject => object.type === "
  * Model -> canvas: `reconcile()` diffs the document by object ID and updates
  * Fabric. Fabric objects are never treated as the document. Renderer-derived
  * text layout flows back only as `text.sync_layout` measurements tagged with
- * the rendered revision/operation. Canvas gestures arrive in VC-004 and will
- * respect `isApplyingModel`.
+ * the rendered revision/operation. Selection syncs both ways by document ID;
+ * gestures (VC-004b/c) will respect `isApplyingModel`.
  */
 export class FabricCanvasAdapter {
   private readonly root: HTMLDivElement;
@@ -62,11 +73,17 @@ export class FabricCanvasAdapter {
     host.appendChild(this.root);
 
     this.canvas = new Canvas(element, {
-      selection: false, // interaction is enabled with model sync in VC-004
+      selection: true, // marquee + Shift+click (selectionKey) multi-selection
+      selectionColor: "rgba(99, 102, 241, 0.08)",
+      selectionBorderColor: SELECTION_ACCENT,
+      selectionLineWidth: 1,
       preserveObjectStacking: true,
       renderOnAddRemove: false,
       enableRetinaScaling: true,
     });
+    this.canvas.on("selection:created", this.handleFabricSelection);
+    this.canvas.on("selection:updated", this.handleFabricSelection);
+    this.canvas.on("selection:cleared", this.handleFabricSelection);
     this.watchDevicePixelRatio();
     document.fonts.addEventListener("loadingdone", this.handleFontsLoaded);
   }
@@ -84,6 +101,10 @@ export class FabricCanvasAdapter {
   reconcile(doc: CanvasDocument, basis: RenderBasis): void {
     if (this.disposed) return;
     this.current = { doc, basis };
+    const restoreSelection = this.releaseGroupSelectionIf((id) => {
+      const next = doc.objects.find((object) => object.id === id);
+      return next === undefined || next !== this.modelById.get(id);
+    });
     this.applyingModel = true;
     try {
       this.canvas.backgroundColor = doc.background;
@@ -128,8 +149,76 @@ export class FabricCanvasAdapter {
     } finally {
       this.applyingModel = false;
     }
+    restoreSelection();
     this.canvas.requestRenderAll();
     this.scheduleTextMeasurement();
+  }
+
+  // -------------------------------------------------------------------------
+  // Selection (Fabric <-> store), by stable document IDs
+  // -------------------------------------------------------------------------
+
+  /** IDs of the currently active Fabric objects, in layer order. */
+  activeObjectIds(): string[] {
+    const active = new Set(this.canvas.getActiveObjects());
+    return this.renderedObjectIds().filter((id) => {
+      const fabricObject = this.fabricById.get(id);
+      return fabricObject !== undefined && active.has(fabricObject);
+    });
+  }
+
+  /**
+   * Makes Fabric's selection match `ids` (from the store: Layers, undo/redo,
+   * Escape...). Applied under the model guard, so the selection events Fabric
+   * fires are not echoed back. No-op when already equal.
+   */
+  applySelection(ids: readonly string[]): void {
+    if (this.disposed) return;
+    const wanted = this.renderedObjectIds().filter((id) => ids.includes(id));
+    if (sameIds(this.activeObjectIds(), wanted)) return;
+    const objects = wanted.map((id) => this.fabricById.get(id)!);
+
+    this.applyingModel = true;
+    try {
+      this.canvas.discardActiveObject();
+      if (objects.length === 1) {
+        this.canvas.setActiveObject(objects[0]);
+      } else if (objects.length > 1) {
+        const group = new ActiveSelection(objects, { canvas: this.canvas });
+        group.set(GROUP_SELECTION_PROPS);
+        this.canvas.setActiveObject(group);
+      }
+    } finally {
+      this.applyingModel = false;
+    }
+    this.canvas.requestRenderAll();
+  }
+
+  private readonly handleFabricSelection = (): void => {
+    const active = this.canvas.getActiveObject();
+    if (active instanceof ActiveSelection) active.set(GROUP_SELECTION_PROPS);
+    if (this.applyingModel || this.disposed) return;
+    this.options.onSelectionChanged?.(this.activeObjectIds());
+  };
+
+  /**
+   * Members of an ActiveSelection use group-relative coordinates, so model
+   * values must never be written to them while grouped. If any member matches
+   * `affects`, the group is released (members return to absolute coordinates)
+   * and the returned function re-creates the same selection afterwards.
+   */
+  private releaseGroupSelectionIf(affects: (id: string) => boolean): () => void {
+    const active = this.canvas.getActiveObject();
+    if (!(active instanceof ActiveSelection)) return () => {};
+    const ids = this.activeObjectIds();
+    if (!ids.some(affects)) return () => {};
+    this.applyingModel = true;
+    try {
+      this.canvas.discardActiveObject();
+    } finally {
+      this.applyingModel = false;
+    }
+    return () => this.applySelection(ids.filter((id) => this.fabricById.has(id)));
   }
 
   /** Document object IDs currently rendered, bottom to top (diagnostics/verification). */
@@ -228,6 +317,8 @@ export class FabricCanvasAdapter {
   /** Fabric caches glyph widths per family; clear and re-layout after fonts load. */
   private relayoutTextAfterFontLoad(texts: TextObject[]): void {
     for (const family of new Set(texts.map((text) => text.fontFamily))) cache.clearFontCache(family);
+    const textIds = new Set(texts.map((text) => text.id));
+    const restoreSelection = this.releaseGroupSelectionIf((id) => textIds.has(id));
     this.applyingModel = true;
     try {
       for (const text of texts) {
@@ -237,6 +328,7 @@ export class FabricCanvasAdapter {
     } finally {
       this.applyingModel = false;
     }
+    restoreSelection();
     this.canvas.requestRenderAll();
   }
 
@@ -267,6 +359,9 @@ export class FabricCanvasAdapter {
     this.disposed = true;
     this.measurementGeneration += 1; // invalidate any pending measurement
     document.fonts.removeEventListener("loadingdone", this.handleFontsLoaded);
+    this.canvas.off("selection:created", this.handleFabricSelection);
+    this.canvas.off("selection:updated", this.handleFabricSelection);
+    this.canvas.off("selection:cleared", this.handleFabricSelection);
     this.dprQuery?.removeEventListener("change", this.handleDevicePixelRatioChange);
     this.dprQuery = null;
     this.fabricById.clear();

@@ -17,8 +17,14 @@ function doc(name: string): CanvasDocument {
   return { ...createEmptyDocument(), name };
 }
 
-function entry(operationId: string, before: CanvasDocument, after: CanvasDocument): HistoryEntry {
-  return { operationId, operation: "shape.create", origin: "ui", description: operationId, before, after };
+function entry(
+  operationId: string,
+  before: CanvasDocument,
+  after: CanvasDocument,
+  selectionBefore: string[] = [],
+  selectionAfter: string[] = [],
+): HistoryEntry {
+  return { operationId, operation: "shape.create", origin: "ui", description: operationId, before, after, selectionBefore, selectionAfter };
 }
 
 describe("history", () => {
@@ -68,6 +74,13 @@ describe("history", () => {
     for (let i = 0; i < HISTORY_LIMIT + 5; i++) history = recordEntry(history, entry(`op-${i}`, d0, d1));
     expect(history.past).toHaveLength(HISTORY_LIMIT);
     expect(history.past[0].operationId).toBe("op-5");
+  });
+
+  it("undo returns the selection from before, redo the selection from after", () => {
+    const history = recordEntry(createHistory(), entry("a", d0, d1, ["x"], ["y"]));
+    const undone = undoHistory(history)!;
+    expect(undone.selection).toEqual(["x"]);
+    expect(redoHistory(undone.history)!.selection).toEqual(["y"]);
   });
 
   it("does not mutate previous history states", () => {

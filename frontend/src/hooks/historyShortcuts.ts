@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import { redo, undo } from "../features/commands/dispatch";
+import { isEditableTarget } from "./editableTarget";
+
+export { isEditableTarget };
 
 export type HistoryShortcut = "undo" | "redo";
 
@@ -13,21 +16,6 @@ export interface ShortcutKeyEvent {
   defaultPrevented: boolean;
   isComposing: boolean;
   target: EventTarget | null;
-}
-
-interface MaybeEditable {
-  tagName?: unknown;
-  isContentEditable?: unknown;
-}
-
-const TEXT_ENTRY_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-/** True for input/textarea/select and any contenteditable element (incl. descendants). */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (target === null || typeof target !== "object") return false;
-  const element = target as MaybeEditable;
-  if (element.isContentEditable === true) return true;
-  return typeof element.tagName === "string" && TEXT_ENTRY_TAGS.has(element.tagName.toUpperCase());
 }
 
 /**

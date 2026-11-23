@@ -1,6 +1,7 @@
 import { useEditorStore, type EditorState } from "../../store/editorStore";
 import type { CanvasDocument } from "../../types/document";
 import { createId } from "../../utils/id";
+import { normalizeSelection } from "../selection/selection";
 import { executeCommand } from "./engine";
 import { amendEntryAfter, headOperationId, recordEntry, redoHistory, undoHistory } from "./history";
 import { internalRegistry } from "./internalRegistry";
@@ -46,14 +47,10 @@ function rememberOperation(state: EditorState, operationId: string): readonly st
   return [...state.recentOperationIds, operationId].slice(-RECENT_OPERATION_LIMIT);
 }
 
-/** Drops selection / last-created references to objects missing from `document`. */
-function pruneReferences(state: EditorState, document: CanvasDocument) {
-  const ids = new Set(document.objects.map((object) => object.id));
-  return {
-    selectedObjectIds: state.selectedObjectIds.filter((id) => ids.has(id)),
-    lastCreatedObjectId:
-      state.lastCreatedObjectId !== null && ids.has(state.lastCreatedObjectId) ? state.lastCreatedObjectId : null,
-  };
+/** Drops the last-created reference when that object is missing from `document`. */
+function pruneLastCreated(state: EditorState, document: CanvasDocument): string | null {
+  const id = state.lastCreatedObjectId;
+  return id !== null && document.objects.some((object) => object.id === id) ? id : null;
 }
 
 /**
@@ -98,9 +95,11 @@ export function dispatchCommand(request: CommandRequest<PublicCommand>): Command
   const { result } = outcome;
   if (result.status !== "success") return result;
 
+  const selectionAfter = normalizeSelection(outcome.document, state.selectedObjectIds);
   useEditorStore.setState({
     document: outcome.document,
     documentRevision: state.documentRevision + 1,
+    selectedObjectIds: selectionAfter,
     history: recordEntry(state.history, {
       operationId,
       operation: parsed.operation,
@@ -108,6 +107,8 @@ export function dispatchCommand(request: CommandRequest<PublicCommand>): Command
       description: result.message,
       before: state.document,
       after: outcome.document,
+      selectionBefore: state.selectedObjectIds,
+      selectionAfter,
     }),
     recentOperationIds: rememberOperation(state, operationId),
     lastCreatedObjectId: outcome.createdObjectId ?? state.lastCreatedObjectId,
@@ -182,13 +183,15 @@ function applyHistoryStep(kind: "undo" | "redo"): HistoryActionResult {
     document: step.document,
     documentRevision: state.documentRevision + 1,
     history: step.history,
-    ...pruneReferences(state, step.document),
+    // Restore the recorded selection, keeping only objects that exist in the restored document.
+    selectedObjectIds: normalizeSelection(step.document, step.selection),
+    lastCreatedObjectId: pruneLastCreated(state, step.document),
   });
   const verb = kind === "undo" ? "Undid" : "Redid";
   return { status: "success", operationId: step.entry.operationId, message: `${verb}: ${step.entry.description}` };
 }
 
-/** Not wired to the UI yet (Undo/Redo buttons stay disabled until a later ticket). */
+/** Restores the previous document snapshot and the selection recorded before that command. */
 export function undo(): HistoryActionResult {
   return applyHistoryStep("undo");
 }

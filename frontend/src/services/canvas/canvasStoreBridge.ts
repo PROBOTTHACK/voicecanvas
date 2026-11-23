@@ -1,6 +1,7 @@
 import { dispatchInternal } from "../../features/commands/dispatch";
 import { headOperationId } from "../../features/commands/history";
 import type { CommandStatus, TextSyncLayoutParams } from "../../features/commands/types";
+import { setSelection } from "../../features/selection/selection";
 import type { EditorState } from "../../store/editorStore";
 import type { RenderBasis } from "./FabricCanvasAdapter";
 
@@ -21,4 +22,14 @@ export function needsReconcile(state: EditorState, previous: EditorState): boole
 /** Sends renderer text measurements through the trusted internal command path. */
 export function syncTextLayout(parameters: TextSyncLayoutParams): CommandStatus {
   return dispatchInternal({ command: { operation: "text.sync_layout", parameters }, origin: "canvas" }).status;
+}
+
+/** User selection on the canvas -> store (selection-only: no history, no revision). */
+export function selectFromCanvas(ids: string[]): void {
+  setSelection(ids);
+}
+
+/** True when Fabric's selection must be (re)applied from the store. */
+export function needsSelectionSync(state: EditorState, previous: EditorState, reconciled: boolean): boolean {
+  return reconciled || state.selectedObjectIds !== previous.selectedObjectIds;
 }

@@ -168,6 +168,60 @@ describe("dispatchCommand: history", () => {
   });
 });
 
+describe("selection in history", () => {
+  it("document commands record selectionBefore/After without changing selection", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a] }); // as the selection module would
+    createRect();
+    const entry = state().history.past.at(-1)!;
+    expect(entry.selectionBefore).toEqual([a]);
+    expect(entry.selectionAfter).toEqual([a]);
+    expect(state().selectedObjectIds).toEqual([a]);
+  });
+
+  it("undo/redo restore the recorded selection, limited to objects that exist", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [] });
+    const b = createRect().targetIds[0]; // entry: before [] after []
+    useEditorStore.setState({ selectedObjectIds: [a, b] }); // selection-only change
+    dispatchCommand({ origin: "ui", command: { operation: "document.set_background", parameters: { color: "#000" } } });
+    // entry for background: before [a,b], after [a,b]
+
+    useEditorStore.setState({ selectedObjectIds: [] });
+    undo(); // background undone -> restores [a,b]
+    expect(state().selectedObjectIds).toEqual([a, b]);
+    undo(); // rect b removed -> restores [] (b's selectionBefore)
+    expect(state().selectedObjectIds).toEqual([]);
+    redo(); // b back -> selectionAfter []
+    expect(state().selectedObjectIds).toEqual([]);
+    redo(); // background -> [a,b]
+    expect(state().selectedObjectIds).toEqual([a, b]);
+  });
+
+  it("never restores selection of objects missing from the restored document", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    const b = createRect().targetIds[0];
+    // Pretend b was selected when a later command ran (selection-only change):
+    useEditorStore.setState({ selectedObjectIds: [a, b] });
+    dispatchCommand({ origin: "ui", command: { operation: "document.set_background", parameters: { color: "#000" } } });
+    undo(); // -> [a, b]
+    undo(); // undo b's creation; its selectionBefore was [a]
+    expect(state().selectedObjectIds).toEqual([a]);
+    undo(); // undo a's creation; a no longer exists
+    expect(state().selectedObjectIds).toEqual([]);
+    expect(state().document.objects).toHaveLength(0);
+  });
+
+  it("selection-only changes add no history and keep the revision", () => {
+    const a = createRect().targetIds[0];
+    const { documentRevision, history } = state();
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    expect(state().documentRevision).toBe(documentRevision);
+    expect(state().history).toBe(history);
+  });
+});
+
 describe("dispatchInternal: text.sync_layout", () => {
   it("updates height without creating a history entry and amends the source entry", () => {
     const created = createText();

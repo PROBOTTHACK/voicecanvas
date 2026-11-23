@@ -3,7 +3,11 @@ import type { CommandOrigin, PublicOperation } from "./types";
 
 export const HISTORY_LIMIT = 100;
 
-/** One undoable public command. Snapshots are immutable document references. */
+/**
+ * One undoable public command. Snapshots are immutable document references.
+ * Selection is recorded alongside (not as an edit of its own) so undo/redo can
+ * restore what was selected before/after the command.
+ */
 export interface HistoryEntry {
   operationId: string;
   operation: PublicOperation;
@@ -11,6 +15,8 @@ export interface HistoryEntry {
   description: string;
   before: CanvasDocument;
   after: CanvasDocument;
+  selectionBefore: readonly string[];
+  selectionAfter: readonly string[];
 }
 
 export interface HistoryState {
@@ -32,22 +38,32 @@ export function headOperationId(history: HistoryState): string | null {
   return history.past.at(-1)?.operationId ?? null;
 }
 
-export function undoHistory(history: HistoryState): { history: HistoryState; document: CanvasDocument; entry: HistoryEntry } | null {
+export interface HistoryStep {
+  history: HistoryState;
+  document: CanvasDocument;
+  /** Selection to restore (callers keep only objects that exist in `document`). */
+  selection: readonly string[];
+  entry: HistoryEntry;
+}
+
+export function undoHistory(history: HistoryState): HistoryStep | null {
   const entry = history.past.at(-1);
   if (!entry) return null;
   return {
     entry,
     document: entry.before,
+    selection: entry.selectionBefore,
     history: { past: history.past.slice(0, -1), future: [entry, ...history.future] },
   };
 }
 
-export function redoHistory(history: HistoryState): { history: HistoryState; document: CanvasDocument; entry: HistoryEntry } | null {
+export function redoHistory(history: HistoryState): HistoryStep | null {
   const [entry, ...rest] = history.future;
   if (!entry) return null;
   return {
     entry,
     document: entry.after,
+    selection: entry.selectionAfter,
     history: { past: [...history.past, entry], future: rest },
   };
 }

@@ -60,9 +60,23 @@ describe("baseProps", () => {
     expect(baseProps({ ...rect, stroke: "#FF0000", strokeWidth: 6 })).toMatchObject({ strokeWidth: 6 });
   });
 
-  it("keeps objects non-selectable and non-evented until VC-004", () => {
-    expect(baseProps(rect)).toMatchObject({ selectable: false, evented: false });
-    expect(baseProps(circle)).toMatchObject({ selectable: false, evented: false });
+  it("VC-004a: selectable with accent border, no handles, transforms locked, skew/flip locked", () => {
+    for (const object of [rect, circle]) {
+      expect(baseProps(object)).toMatchObject({
+        selectable: true,
+        evented: true,
+        hasControls: false,
+        lockMovementX: true,
+        lockMovementY: true,
+        lockScalingX: true,
+        lockScalingY: true,
+        lockRotation: true,
+        lockSkewingX: true,
+        lockSkewingY: true,
+        lockScalingFlip: true,
+        borderColor: "#6366F1",
+      });
+    }
   });
 });
 
@@ -136,8 +150,8 @@ describe("textboxProps", () => {
     expect(textboxProps({ ...text, letterSpacing: 3.2 }).charSpacing).toBeCloseTo(50); // 3.2px / 64px * 1000
   });
 
-  it("keeps text non-selectable, non-evented and non-editable until VC-004", () => {
-    expect(textboxProps(text)).toMatchObject({ selectable: false, evented: false, editable: false });
+  it("text is selectable but never editable on the canvas; transforms locked in VC-004a", () => {
+    expect(textboxProps(text)).toMatchObject({ selectable: true, evented: true, editable: false, hasControls: false, lockMovementX: true });
   });
 
   it("defaults optional typography", () => {

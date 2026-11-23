@@ -16,7 +16,37 @@ import type { CanvasObject, CircleObject, RectangleObject, TextObject } from "..
 
 export const DEFAULT_STROKE_WIDTH = 1;
 
-type BaseProps = Pick<
+/** Accent used for selection borders and the marquee (design system). */
+export const SELECTION_ACCENT = "#6366F1";
+
+/**
+ * Interaction state shared by every object. VC-004a: objects are selectable
+ * (accent border, no handles) but movement, scaling and rotation stay locked
+ * until the matching gesture -> command paths exist (VC-004b/c). Skew and flip
+ * are locked permanently: the model has no skew or flip.
+ */
+export const INTERACTION_PROPS = {
+  selectable: true,
+  evented: true,
+  hasControls: false,
+  lockMovementX: true,
+  lockMovementY: true,
+  lockScalingX: true,
+  lockScalingY: true,
+  lockRotation: true,
+  lockSkewingX: true,
+  lockSkewingY: true,
+  lockScalingFlip: true,
+  borderColor: SELECTION_ACCENT,
+  borderScaleFactor: 1.5,
+  padding: 0,
+  hoverCursor: "pointer",
+} as const;
+
+type InteractionProps = Pick<RectProps, keyof typeof INTERACTION_PROPS>;
+
+type BaseProps = InteractionProps &
+  Pick<
   RectProps,
   | "originX"
   | "originY"
@@ -29,8 +59,6 @@ type BaseProps = Pick<
   | "stroke"
   | "strokeWidth"
   | "strokeUniform"
-  | "selectable"
-  | "evented"
 >;
 
 /**
@@ -55,9 +83,7 @@ export function baseProps(object: CanvasObject): BaseProps {
     stroke: hasStroke ? object.stroke! : null,
     strokeWidth: hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0,
     strokeUniform: true,
-    // Non-interactive until VC-004 adds canvas -> model gesture sync.
-    selectable: false,
-    evented: false,
+    ...INTERACTION_PROPS,
   };
 }
 

@@ -4,6 +4,7 @@ import type { FabricCanvasAdapter } from "./FabricCanvasAdapter";
 export interface VoiceCanvasDebugHook {
   renderedObjectIds(): string[];
   renderedTextMetrics(): { id: string; width: number; height: number; left: number; top: number }[];
+  activeObjectIds(): string[];
 }
 
 declare global {
@@ -18,6 +19,7 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
   const hook: VoiceCanvasDebugHook = {
     renderedObjectIds: () => adapter.renderedObjectIds(),
     renderedTextMetrics: () => adapter.renderedTextMetrics(),
+    activeObjectIds: () => adapter.activeObjectIds(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

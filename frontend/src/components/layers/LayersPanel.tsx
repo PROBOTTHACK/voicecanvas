@@ -1,5 +1,6 @@
 import { Circle, Square, Type, type LucideIcon } from "lucide-react";
 import { objectLabel } from "../../features/document/objectLabel";
+import { setSelection, toggleSelection } from "../../features/selection/selection";
 import { selectObjects, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import type { CanvasObjectType } from "../../types/document";
 
@@ -9,7 +10,10 @@ const TYPE_ICONS: Record<CanvasObjectType, LucideIcon> = {
   text: Type,
 };
 
-/** Layer list, topmost layer first. Read-only until selection sync lands (VC-004). */
+/**
+ * Layer list, topmost layer first. Click selects the layer; Shift+click adds
+ * or removes it (selection-only: no history, no document change).
+ */
 export function LayersPanel() {
   const objects = useEditorStore(selectObjects);
   const selectedIds = useEditorStore(selectSelectedIds);
@@ -27,16 +31,17 @@ export function LayersPanel() {
             const Icon = TYPE_ICONS[object.type];
             const selected = selectedIds.includes(object.id);
             return (
-              <li
-                key={object.id}
-                data-object-id={object.id}
-                aria-selected={selected}
-                className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm ${
-                  selected ? "bg-accent-soft text-fg" : "text-muted"
-                } ${object.visible ? "" : "opacity-50"}`}
-              >
-                <Icon size={14} strokeWidth={1.75} className={selected ? "text-accent" : "text-subtle"} />
-                <span className="truncate">{objectLabel(object)}</span>
+              <li key={object.id} data-object-id={object.id} aria-selected={selected}>
+                <button
+                  type="button"
+                  onClick={(event) => (event.shiftKey ? toggleSelection(object.id) : setSelection([object.id]))}
+                  className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                    selected ? "bg-accent-soft text-fg" : "text-muted hover:bg-hover hover:text-fg"
+                  } ${object.visible ? "" : "opacity-50"}`}
+                >
+                  <Icon size={14} strokeWidth={1.75} className={selected ? "text-accent" : "text-subtle"} />
+                  <span className="truncate">{objectLabel(object)}</span>
+                </button>
               </li>
             );
           })}

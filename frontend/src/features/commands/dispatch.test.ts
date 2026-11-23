@@ -62,6 +62,16 @@ describe("dispatchCommand: operation ids and results", () => {
     expect(createRect({ operationId: "  " })).toMatchObject({ status: "rejected", message: "The operation ID is invalid." });
   });
 
+  it("repeated identical creates make separate objects with unique IDs at the same position", () => {
+    const results = [createRect(), createRect(), createRect()];
+    const objects = state().document.objects;
+    expect(objects).toHaveLength(3);
+    const ids = objects.map((o) => o.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(results.map((r) => r.targetIds[0])).toEqual(ids); // result IDs = document IDs, in layer order
+    expect(new Set(objects.map((o) => `${o.x},${o.y}`)).size).toBe(1); // all centered at the same spot
+  });
+
   it("returns targetIds and sets lastCreatedObjectId on create", () => {
     const result = createRect();
     expect(result.targetIds).toHaveLength(1);

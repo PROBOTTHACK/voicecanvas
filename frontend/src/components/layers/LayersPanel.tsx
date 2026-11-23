@@ -29,6 +29,7 @@ export function LayersPanel() {
             return (
               <li
                 key={object.id}
+                data-object-id={object.id}
                 aria-selected={selected}
                 className={`flex h-8 items-center gap-2 rounded-md px-2 text-sm ${
                   selected ? "bg-accent-soft text-fg" : "text-muted"

@@ -58,7 +58,8 @@ export class FabricCanvasAdapter {
           this.canvas.add(created);
           this.fabricById.set(object.id, created);
         } else if (this.modelById.get(object.id) !== object) {
-          updateFabricObject(existing, object); // immutable model: new reference = changed
+          // Immutable model: a new reference means the object changed.
+          if (!updateFabricObject(existing, object)) this.replaceInPlace(object, existing);
         }
         this.modelById.set(object.id, object);
       }
@@ -85,6 +86,30 @@ export class FabricCanvasAdapter {
       this.applyingModel = false;
     }
     this.canvas.requestRenderAll();
+  }
+
+  /** Document object IDs currently rendered, bottom to top (diagnostics/verification). */
+  renderedObjectIds(): string[] {
+    const idByFabric = new Map<FabricObject, string>();
+    for (const [id, fabricObject] of this.fabricById) idByFabric.set(fabricObject, id);
+    return this.canvas.getObjects().flatMap((fabricObject) => {
+      const id = idByFabric.get(fabricObject);
+      return id === undefined ? [] : [id];
+    });
+  }
+
+  /**
+   * Replaces a Fabric object whose class no longer matches the model type,
+   * keeping its exact layer index (and thus document ordering).
+   */
+  private replaceInPlace(object: CanvasObject, existing: FabricObject): void {
+    const index = this.canvas.getObjects().indexOf(existing);
+    this.canvas.remove(existing);
+    this.fabricById.delete(object.id);
+    const replacement = createFabricObject(object);
+    if (!replacement) return;
+    this.canvas.insertAt(index === -1 ? this.canvas.getObjects().length : index, replacement);
+    this.fabricById.set(object.id, replacement);
   }
 
   /**

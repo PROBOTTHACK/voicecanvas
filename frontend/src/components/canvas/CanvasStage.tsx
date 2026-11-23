@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useElementSize } from "../../hooks/useElementSize";
+import { exposeAdapterInDev } from "../../services/canvas/devHooks";
 import { FabricCanvasAdapter } from "../../services/canvas/FabricCanvasAdapter";
 import { selectDocument, useEditorStore } from "../../store/editorStore";
 import { computeViewport, zoomPercent } from "../../utils/viewport";
@@ -28,7 +29,9 @@ export function CanvasStage() {
     const unsubscribe = useEditorStore.subscribe((state, previous) => {
       if (state.document !== previous.document) adapter.reconcile(state.document);
     });
+    const removeDevHook = exposeAdapterInDev(adapter);
     return () => {
+      removeDevHook();
       unsubscribe();
       adapterRef.current = null;
       void adapter.dispose();

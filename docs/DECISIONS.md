@@ -39,5 +39,10 @@ Change any of these only with a documented reason (add a dated entry below).
 - **2026-11-23 — Canvas non-interactive until VC-004.** Fabric `selection: false` (objects will be `selectable/evented: false`) until Fabric→model gesture sync exists, so canvas and model can't diverge.
 - **2026-11-23 — Background picker commits on native `change`.** Not on `input`, so dragging in the picker doesn't create a history entry per frame.
 - **2026-11-23 — Fabric in its own build chunk.** Keeps the main chunk under Vite's 500 kB warning and lets the ~280 kB Fabric chunk cache independently.
+- **2026-11-23 — Circles render as Fabric `Ellipse`.** `rx = width/2`, `ry = height/2`, so a non-uniformly resized circle (VC-004) stays representable without changing the model.
+- **2026-11-23 — Shape buttons are insert actions, not modes.** Rectangle/Circle dispatch `shape.create` with defaults; the engine centers the shape. Repeated clicks create separate objects (new IDs) at the same spot; offset placement / drag-to-draw may come later. Select remains the only mode.
+- **2026-11-23 — Stroke is centered on the edge.** With a center origin, stroke never shifts stored geometry; `strokeUniform` keeps width constant under object scaling.
+- **2026-11-23 — Model→Fabric props are pure.** `services/canvas/fabricProps.ts` (type-only Fabric imports) holds all mapping math so it is unit-tested without a canvas; `objectMapping.ts` only instantiates. A Fabric object whose class no longer matches its model type is replaced at the same layer index.
+- **2026-11-23 — Dev-only diagnostics hook.** `window.__voicecanvasDebug__.renderedObjectIds()` (read-only, `import.meta.env.DEV` only, stripped from production) lets browser verification inspect the live adapter.
 - **2026-11-23 — Vitest** added as the test runner (dev dependency, Vite 8 compatible).
 - **2026-11-23 — node-canvas install script not approved.** `canvas` is an optional Fabric dependency only used when running Fabric in Node; the browser editor does not need it.

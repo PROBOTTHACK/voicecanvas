@@ -1,6 +1,6 @@
 import { Ellipse, Rect, Textbox, type FabricObject } from "fabric";
 import type { CanvasObject, TextObject } from "../../types/document";
-import { centerFor, ellipseProps, rectProps, textboxProps } from "./fabricProps";
+import { centerFor, controlVisibility, ellipseProps, rectProps, textboxProps } from "./fabricProps";
 
 /*
  * Model -> Fabric object construction/update. Property math lives in the pure
@@ -22,17 +22,32 @@ export function layoutTextbox(target: Textbox, text: TextObject): void {
   target.setCoords();
 }
 
+/**
+ * Per-instance handles (Fabric creates a fresh control set per object). Text
+ * width handles anchor the opposite TOP corner instead of Fabric's mid-edge,
+ * so a re-wrapping text box grows downward from a fixed top while dragging,
+ * like the model (x/y fixed, height measured).
+ */
+function configureControls(target: FabricObject, object: CanvasObject): FabricObject {
+  target.setControlsVisibility(controlVisibility(object.type));
+  if (target instanceof Textbox) {
+    target.controls.ml.transformAnchorPoint = { x: "right", y: "top" };
+    target.controls.mr.transformAnchorPoint = { x: "left", y: "top" };
+  }
+  return target;
+}
+
 /** Creates the Fabric object for a model object, or null if the type isn't rendered yet. */
 export function createFabricObject(object: CanvasObject): FabricObject | null {
   switch (object.type) {
     case "rectangle":
-      return new Rect(rectProps(object));
+      return configureControls(new Rect(rectProps(object)), object);
     case "circle":
-      return new Ellipse(ellipseProps(object));
+      return configureControls(new Ellipse(ellipseProps(object)), object);
     case "text": {
       const textbox = new Textbox(object.text, textboxProps(object));
       layoutTextbox(textbox, object);
-      return textbox;
+      return configureControls(textbox, object);
     }
     default:
       return assertNever(object);

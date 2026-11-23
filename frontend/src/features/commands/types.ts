@@ -60,7 +60,34 @@ export interface ObjectMoveParams {
 
 export type ObjectMoveCommand = { operation: "object.move"; parameters: ObjectMoveParams };
 
-export type PublicCommand = ShapeCreateCommand | TextCreateCommand | DocumentSetBackgroundCommand | ObjectMoveCommand;
+export interface ObjectResizeParams {
+  /** A single object (group resize is not supported). */
+  objectId: string;
+  /** New top-left of the UNROTATED box, document pixels. */
+  x: number;
+  y: number;
+  width: number;
+  /** Required for shapes; must be omitted for text (height follows its content). */
+  height?: number;
+}
+
+export interface ObjectRotateParams {
+  /** A single object (group rotation is not supported). */
+  objectId: string;
+  /** Absolute clockwise degrees about the object's center. */
+  rotation: number;
+}
+
+export type ObjectResizeCommand = { operation: "object.resize"; parameters: ObjectResizeParams };
+export type ObjectRotateCommand = { operation: "object.rotate"; parameters: ObjectRotateParams };
+
+export type PublicCommand =
+  | ShapeCreateCommand
+  | TextCreateCommand
+  | DocumentSetBackgroundCommand
+  | ObjectMoveCommand
+  | ObjectResizeCommand
+  | ObjectRotateCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

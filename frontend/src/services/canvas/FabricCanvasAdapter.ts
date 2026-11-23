@@ -1,9 +1,9 @@
-import { ActiveSelection, cache, Canvas, Textbox, type FabricObject } from "fabric";
+import { ActiveSelection, cache, Canvas, Textbox, type FabricObject, type TOriginX } from "fabric";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
-import { moveDelta } from "./gestures";
+import { moveDelta, resizedShapeBox, resizedTextBox, type AnchorSide } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
@@ -36,7 +36,50 @@ export interface FabricCanvasAdapterOptions {
 
 /** Multi-selection: movable (delete in VC-004d); never resized or rotated as a group. */
 const groupSelectionProps = (lockMovement: boolean) =>
-  ({ ...INTERACTION_PROPS, hasControls: false, lockMovementX: lockMovement, lockMovementY: lockMovement }) as const;
+  ({
+    ...INTERACTION_PROPS,
+    hasControls: false,
+    lockScalingX: true,
+    lockScalingY: true,
+    lockRotation: true,
+    lockMovementX: lockMovement,
+    lockMovementY: lockMovement,
+  }) as const;
+
+/** The original state Fabric records for a transform (`transform.original`). */
+interface GestureOrigin {
+  left: number;
+  top: number;
+  originX: TOriginX;
+}
+
+/** Which vertical edge stayed fixed, from the transform origin Fabric chose for the handle. */
+function anchorSideOf(originX: TOriginX): AnchorSide {
+  if (originX === "left" || originX === 0) return "left";
+  if (originX === "right" || originX === 1) return "right";
+  return "center";
+}
+
+/** Rendered geometry of one object (diagnostics/verification). */
+export interface RenderedGeometry {
+  id: string;
+  /** Absolute center, document px (also while grouped). */
+  centerX: number;
+  centerY: number;
+  width: number;
+  height: number;
+  angle: number;
+  scaleX: number;
+  scaleY: number;
+  skewX: number;
+  skewY: number;
+  flipX: boolean;
+  flipY: boolean;
+  /** Visible handles when the object has controls. */
+  controls: string[];
+  /** Handle positions in canvas-element CSS px (zoom applied), when computed. */
+  controlPoints: Record<string, { x: number; y: number }>;
+}
 
 /** A canvas gesture in progress, from Fabric's `before:transform` to its end. */
 interface Gesture {
@@ -62,8 +105,8 @@ const isText = (object: CanvasObject): object is TextObject => object.type === "
  * Fabric. Fabric objects are never treated as the document. Renderer-derived
  * text layout flows back only as `text.sync_layout` measurements tagged with
  * the rendered revision/operation. Selection syncs both ways by document ID.
- * A completed drag becomes exactly one `object.move` command; Fabric is never
- * the source of truth for where an object is.
+ * A completed gesture (drag, resize, rotate) becomes exactly one command;
+ * Fabric is never the source of truth for an object's geometry.
  */
 export class FabricCanvasAdapter {
   private readonly root: HTMLDivElement;
@@ -100,6 +143,9 @@ export class FabricCanvasAdapter {
       preserveObjectStacking: true,
       renderOnAddRemove: false,
       enableRetinaScaling: true,
+      // No Alt modifier: rotation always pivots on the center (the model's
+      // convention) and scaling always keeps the opposite handle fixed.
+      centeredKey: null,
     });
     this.canvas.on("selection:created", this.handleFabricSelection);
     this.canvas.on("selection:updated", this.handleFabricSelection);
@@ -265,45 +311,92 @@ export class FabricCanvasAdapter {
 
   /**
    * Fabric's `object:modified`: fires at most once per gesture, and only if
-   * something changed. Cancelled gestures and anything but a drag (scaling and
-   * rotation are locked until VC-004c) are reverted to the model; a drag
-   * becomes one `object.move`, committed in a microtask.
+   * something changed. A cancelled gesture, or one that maps to no command,
+   * is reverted to the model; otherwise it becomes exactly one command,
+   * committed in a microtask (outside Fabric's mouse-up handling).
    */
-  private endGesture(
-    target: FabricObject,
-    original: { left: number; top: number } | undefined,
-    action: string | undefined,
-  ): void {
+  private endGesture(target: FabricObject, original: GestureOrigin | undefined, action: string | undefined): void {
     const gesture = this.gesture;
     this.gesture = null;
     if (this.applyingModel || this.disposed || !gesture || gesture.ids.length === 0) return;
-    if (gesture.cancelled || !original || action !== "drag") {
+    const command = gesture.cancelled || !original ? null : this.commandForGesture(gesture, target, original, action);
+    if (!command) {
       this.reapplyModel(gesture.ids);
       return;
     }
-    const delta = moveDelta(target, original);
-    queueMicrotask(() => this.commitMove(gesture, delta.dx, delta.dy));
+    queueMicrotask(() => this.commitGesture(gesture, command));
   }
 
-  private commitMove(gesture: Gesture, dx: number, dy: number): void {
+  /**
+   * The document command a finished Fabric transform stands for. All values
+   * are scene coordinates (document px), so zoom never enters them:
+   * - drag (one object or a group) -> relative `object.move`;
+   * - scale/scaleX/scaleY (rectangle, circle) -> `object.resize`, scale folded into size;
+   * - resizing (Textbox width handles) -> width-only `object.resize`;
+   * - rotate -> absolute `object.rotate` (Fabric pivots on the center, like the model).
+   * Resize/rotate apply to a single object only (group controls are hidden).
+   */
+  private commandForGesture(
+    gesture: Gesture,
+    target: FabricObject,
+    original: GestureOrigin,
+    action: string | undefined,
+  ): PublicCommand | null {
+    if (action === "drag") {
+      const { dx, dy } = moveDelta(target, original);
+      return { operation: "object.move", parameters: { objectIds: gesture.ids, dx, dy } };
+    }
+    if (gesture.ids.length !== 1 || target instanceof ActiveSelection) return null;
+    const objectId = gesture.ids[0];
+    const center = target.getCenterPoint();
+    switch (action) {
+      case "scale":
+      case "scaleX":
+      case "scaleY": {
+        if (target instanceof Textbox) return null; // text never scales
+        const box = resizedShapeBox({
+          center,
+          width: target.width,
+          height: target.height,
+          scaleX: target.scaleX,
+          scaleY: target.scaleY,
+        });
+        return { operation: "object.resize", parameters: { objectId, ...box } };
+      }
+      case "resizing": {
+        if (!(target instanceof Textbox)) return null;
+        const box = resizedTextBox(
+          { center, width: target.width, height: target.height, angle: target.angle },
+          anchorSideOf(original.originX),
+        );
+        return { operation: "object.resize", parameters: { objectId, ...box } };
+      }
+      case "rotate":
+        return { operation: "object.rotate", parameters: { objectId, rotation: target.angle } };
+      default:
+        return null;
+    }
+  }
+
+  private commitGesture(gesture: Gesture, command: PublicCommand): void {
     if (this.disposed) return;
-    // The history head moved during the drag (undo/redo/another edit): the
-    // gesture was computed against an outdated document. Discard it.
+    // The history head moved during the gesture (undo/redo/another edit): it
+    // was computed against an outdated document. Discard it.
     if ((this.current?.basis.sourceOperationId ?? null) !== gesture.startHead) {
       this.reapplyModel(gesture.ids);
       return;
     }
-    const status = this.options.onGestureCommitted?.({
-      operation: "object.move",
-      parameters: { objectIds: gesture.ids, dx, dy },
-    });
+    const status = this.options.onGestureCommitted?.(command);
     // On success the store changed and reconcile already re-rendered from the
-    // model. Otherwise (no-op, rejected, failed) the store is unchanged, so
-    // put Fabric back to the model explicitly.
+    // model (identity transform included). Otherwise (no-op, rejected, failed)
+    // the store is unchanged, so put Fabric back to the model explicitly.
     if (status !== "success") this.reapplyModel(gesture.ids);
   }
 
-  /** Re-applies the model to the given objects (after a cancelled/stale/unapplied gesture). */
+  /**
+   * Re-applies the model to the given objects (after a cancelled/stale/
+   * unapplied gesture): position, size, angle and the identity transform.
+   */
   private reapplyModel(ids: readonly string[]): void {
     if (this.disposed) return;
     const affected = new Set(ids);
@@ -371,6 +464,45 @@ export class FabricCanvasAdapter {
       metrics.push({ id, width, height, left: center.x - width / 2, top: center.y - height / 2 });
     }
     return metrics;
+  }
+
+  /** Visible handles of the active object or multi-selection (diagnostics/verification). */
+  activeControls(): string[] {
+    const active = this.canvas.getActiveObject();
+    if (!active || !active.hasControls) return [];
+    return Object.keys(active.controls).filter((key) => active.isControlVisible(key));
+  }
+
+  /** Rendered geometry, transform and handles of every object (diagnostics/verification). */
+  renderedGeometry(): RenderedGeometry[] {
+    return this.renderedObjectIds().map((id) => {
+      const fabricObject = this.fabricById.get(id)!;
+      const center = fabricObject.getCenterPoint();
+      const controls = fabricObject.hasControls
+        ? Object.keys(fabricObject.controls).filter((key) => fabricObject.isControlVisible(key))
+        : [];
+      const controlPoints: Record<string, { x: number; y: number }> = {};
+      for (const key of controls) {
+        const point = fabricObject.oCoords?.[key];
+        if (point) controlPoints[key] = { x: point.x, y: point.y };
+      }
+      return {
+        id,
+        centerX: center.x,
+        centerY: center.y,
+        width: fabricObject.width,
+        height: fabricObject.height,
+        angle: fabricObject.angle,
+        scaleX: fabricObject.scaleX,
+        scaleY: fabricObject.scaleY,
+        skewX: fabricObject.skewX,
+        skewY: fabricObject.skewY,
+        flipX: fabricObject.flipX,
+        flipY: fabricObject.flipY,
+        controls,
+        controlPoints,
+      };
+    });
   }
 
   /**

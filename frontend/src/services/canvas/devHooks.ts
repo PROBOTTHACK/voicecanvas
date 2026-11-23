@@ -1,4 +1,4 @@
-import type { FabricCanvasAdapter } from "./FabricCanvasAdapter";
+import type { FabricCanvasAdapter, RenderedGeometry } from "./FabricCanvasAdapter";
 
 /** Read-only diagnostics exposed in development builds only (stripped from production). */
 export interface VoiceCanvasDebugHook {
@@ -6,6 +6,8 @@ export interface VoiceCanvasDebugHook {
   renderedTextMetrics(): { id: string; width: number; height: number; left: number; top: number }[];
   activeObjectIds(): string[];
   gestureActive(): boolean;
+  renderedGeometry(): RenderedGeometry[];
+  activeControls(): string[];
 }
 
 declare global {
@@ -22,6 +24,8 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     renderedTextMetrics: () => adapter.renderedTextMetrics(),
     activeObjectIds: () => adapter.activeObjectIds(),
     gestureActive: () => adapter.isGestureActive(),
+    renderedGeometry: () => adapter.renderedGeometry(),
+    activeControls: () => adapter.activeControls(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

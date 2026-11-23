@@ -6,6 +6,10 @@
 export const LIMITS = {
   minDimension: 0, // exclusive
   maxDimension: 10000,
+  /** Smallest width/height a resize may produce (px). */
+  minObjectSize: 1,
+  /** Smallest text box width (px); matches Fabric's Textbox `minWidth`. */
+  minTextWidth: 20,
   maxCoordinate: 10000,
   maxStrokeWidth: 1000,
   minFontSize: 1,

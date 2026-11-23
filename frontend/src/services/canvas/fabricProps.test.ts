@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { CircleObject, RectangleObject, TextObject } from "../../types/document";
-import { baseProps, centerFor, ellipseProps, fontSpec, rectProps, textboxProps } from "./fabricProps";
+import {
+  baseProps,
+  centerFor,
+  controlVisibility,
+  ellipseProps,
+  fontSpec,
+  IDENTITY_TRANSFORM,
+  rectProps,
+  textboxProps,
+} from "./fabricProps";
 
 const rect: RectangleObject = {
   id: "rect-1",
@@ -60,28 +69,67 @@ describe("baseProps", () => {
     expect(baseProps({ ...rect, stroke: "#FF0000", strokeWidth: 6 })).toMatchObject({ strokeWidth: 6 });
   });
 
-  it("VC-004b: draggable with accent border, no handles; scale/rotate/skew/flip locked", () => {
+  it("VC-004c: draggable, resizable and rotatable via handles; skew/flip locked", () => {
     for (const object of [rect, circle]) {
       expect(baseProps(object)).toMatchObject({
         selectable: true,
         evented: true,
-        hasControls: false,
+        hasControls: true,
         lockMovementX: false,
         lockMovementY: false,
         hoverCursor: "move",
-        lockScalingX: true,
-        lockScalingY: true,
-        lockRotation: true,
+        lockScalingX: false,
+        lockScalingY: false,
+        lockRotation: false,
         lockSkewingX: true,
         lockSkewingY: true,
         lockScalingFlip: true,
         borderColor: "#6366F1",
+        cornerStrokeColor: "#6366F1",
+        transparentCorners: false,
       });
     }
   });
 
-  it("a locked model object can be selected but not dragged", () => {
-    expect(baseProps({ ...rect, locked: true })).toMatchObject({ selectable: true, lockMovementX: true, lockMovementY: true });
+  it("always writes the identity transform (no leftover scale, skew or flip)", () => {
+    expect(IDENTITY_TRANSFORM).toEqual({ scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, flipX: false, flipY: false });
+    for (const object of [rect, circle, text]) expect(baseProps(object)).toMatchObject(IDENTITY_TRANSFORM);
+    expect(textboxProps(text)).toMatchObject(IDENTITY_TRANSFORM);
+  });
+
+  it("a locked model object can be selected but not moved, resized or rotated", () => {
+    expect(baseProps({ ...rect, locked: true })).toMatchObject({
+      selectable: true,
+      hasControls: false,
+      lockMovementX: true,
+      lockMovementY: true,
+      lockScalingX: true,
+      lockScalingY: true,
+      lockRotation: true,
+    });
+    expect(textboxProps({ ...text, locked: true })).toMatchObject({ hasControls: false, lockScalingX: true, lockRotation: true });
+  });
+});
+
+describe("controlVisibility", () => {
+  it("shapes show all resize handles and rotation", () => {
+    for (const type of ["rectangle", "circle"] as const) {
+      expect(Object.values(controlVisibility(type)).every(Boolean)).toBe(true);
+    }
+  });
+
+  it("text shows only the width handles and rotation", () => {
+    expect(controlVisibility("text")).toEqual({
+      tl: false,
+      tr: false,
+      bl: false,
+      br: false,
+      mt: false,
+      mb: false,
+      ml: true,
+      mr: true,
+      mtr: true,
+    });
   });
 });
 
@@ -155,8 +203,17 @@ describe("textboxProps", () => {
     expect(textboxProps({ ...text, letterSpacing: 3.2 }).charSpacing).toBeCloseTo(50); // 3.2px / 64px * 1000
   });
 
-  it("text is selectable but never editable on the canvas; transforms locked in VC-004a", () => {
-    expect(textboxProps(text)).toMatchObject({ selectable: true, evented: true, editable: false, hasControls: false, lockMovementX: false });
+  it("text is selectable but never editable on the canvas; width-only resize (no Y scaling)", () => {
+    expect(textboxProps(text)).toMatchObject({
+      selectable: true,
+      evented: true,
+      editable: false,
+      hasControls: true,
+      lockMovementX: false,
+      lockScalingX: false,
+      lockScalingY: true,
+      lockRotation: false,
+    });
   });
 
   it("defaults optional typography", () => {

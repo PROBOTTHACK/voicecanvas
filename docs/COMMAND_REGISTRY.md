@@ -30,6 +30,8 @@ Logical names; payload schemas must stay consistent app-wide. **Not all in Sprin
 | `text.create` | optional `text, x, y, width, rotation, opacity, fill, fontFamily, fontSize, fontWeight, fontStyle, textAlign, lineHeight, letterSpacing` | Height is measured by the renderer |
 | `document.set_background` | `color` (#RGB/#RRGGBB) | |
 | `object.move` | `objectIds: string[]`, `dx`, `dy` (document px) | Relative translation; same delta for all targets; atomic; zero delta = no-op. Allowed from UI and canvas gestures (not yet from voice). |
+| `object.resize` | `objectId`, `x`, `y`, `width`, `height` (shapes only) | Absolute box: top-left of the UNROTATED box + size, rounded to 0.01 px. Rotation untouched. Text is width-only (`height` rejected; measured height amends the same history entry); min 1 px (text 20 px), max 10000 px; rectangle corner radius clamped to half the smaller side. Unchanged box = no-op. UI + canvas only. |
+| `object.rotate` | `objectId`, `rotation` (degrees) | Absolute clockwise degrees about the center, rounded to 0.01 and normalized to [0, 360). x/y/size untouched. Same angle = no-op. UI + canvas only. |
 
 Internal (never public / never in the AI allowlist): `text.sync_layout`.
 

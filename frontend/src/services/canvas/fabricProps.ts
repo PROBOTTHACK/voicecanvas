@@ -20,20 +20,20 @@ export const DEFAULT_STROKE_WIDTH = 1;
 export const SELECTION_ACCENT = "#6366F1";
 
 /**
- * Interaction state shared by every object. Objects are selectable and
- * draggable (VC-004b; a locked model object stays immovable, see `baseProps`).
- * Scaling and rotation stay locked and handles hidden until VC-004c. Skew and
- * flip are locked permanently: the model has no skew or flip.
+ * Interaction state shared by every object. Objects are selectable, draggable
+ * (VC-004b), resizable and rotatable (VC-004c) through handles drawn in screen
+ * pixels. Skew and flip are locked permanently: the model has no skew or flip.
+ * A locked model object keeps only selection (see `baseProps`).
  */
 export const INTERACTION_PROPS = {
   selectable: true,
   evented: true,
-  hasControls: false,
+  hasControls: true,
   lockMovementX: false,
   lockMovementY: false,
-  lockScalingX: true,
-  lockScalingY: true,
-  lockRotation: true,
+  lockScalingX: false,
+  lockScalingY: false,
+  lockRotation: false,
   lockSkewingX: true,
   lockSkewingY: true,
   lockScalingFlip: true,
@@ -42,7 +42,50 @@ export const INTERACTION_PROPS = {
   padding: 0,
   hoverCursor: "move",
   moveCursor: "move",
+  cornerStyle: "rect",
+  cornerSize: 8,
+  touchCornerSize: 24,
+  transparentCorners: false,
+  cornerColor: "#FFFFFF",
+  cornerStrokeColor: SELECTION_ACCENT,
 } as const;
+
+/**
+ * Identity transform. Gestures fold Fabric's scale into the model's size, so
+ * every model -> Fabric write resets these: no scale, skew or flip ever
+ * survives a gesture (completed, cancelled, rejected or reverted).
+ */
+export const IDENTITY_TRANSFORM = {
+  scaleX: 1,
+  scaleY: 1,
+  skewX: 0,
+  skewY: 0,
+  flipX: false,
+  flipY: false,
+} as const;
+
+/** Fabric control keys (8 resize handles + rotation). */
+export type ControlKey = "tl" | "tr" | "bl" | "br" | "ml" | "mr" | "mt" | "mb" | "mtr";
+
+/**
+ * Which handles an object shows. Shapes: all eight resize handles and
+ * rotation. Text: width handles (ml/mr, Fabric's Textbox `resizing`) and
+ * rotation only; its height follows its content.
+ */
+export function controlVisibility(type: CanvasObject["type"]): Record<ControlKey, boolean> {
+  const isText = type === "text";
+  return {
+    tl: !isText,
+    tr: !isText,
+    bl: !isText,
+    br: !isText,
+    mt: !isText,
+    mb: !isText,
+    ml: true,
+    mr: true,
+    mtr: true,
+  };
+}
 
 type InteractionProps = Pick<RectProps, keyof typeof INTERACTION_PROPS>;
 
@@ -60,6 +103,7 @@ type BaseProps = InteractionProps &
   | "stroke"
   | "strokeWidth"
   | "strokeUniform"
+  | keyof typeof IDENTITY_TRANSFORM
 >;
 
 /**
@@ -84,10 +128,15 @@ export function baseProps(object: CanvasObject): BaseProps {
     stroke: hasStroke ? object.stroke! : null,
     strokeWidth: hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0,
     strokeUniform: true,
+    ...IDENTITY_TRANSFORM,
     ...INTERACTION_PROPS,
-    // A locked object can still be selected, but never dragged.
+    // A locked object can still be selected, but never moved, resized or rotated.
+    hasControls: !object.locked,
     lockMovementX: object.locked,
     lockMovementY: object.locked,
+    lockScalingX: object.locked,
+    lockScalingY: object.locked,
+    lockRotation: object.locked,
   };
 }
 
@@ -147,6 +196,8 @@ export function textboxProps(text: TextObject): TextboxFabricProps {
     textAlign: text.textAlign ?? "left",
     lineHeight: text.lineHeight ?? DEFAULT_TEXT.lineHeight,
     charSpacing: ((text.letterSpacing ?? 0) * 1000) / text.fontSize,
+    // Width-only: Fabric's Textbox width handles change `width`, never scale.
+    lockScalingY: true,
     splitByGrapheme: false, // wrap at words; long words grow the box (synced to the model)
     editable: false, // no on-canvas text editing until VC-004+
   };

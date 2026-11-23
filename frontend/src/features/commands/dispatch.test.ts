@@ -271,6 +271,94 @@ describe("object.move via dispatcher", () => {
   });
 });
 
+describe("object.resize / object.rotate via dispatcher", () => {
+  const resize = (parameters: Record<string, unknown>, origin: "canvas" | "ui" | "voice" = "canvas") =>
+    dispatchCommand({ command: { operation: "object.resize", parameters } as unknown as PublicCommand, origin });
+  const rotate = (objectId: string, rotation: number, origin: "canvas" | "ui" | "voice" = "canvas") =>
+    dispatchCommand({ command: { operation: "object.rotate", parameters: { objectId, rotation } }, origin });
+
+  it("canvas gestures may resize and rotate; one entry each; selection recorded", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    const before = state();
+
+    expect(resize({ objectId: a, x: 10, y: 20, width: 300, height: 150 })).toMatchObject({
+      status: "success",
+      origin: "canvas",
+      operation: "object.resize",
+      targetIds: [a],
+    });
+    expect(rotate(a, 45)).toMatchObject({ status: "success", operation: "object.rotate", targetIds: [a] });
+    expect(state().history.past).toHaveLength(before.history.past.length + 2);
+    expect(state().documentRevision).toBe(before.documentRevision + 2);
+    for (const entry of state().history.past.slice(-2)) {
+      expect(entry).toMatchObject({ origin: "canvas", selectionBefore: [a], selectionAfter: [a] });
+    }
+    expect(state().document.objects[0]).toMatchObject({ x: 10, y: 20, width: 300, height: 150, rotation: 45 });
+  });
+
+  it("undo/redo restore size, rotation and selection exactly, without new entries", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    const original = state().document;
+    resize({ objectId: a, x: 1, y: 2, width: 30, height: 40 });
+    const resized = state().document;
+    rotate(a, 90);
+    const rotated = state().document;
+    const pastLength = state().history.past.length;
+
+    useEditorStore.setState({ selectedObjectIds: [] });
+    undo();
+    expect(state().document).toBe(resized);
+    expect(state().selectedObjectIds).toEqual([a]);
+    undo();
+    expect(state().document).toBe(original);
+    redo();
+    redo();
+    expect(state().document).toBe(rotated);
+    expect(state().history.past).toHaveLength(pastLength);
+  });
+
+  it("no-op resize/rotate are skipped: no entry, no revision change", () => {
+    const a = createRect().targetIds[0];
+    const object = state().document.objects[0];
+    const before = state();
+    expect(resize({ objectId: a, x: object.x, y: object.y, width: object.width, height: object.height }).status).toBe("skipped");
+    expect(rotate(a, object.rotation + 360).status).toBe("skipped");
+    expect(state().history).toBe(before.history);
+    expect(state().documentRevision).toBe(before.documentRevision);
+  });
+
+  it("voice cannot resize or rotate (AI allowlist empty)", () => {
+    const a = createRect().targetIds[0];
+    expect(resize({ objectId: a, x: 0, y: 0, width: 10, height: 10 }, "voice")).toMatchObject({ status: "rejected" });
+    expect(rotate(a, 10, "voice")).toMatchObject({ status: "rejected" });
+  });
+
+  it("a text resize and its measured-height sync are one undo step", () => {
+    const t = createText("Hello world, this wraps").targetIds[0];
+    dispatchInternal(syncRequest(40)); // settle the initial measurement (amends the create entry)
+    useEditorStore.setState({ selectedObjectIds: [t] });
+    const beforeResize = state().document;
+    const pastLength = state().history.past.length;
+
+    expect(resize({ objectId: t, x: 100, y: 200, width: 80 }).status).toBe("success");
+    const resizeOpId = headOperationId(state().history);
+    expect(dispatchInternal(syncRequest(120)).status).toBe("success"); // renderer re-measured the narrower box
+
+    expect(state().history.past).toHaveLength(pastLength + 1);
+    expect(headOperationId(state().history)).toBe(resizeOpId);
+    expect(state().document.objects[0]).toMatchObject({ x: 100, y: 200, width: 80, height: 120 });
+    const amended = state().document;
+
+    undo(); // restores width AND height in one step
+    expect(state().document).toBe(beforeResize);
+    expect(state().selectedObjectIds).toEqual([t]);
+    redo(); // the amended snapshot, with the measured height
+    expect(state().document).toBe(amended);
+  });
+});
+
 describe("dispatchInternal: text.sync_layout", () => {
   it("updates height without creating a history entry and amends the source entry", () => {
     const created = createText();

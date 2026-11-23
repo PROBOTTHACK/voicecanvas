@@ -1,5 +1,7 @@
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
 import { objectMoveHandler } from "./handlers/objectMove";
+import { objectResizeHandler } from "./handlers/objectResize";
+import { objectRotateHandler } from "./handlers/objectRotate";
 import { shapeCreateHandler } from "./handlers/shapeCreate";
 import { textCreateHandler } from "./handlers/textCreate";
 import type { CommandHandler, PublicOperation } from "./types";
@@ -15,6 +17,8 @@ export const publicRegistry = {
   "text.create": textCreateHandler,
   "document.set_background": documentSetBackgroundHandler,
   "object.move": objectMoveHandler,
+  "object.resize": objectResizeHandler,
+  "object.rotate": objectRotateHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

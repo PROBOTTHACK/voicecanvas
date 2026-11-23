@@ -1,0 +1,74 @@
+import { roundCoordinate } from "../../document/geometry";
+import type { CanvasObject, CanvasObjectType } from "../../../types/document";
+import { resolveTargets } from "../targets";
+import type { CommandHandler, HandlerOutcome } from "../types";
+import { checkNumber, LIMITS, POSITION_RULE } from "../validation";
+
+/** Noun used in messages ("The rectangle's width ..."); matches shape.create/text.create wording. */
+const NOUNS: Record<CanvasObjectType, string> = { rectangle: "rectangle", circle: "circle", text: "text box" };
+
+/**
+ * Sets one object's box: top-left of the UNROTATED box (x/y) and size, in
+ * document pixels, rounded to 0.01 px. Rotation (about the center), IDs,
+ * layer order and every other property are untouched. Text is width-only:
+ * its height follows its content and is re-measured by the renderer
+ * (`text.sync_layout` amends this command's history entry). A rectangle's
+ * corner radius is clamped to half its smaller side, as on creation.
+ * No change after rounding is a no-op (`skipped`, no history entry).
+ */
+export const objectResizeHandler: CommandHandler = {
+  parameterKeys: ["objectId", "x", "y", "width", "height"],
+
+  execute(document, params): HandlerOutcome {
+    const reject = (message: string): HandlerOutcome => ({ kind: "rejected", message });
+
+    if (params.objectId === undefined) return reject("Select an object first.");
+    const targets = resolveTargets(document, [params.objectId]);
+    if (!targets.ok) return reject(targets.message);
+    const target = targets.value[0];
+    const label = NOUNS[target.type];
+    const isText = target.type === "text";
+
+    if (isText && params.height !== undefined) {
+      return reject("Text height follows its content; only its width can be changed.");
+    }
+    if (!isText && params.height === undefined) return reject(`Tell me the ${label}'s new height.`);
+
+    const minWidth = isText ? LIMITS.minTextWidth : LIMITS.minObjectSize;
+    const width = checkNumber(params.width, `The ${label}'s width`, { min: minWidth, max: LIMITS.maxDimension, unit: "px" });
+    if (!width.ok) return reject(width.message);
+    const height = isText
+      ? { ok: true as const, value: target.height }
+      : checkNumber(params.height, `The ${label}'s height`, { min: LIMITS.minObjectSize, max: LIMITS.maxDimension, unit: "px" });
+    if (!height.ok) return reject(height.message);
+    const x = checkNumber(params.x, `The ${label}'s x position`, POSITION_RULE);
+    if (!x.ok) return reject(x.message);
+    const y = checkNumber(params.y, `The ${label}'s y position`, POSITION_RULE);
+    if (!y.ok) return reject(y.message);
+
+    if (target.locked) return reject("That object is locked.");
+
+    const box = {
+      x: roundCoordinate(x.value),
+      y: roundCoordinate(y.value),
+      // Rounding can't push a valid size below its minimum (minimums are whole px).
+      width: roundCoordinate(width.value),
+      height: isText ? target.height : roundCoordinate(height.value),
+    };
+    if (box.x === target.x && box.y === target.y && box.width === target.width && box.height === target.height) {
+      return { kind: "skipped", targetIds: [target.id], message: "Nothing changed." };
+    }
+
+    let resized: CanvasObject = { ...target, ...box };
+    if (resized.type === "rectangle") {
+      resized = { ...resized, cornerRadius: Math.min(resized.cornerRadius, Math.min(box.width, box.height) / 2) };
+    }
+
+    return {
+      kind: "applied",
+      document: { ...document, objects: document.objects.map((object) => (object.id === target.id ? resized : object)) },
+      targetIds: [target.id],
+      message: `Resized the ${label}.`,
+    };
+  },
+};

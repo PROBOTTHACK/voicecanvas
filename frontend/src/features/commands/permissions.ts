@@ -10,13 +10,13 @@ export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
 
 /**
  * Public operations each origin may dispatch. Canvas gestures may only send
- * the transforms they produce (move now; resize/rotate in VC-004c).
+ * the transforms they produce (move, resize, rotate).
  * Renderer-internal operations go through `dispatchInternal`, not this table.
  */
 export const ORIGIN_PERMISSIONS: Readonly<Record<CommandOrigin, readonly PublicOperation[]>> = {
   ui: PUBLIC_OPERATIONS,
   voice: AI_OPERATION_ALLOWLIST,
-  canvas: ["object.move"],
+  canvas: ["object.move", "object.resize", "object.rotate"],
 };
 
 const ORIGIN_LABELS: Record<CommandOrigin, string> = {

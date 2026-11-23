@@ -41,3 +41,15 @@ export const useEditorStore = create<EditorState>()(() => createInitialEditorSta
 export const selectDocument = (state: EditorState) => state.document;
 export const selectObjects = (state: EditorState) => state.document.objects;
 export const selectSelectedIds = (state: EditorState) => state.selectedObjectIds;
+
+// History (read-only). Undo/redo themselves live in features/commands/dispatch.ts.
+export const selectCanUndo = (state: EditorState) => state.history.past.length > 0;
+export const selectCanRedo = (state: EditorState) => state.history.future.length > 0;
+export const selectUndoLabel = (state: EditorState) => {
+  const entry = state.history.past.at(-1);
+  return entry ? `Undo: ${entry.description}` : "Nothing to undo";
+};
+export const selectRedoLabel = (state: EditorState) => {
+  const entry = state.history.future[0];
+  return entry ? `Redo: ${entry.description}` : "Nothing to redo";
+};

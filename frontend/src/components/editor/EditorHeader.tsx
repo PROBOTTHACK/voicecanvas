@@ -1,9 +1,21 @@
 import { Download, Redo2, Undo2 } from "lucide-react";
-import { selectDocument, useEditorStore } from "../../store/editorStore";
+import { redo, undo } from "../../features/commands/dispatch";
+import {
+  selectCanRedo,
+  selectCanUndo,
+  selectDocument,
+  selectRedoLabel,
+  selectUndoLabel,
+  useEditorStore,
+} from "../../store/editorStore";
 import { IconButton } from "../ui/IconButton";
 
 export function EditorHeader() {
   const document = useEditorStore(selectDocument);
+  const canUndo = useEditorStore(selectCanUndo);
+  const canRedo = useEditorStore(selectCanRedo);
+  const undoLabel = useEditorStore(selectUndoLabel);
+  const redoLabel = useEditorStore(selectRedoLabel);
 
   return (
     <header className="flex h-14 items-center justify-between border-b border-line bg-panel px-4">
@@ -18,9 +30,9 @@ export function EditorHeader() {
       </div>
 
       <div className="flex items-center gap-1">
-        {/* Wired to the command history in a later ticket. */}
-        <IconButton icon={Undo2} label="Undo" disabled />
-        <IconButton icon={Redo2} label="Redo" disabled />
+        {/* History runs through the command dispatcher; the store only provides read-only state. */}
+        <IconButton icon={Undo2} label="Undo" title={undoLabel} disabled={!canUndo} onClick={() => undo()} />
+        <IconButton icon={Redo2} label="Redo" title={redoLabel} disabled={!canRedo} onClick={() => redo()} />
         <span className="mx-2 h-5 w-px bg-line" aria-hidden />
         {/* Export ships in the persistence/export milestone. */}
         <button

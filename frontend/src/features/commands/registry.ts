@@ -22,6 +22,7 @@ import { objectMoveHandler } from "./handlers/objectMove";
 import { objectResizeHandler } from "./handlers/objectResize";
 import { objectRotateHandler } from "./handlers/objectRotate";
 import { shapeCreateHandler } from "./handlers/shapeCreate";
+import { lineSetEndpointsHandler, shapeUpdateHandler } from "./handlers/shapeUpdate";
 import { textChangeFormatHandler } from "./handlers/textChangeFormat";
 import { textCreateHandler } from "./handlers/textCreate";
 import { textUpdateHandler } from "./handlers/textUpdate";
@@ -57,6 +58,8 @@ export const publicRegistry = {
   "layer.move_to": layerMoveToHandler,
   "layout.align": layoutAlignHandler,
   "layout.distribute": layoutDistributeHandler,
+  "shape.update": shapeUpdateHandler,
+  "line.set_endpoints": lineSetEndpointsHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

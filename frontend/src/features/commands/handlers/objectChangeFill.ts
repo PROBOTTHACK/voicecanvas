@@ -16,6 +16,8 @@ export const objectChangeFillHandler: CommandHandler = {
     // Targets are checked first (as before): "Select an object first." wins over a missing color.
     const color = params.fill === undefined ? null : checkColor(params.fill, "The fill color");
     return patchTargets(document, params.objectIds, {
+      types: ["rectangle", "circle", "triangle", "polygon", "star", "text"],
+      typeMessage: ["A line has no fill; change its stroke color instead.", "A line has no fill; change its stroke color instead."],
       patch: (object) => {
         if (color === null) return { ok: false, message: "Tell me which fill color to use." };
         if (!color.ok) return color;

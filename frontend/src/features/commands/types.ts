@@ -8,7 +8,7 @@ export type CommandOrigin = "ui" | "canvas" | "voice";
 // ---------------------------------------------------------------------------
 
 export interface ShapeCreateParams {
-  shape: "rectangle" | "circle";
+  shape: "rectangle" | "circle" | "triangle" | "polygon" | "star" | "line";
   x?: number;
   y?: number;
   width?: number;
@@ -21,6 +21,16 @@ export interface ShapeCreateParams {
   strokeStyle?: "solid" | "dashed" | "dotted";
   /** Rectangles only. */
   cornerRadius?: number;
+  /** Polygons only (3-12). */
+  sides?: number;
+  /** Stars only: points (3-12) and inner radius (0.1-0.9 of the outer). */
+  points?: number;
+  innerRadius?: number;
+  /** Lines only: end points (document px). Lines take no x/y/width/height/rotation/fill. */
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
 }
 
 export interface TextCreateParams {
@@ -179,6 +189,23 @@ export type LayerOrderCommand = {
 export type LayerMoveToCommand = { operation: "layer.move_to"; parameters: LayerMoveToParams };
 export type LayoutAlignCommand = { operation: "layout.align"; parameters: LayoutAlignParams };
 export type LayoutDistributeCommand = { operation: "layout.distribute"; parameters: LayoutDistributeParams };
+export interface ShapeUpdateParams {
+  /** Polygons (sides) and stars (points, innerRadius). */
+  objectIds: string[];
+  sides?: number;
+  points?: number;
+  innerRadius?: number;
+}
+export interface LineSetEndpointsParams {
+  objectId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export type ShapeUpdateCommand = { operation: "shape.update"; parameters: ShapeUpdateParams };
+export type LineSetEndpointsCommand = { operation: "line.set_endpoints"; parameters: LineSetEndpointsParams };
 export type TextChangeFormatCommand = { operation: "text.change_format"; parameters: TextChangeFormatParams };
 export type TextUpdateCommand = { operation: "text.update"; parameters: TextUpdateParams };
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
@@ -206,7 +233,9 @@ export type PublicCommand =
   | LayerOrderCommand
   | LayerMoveToCommand
   | LayoutAlignCommand
-  | LayoutDistributeCommand;
+  | LayoutDistributeCommand
+  | ShapeUpdateCommand
+  | LineSetEndpointsCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

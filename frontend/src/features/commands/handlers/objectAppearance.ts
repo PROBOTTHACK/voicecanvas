@@ -1,5 +1,5 @@
 import { DEFAULT_STROKE } from "../../document/defaults";
-import type { CanvasObject } from "../../../types/document";
+import { STROKED_TYPES, type CanvasObject } from "../../../types/document";
 import { patchTargets, withoutKeys } from "../patchTargets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkColor, checkEnum, checkNumber, OPACITY_RULE, STROKE_STYLES, STROKE_WIDTH_RULE, type Check } from "../validation";
@@ -10,7 +10,7 @@ import { checkColor, checkEnum, checkNumber, OPACITY_RULE, STROKE_STYLES, STROKE
  * locked objects; flipping is a geometric change and is not.
  */
 
-const SHAPES: readonly CanvasObject["type"][] = ["rectangle", "circle"];
+const STROKED: readonly CanvasObject["type"][] = STROKED_TYPES;
 const LOCKED_GEOMETRY = ["That object is locked.", "One of those objects is locked, so nothing changed."] as const;
 
 const rejected = (message: string): HandlerOutcome => ({ kind: "rejected", message });
@@ -34,10 +34,15 @@ export const objectChangeStrokeHandler: CommandHandler = {
     const nothingGiven = params.stroke === undefined && width === null && style === null;
 
     return patchTargets(document, params.objectIds, {
-      types: SHAPES,
+      types: STROKED,
       typeMessage: ["Only shapes have a stroke.", "Only shapes have a stroke; one of those objects isn't a shape."],
       patch: (object) => {
         if (nothingGiven) return { ok: false, message: "Tell me which stroke setting to change." };
+        if (object.type === "line") {
+          // A line's stroke is the line: it can't be removed, is at least 1 px, and sets the thickness.
+          if (removing) return { ok: false, message: "A line always has a stroke; delete the line instead." };
+          if (width?.ok && width.value < 1) return { ok: false, message: "A line's stroke width must be at least 1 px." };
+        }
         if (removing) {
           if (width !== null || style !== null) return { ok: false, message: "A removed stroke can't have a width or style." };
           return { ok: true, value: withoutKeys(object, ["stroke", "strokeWidth", "strokeStyle"]) };
@@ -51,9 +56,10 @@ export const objectChangeStrokeHandler: CommandHandler = {
         if (width) next.strokeWidth = width.value;
         else if (next.strokeWidth === undefined) next.strokeWidth = DEFAULT_STROKE.width;
         if (style) next = style.value === "solid" ? withoutKeys(next, ["strokeStyle"]) : { ...next, strokeStyle: style.value };
+        if (next.type === "line") next = { ...next, height: next.strokeWidth };
         return { ok: true, value: next };
       },
-      changedKeys: ["stroke", "strokeWidth", "strokeStyle"],
+      changedKeys: ["stroke", "strokeWidth", "strokeStyle", "height"],
       messages: {
         applied: removing ? "Removed the stroke." : "Updated the stroke.",
         appliedMany: (count) => (removing ? `Removed the stroke of ${count} shapes.` : `Updated the stroke of ${count} shapes.`),

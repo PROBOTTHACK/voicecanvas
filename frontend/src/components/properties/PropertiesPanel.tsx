@@ -3,11 +3,12 @@ import { lockToggleValue, setLocked } from "../../features/commands/arrangeActio
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import type { CanvasObject, TextObject } from "../../types/document";
+import { STROKED_TYPES, type CanvasObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { setObjectPosition, setObjectRotation, setObjectSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
 import { ArrangeSection } from "./ArrangeSection";
+import { ShapeSection } from "./ShapeSection";
 import { BackgroundField } from "./BackgroundField";
 import { NumberField } from "./NumberField";
 import { FillField } from "./FillField";
@@ -24,7 +25,9 @@ export function PropertiesPanel() {
   const selectedIds = useEditorStore(selectSelectedIds);
   const selected = document.objects.filter((object) => selectedIds.includes(object.id));
   const texts = selected.filter((object): object is TextObject => object.type === "text");
-  const shapes = selected.filter((object) => object.type === "rectangle" || object.type === "circle");
+  const stroked = selected.filter((object) => (STROKED_TYPES as readonly string[]).includes(object.type));
+  const filled = selected.filter((object) => object.type !== "line"); // a line's color is its stroke
+  const shapeParams = selected.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
 
   if (selected.length === 0) {
     return (
@@ -50,10 +53,13 @@ export function PropertiesPanel() {
         </PanelSection>
       )}
       {texts.length > 0 && <TextSection texts={texts} />}
-      <PanelSection title="Fill">
-        <FillField objects={selected} />
-      </PanelSection>
-      {shapes.length > 0 && <StrokeSection shapes={shapes} />}
+      {shapeParams.length > 0 && <ShapeSection shapes={shapeParams} />}
+      {filled.length > 0 && (
+        <PanelSection title="Fill">
+          <FillField objects={filled} />
+        </PanelSection>
+      )}
+      {stroked.length > 0 && <StrokeSection shapes={stroked} />}
       <AppearanceSection objects={selected} />
       <ArrangeSection objects={selected} />
       <SelectionActions objects={selected} />
@@ -111,8 +117,9 @@ function ObjectProperties({ object }: { object: CanvasObject }) {
         <NumberField id="geometry-x" label="X" value={object.x} onCommit={(x) => setObjectPosition(id, { x })} {...common} />
         <NumberField id="geometry-y" label="Y" value={object.y} onCommit={(y) => setObjectPosition(id, { y })} {...common} />
         <NumberField id="geometry-w" label="W" value={object.width} onCommit={(width) => setObjectSize(id, { width })} {...common} />
-        {object.type === "text" ? (
-          <dl>
+        {object.type === "text" || object.type === "line" ? (
+          // A text's height follows its content; a line's thickness is its stroke width.
+          <dl title={object.type === "line" ? "A line's thickness is its stroke width." : "Text height follows its content."}>
             <Field label="H" value={round(object.height)} />
           </dl>
         ) : (

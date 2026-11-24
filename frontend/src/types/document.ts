@@ -51,6 +51,38 @@ export interface CircleObject extends BaseCanvasObject {
   type: "circle";
 }
 
+/** Isosceles triangle filling its box: apex at the top center. */
+export interface TriangleObject extends BaseCanvasObject {
+  type: "triangle";
+}
+
+/** Regular polygon, stretched to fill its box exactly. */
+export interface PolygonObject extends BaseCanvasObject {
+  type: "polygon";
+  /** 3-12. */
+  sides: number;
+}
+
+/** Star, stretched to fill its box exactly. */
+export interface StarObject extends BaseCanvasObject {
+  type: "star";
+  /** Number of points, 3-12. */
+  points: number;
+  /** Inner radius as a fraction of the outer radius, 0.1-0.9. */
+  innerRadius: number;
+}
+
+/**
+ * Straight line as a box: `width` is its length, `height` its thickness (=
+ * `strokeWidth`), `rotation` its angle; it runs through the box center along
+ * the box's length. `stroke` is its color; `fill` is unused.
+ */
+export interface LineObject extends BaseCanvasObject {
+  type: "line";
+  stroke: string;
+  strokeWidth: number;
+}
+
 export interface TextObject extends BaseCanvasObject {
   type: "text";
   text: string;
@@ -73,6 +105,12 @@ export type StrokeStyle = "solid" | "dashed" | "dotted";
 /** Horizontal text alignment; `justify` spreads words (last line stays left-aligned). */
 export type TextAlign = "left" | "center" | "right" | "justify";
 
-export type CanvasObject = RectangleObject | CircleObject | TextObject;
+export type CanvasObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | TextObject;
 
-export type CanvasObjectType = "rectangle" | "circle" | "text";
+export type CanvasObjectType = CanvasObject["type"];
+
+/** Closed shapes: a fill and an optional stroke. */
+export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon", "star"] as const satisfies readonly CanvasObjectType[];
+
+/** Objects whose stroke the Stroke section edits (a line's stroke is the line itself). */
+export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line"] as const satisfies readonly CanvasObjectType[];

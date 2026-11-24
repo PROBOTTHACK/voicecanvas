@@ -31,6 +31,8 @@ export function StrokeSection({ shapes }: { shapes: CanvasObject[] }) {
   const ids = shapes.map((shape) => shape.id);
   const subject = ids.join(",");
   const stroked = shapes.filter((shape) => shape.stroke !== undefined);
+  // A line's stroke is the line itself: it can't be removed.
+  const removable = shapes.every((shape) => shape.type !== "line");
 
   if (stroked.length === 0) {
     return (
@@ -66,7 +68,7 @@ export function StrokeSection({ shapes }: { shapes: CanvasObject[] }) {
             onCommit={(stroke) => changeStroke(ids, { stroke })}
           />
         </div>
-        <IconButton size="sm" icon={Minus} label="Remove stroke" onClick={() => changeStroke(ids, { stroke: null })} />
+        {removable && <IconButton size="sm" icon={Minus} label="Remove stroke" onClick={() => changeStroke(ids, { stroke: null })} />}
       </div>
       <div className="mt-2 space-y-2">
         <NumberField id="stroke-width" label="Width" unit="px" subject={subject} value={width} step={1} decimals={2} onCommit={(strokeWidth) => changeStroke(ids, { strokeWidth })} />

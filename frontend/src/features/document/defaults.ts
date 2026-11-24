@@ -14,6 +14,34 @@ export const DEFAULT_CIRCLE = {
   fill: "#22C55E",
 } as const;
 
+export const DEFAULT_TRIANGLE = {
+  width: 240,
+  height: 210,
+  fill: "#F59E0B",
+} as const;
+
+export const DEFAULT_POLYGON = {
+  width: 220,
+  height: 220,
+  fill: "#06B6D4",
+  sides: 6,
+} as const;
+
+export const DEFAULT_STAR = {
+  width: 220,
+  height: 220,
+  fill: "#EAB308",
+  points: 5,
+  innerRadius: 0.5,
+} as const;
+
+/** A new line: horizontal, centered. */
+export const DEFAULT_LINE = {
+  length: 300,
+  stroke: "#111111",
+  strokeWidth: 4,
+} as const;
+
 export const DEFAULT_TEXT: {
   text: string;
   width: number;

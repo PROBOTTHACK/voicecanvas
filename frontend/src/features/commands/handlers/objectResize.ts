@@ -5,7 +5,15 @@ import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkNumber, LIMITS, POSITION_RULE } from "../validation";
 
 /** Noun used in messages ("The rectangle's width ..."); matches shape.create/text.create wording. */
-const NOUNS: Record<CanvasObjectType, string> = { rectangle: "rectangle", circle: "circle", text: "text box" };
+const NOUNS: Record<CanvasObjectType, string> = {
+  rectangle: "rectangle",
+  circle: "circle",
+  triangle: "triangle",
+  polygon: "polygon",
+  star: "star",
+  line: "line",
+  text: "text box",
+};
 
 /**
  * Sets one object's box: top-left of the UNROTATED box (x/y) and size, in
@@ -28,16 +36,21 @@ export const objectResizeHandler: CommandHandler = {
     const target = targets.value[0];
     const label = NOUNS[target.type];
     const isText = target.type === "text";
+    // Width-only: a text's height follows its content; a line's height is its stroke width.
+    const widthOnly = isText || target.type === "line";
 
     if (isText && params.height !== undefined) {
       return reject("Text height follows its content; only its width can be changed.");
     }
-    if (!isText && params.height === undefined) return reject(`Tell me the ${label}'s new height.`);
+    if (target.type === "line" && params.height !== undefined) {
+      return reject("A line's thickness is its stroke width; only its length can be changed.");
+    }
+    if (!widthOnly && params.height === undefined) return reject(`Tell me the ${label}'s new height.`);
 
     const minWidth = isText ? LIMITS.minTextWidth : LIMITS.minObjectSize;
     const width = checkNumber(params.width, `The ${label}'s width`, { min: minWidth, max: LIMITS.maxDimension, unit: "px" });
     if (!width.ok) return reject(width.message);
-    const height = isText
+    const height = widthOnly
       ? { ok: true as const, value: target.height }
       : checkNumber(params.height, `The ${label}'s height`, { min: LIMITS.minObjectSize, max: LIMITS.maxDimension, unit: "px" });
     if (!height.ok) return reject(height.message);
@@ -53,7 +66,7 @@ export const objectResizeHandler: CommandHandler = {
       y: roundCoordinate(y.value),
       // Rounding can't push a valid size below its minimum (minimums are whole px).
       width: roundCoordinate(width.value),
-      height: isText ? target.height : roundCoordinate(height.value),
+      height: widthOnly ? target.height : roundCoordinate(height.value),
     };
     if (box.x === target.x && box.y === target.y && box.width === target.width && box.height === target.height) {
       return { kind: "skipped", targetIds: [target.id], message: "Nothing changed." };

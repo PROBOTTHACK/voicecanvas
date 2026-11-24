@@ -1,6 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
-import type { CanvasObject, CircleObject, RectangleObject, StrokeStyle, TextObject } from "../../types/document";
+import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
+import type { CanvasObject, CircleObject, LineObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -71,6 +72,10 @@ export type ControlKey = "tl" | "tr" | "bl" | "br" | "ml" | "mr" | "mt" | "mb" |
  * rotation only; its height follows its content.
  */
 export function controlVisibility(type: CanvasObject["type"]): Record<ControlKey, boolean> {
+  if (type === "line") {
+    // Lines replace Fabric's handles with their own end handles (see `createLineControls`).
+    return { tl: false, tr: false, bl: false, br: false, mt: false, mb: false, ml: false, mr: false, mtr: false };
+  }
   const isText = type === "text";
   return {
     tl: !isText,
@@ -164,6 +169,61 @@ export function rectProps(rect: RectangleObject): RectFabricProps {
     height: rect.height,
     rx: rect.cornerRadius,
     ry: rect.cornerRadius,
+  };
+}
+
+export type PolyShapeFabricProps = BaseProps & {
+  width: number;
+  height: number;
+  /** Outline in box units ([0, 1] on both axes). */
+  outline: ShapePoint[];
+  strokeLineJoin: CanvasLineJoin;
+};
+
+/** Triangle / polygon / star: the model box plus its outline (drawn by `PolyShape`). */
+export function polyShapeProps(shape: TriangleObject | PolygonObject | StarObject): PolyShapeFabricProps {
+  return {
+    ...baseProps(shape),
+    width: shape.width,
+    height: shape.height,
+    outline: shapeOutline(shape)!,
+    strokeLineJoin: "round",
+  };
+}
+
+export type LineShapeFabricProps = Omit<BaseProps, "stroke" | "strokeWidth" | "strokeDashArray" | "strokeLineCap" | "fill"> & {
+  width: number;
+  height: number;
+  fill: null;
+  stroke: null;
+  strokeWidth: 0;
+  lineColor: string;
+  lineDash: number[] | null;
+  lineCap: CanvasLineCap;
+  padding: number;
+};
+
+/**
+ * Line: a box whose width is the length and whose height is the thickness,
+ * drawn by `LineShape` (not Fabric's stroke, so the box stays exactly the
+ * model box). Never scaled: its end handles set length and angle directly.
+ */
+export function lineShapeProps(line: LineObject, hitPadding: number): LineShapeFabricProps {
+  const { stroke: _stroke, strokeWidth: _width, strokeDashArray: _dash, strokeLineCap: _cap, fill: _fill, ...base } = baseProps(line);
+  const dash = strokeDash(line.strokeStyle, line.strokeWidth);
+  return {
+    ...base,
+    width: line.width,
+    height: line.height,
+    fill: null,
+    stroke: null,
+    strokeWidth: 0,
+    lineColor: line.stroke,
+    lineDash: dash.strokeDashArray,
+    lineCap: dash.strokeLineCap,
+    padding: hitPadding,
+    lockScalingX: true,
+    lockScalingY: true,
   };
 }
 

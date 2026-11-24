@@ -1,16 +1,13 @@
 import { Ellipse, Rect, Textbox, type Control, type FabricObject, type Transform } from "fabric";
-import type { CanvasObject, TextObject } from "../../types/document";
-import { centerFor, controlVisibility, ellipseProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
+import type { CanvasObject, PolygonObject, StarObject, TextObject, TriangleObject } from "../../types/document";
+import { centerFor, controlVisibility, ellipseProps, lineShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
+import { createLineControls, LINE_HIT_PADDING, LineShape, PolyShape } from "./shapes";
 import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
 
 /*
  * Model -> Fabric object construction/update. Property math lives in the pure
  * `fabricProps.ts`; this module only instantiates and applies it.
  */
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled canvas object type: ${JSON.stringify(value)}`);
-}
 
 /**
  * Recomputes a Textbox's layout and positions it so its top-left equals the
@@ -90,21 +87,88 @@ function configureControls(target: FabricObject, object: CanvasObject): FabricOb
   return target;
 }
 
-/** Creates the Fabric object for a model object, or null if the type isn't rendered yet. */
-export function createFabricObject(object: CanvasObject): FabricObject | null {
-  switch (object.type) {
-    case "rectangle":
-      return configureControls(new Rect(rectProps(object)), object);
-    case "circle":
-      return configureControls(new Ellipse(ellipseProps(object)), object);
-    case "text": {
+/**
+ * How one object type is rendered: create its Fabric object, and update an
+ * existing one in place (false = the Fabric class doesn't match; the adapter
+ * then replaces it at the same layer index). One entry per model type, so a
+ * new type can't be forgotten (the compiler checks the table is complete).
+ */
+interface TypeRenderer<T extends CanvasObject> {
+  create(object: T): FabricObject;
+  update(target: FabricObject, object: T): boolean;
+}
+
+type RendererTable = { [K in CanvasObject["type"]]: TypeRenderer<Extract<CanvasObject, { type: K }>> };
+
+/** Shared by triangle, polygon and star: a PolyShape with the type's outline. */
+const polyShapeRenderer: TypeRenderer<TriangleObject | PolygonObject | StarObject> = {
+  create: (object) => configureControls(new PolyShape(polyShapeProps(object)), object),
+  update: (target, object) => {
+    if (!(target instanceof PolyShape)) return false;
+    target.set(polyShapeProps(object));
+    target.setCoords();
+    return true;
+  },
+};
+
+const RENDERERS: RendererTable = {
+  rectangle: {
+    create: (object) => configureControls(new Rect(rectProps(object)), object),
+    update: (target, object) => {
+      // Textbox/Ellipse are not Rect subclasses, so this is an exact class check.
+      if (!(target instanceof Rect)) return false;
+      target.set(rectProps(object));
+      target.setCoords();
+      return true;
+    },
+  },
+  circle: {
+    create: (object) => configureControls(new Ellipse(ellipseProps(object)), object),
+    update: (target, object) => {
+      if (!(target instanceof Ellipse)) return false;
+      target.set(ellipseProps(object));
+      target.setCoords();
+      return true;
+    },
+  },
+  triangle: polyShapeRenderer,
+  polygon: polyShapeRenderer,
+  star: polyShapeRenderer,
+  line: {
+    create: (object) => {
+      const line = new LineShape(lineShapeProps(object, LINE_HIT_PADDING));
+      line.controls = createLineControls();
+      return line;
+    },
+    update: (target, object) => {
+      if (!(target instanceof LineShape)) return false;
+      target.set(lineShapeProps(object, LINE_HIT_PADDING));
+      target.setCoords();
+      return true;
+    },
+  },
+  text: {
+    create: (object) => {
       const textbox = new Textbox(object.text, textboxProps(object));
       layoutTextbox(textbox, object);
       return configureControls(textbox, object);
-    }
-    default:
-      return assertNever(object);
-  }
+    },
+    update: (target, object) => {
+      if (!(target instanceof Textbox)) return false;
+      target.set({ ...textboxProps(object), text: object.text });
+      layoutTextbox(target, object);
+      return true;
+    },
+  },
+};
+
+function rendererFor<T extends CanvasObject>(object: T): TypeRenderer<T> {
+  return RENDERERS[object.type] as unknown as TypeRenderer<T>;
+}
+
+/** Creates the Fabric object for a model object. */
+export function createFabricObject(object: CanvasObject): FabricObject | null {
+  return rendererFor(object).create(object);
 }
 
 /**
@@ -113,24 +177,5 @@ export function createFabricObject(object: CanvasObject): FabricObject | null {
  * type; the adapter then replaces it at the same layer index.
  */
 export function updateFabricObject(target: FabricObject, object: CanvasObject): boolean {
-  switch (object.type) {
-    case "rectangle":
-      // Textbox/Ellipse are not Rect subclasses, so this is an exact class check.
-      if (!(target instanceof Rect)) return false;
-      target.set(rectProps(object));
-      break;
-    case "circle":
-      if (!(target instanceof Ellipse)) return false;
-      target.set(ellipseProps(object));
-      break;
-    case "text":
-      if (!(target instanceof Textbox)) return false;
-      target.set({ ...textboxProps(object), text: object.text });
-      layoutTextbox(target, object);
-      return true;
-    default:
-      return assertNever(object);
-  }
-  target.setCoords();
-  return true;
+  return rendererFor(object).update(target, object);
 }

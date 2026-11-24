@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Circle, MousePointer2, Square, SquareRoundCorner, Type, type LucideIcon } from "lucide-react";
+import { Circle, Hexagon, MousePointer2, Slash, Square, SquareRoundCorner, Star, Triangle, Type, type LucideIcon } from "lucide-react";
 import { dispatchCommand } from "../../features/commands/dispatch";
 import type { CommandResult, PublicCommand } from "../../features/commands/types";
 import { IconButton } from "../ui/IconButton";
 
 type ToolDefinition =
   | { kind: "mode"; id: "select"; label: string; icon: LucideIcon }
-  | { kind: "insert"; id: "rectangle" | "rounded-rectangle" | "circle" | "text"; label: string; icon: LucideIcon; command: PublicCommand };
+  | { kind: "insert"; id: "rectangle" | "rounded-rectangle" | "circle" | "triangle" | "polygon" | "star" | "line" | "text"; label: string; icon: LucideIcon; command: PublicCommand };
 
 /** Corner radius of the Rounded rectangle preset (px). */
 const ROUNDED_CORNER_RADIUS = 24;
@@ -34,11 +34,15 @@ const TOOLS: ToolDefinition[] = [
     icon: Circle,
     command: { operation: "shape.create", parameters: { shape: "circle" } },
   },
+  { kind: "insert", id: "triangle", label: "Triangle", icon: Triangle, command: { operation: "shape.create", parameters: { shape: "triangle" } } },
+  { kind: "insert", id: "polygon", label: "Polygon", icon: Hexagon, command: { operation: "shape.create", parameters: { shape: "polygon" } } },
+  { kind: "insert", id: "star", label: "Star", icon: Star, command: { operation: "shape.create", parameters: { shape: "star" } } },
+  { kind: "insert", id: "line", label: "Line", icon: Slash, command: { operation: "shape.create", parameters: { shape: "line" } } },
   { kind: "insert", id: "text", label: "Text", icon: Type, command: { operation: "text.create", parameters: {} } },
 ];
 
 /**
- * Select is the only mode. Rectangle/Rounded rectangle/Circle/Text are one-click insert actions:
+ * Select is the only mode. Every shape and Text is a one-click insert action:
  * they dispatch a create command with defaults, and the engine centers the
  * object.
  */

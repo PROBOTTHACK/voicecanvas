@@ -30,6 +30,8 @@ describe("geometry field -> command mapping", () => {
     expect(sizeCommand(rect, { width: 320 })).toEqual({ operation: "object.resize", parameters: { objectId: "r", x: 100, y: 50, width: 320, height: 200 } });
     expect(sizeCommand(rect, { height: 90 })).toEqual({ operation: "object.resize", parameters: { objectId: "r", x: 100, y: 50, width: 300, height: 90 } });
     expect(sizeCommand(text, { width: 250 })).toEqual({ operation: "object.resize", parameters: { objectId: "t", x: 100, y: 50, width: 250 } });
+    const line = { ...rect, id: "l", type: "line", stroke: "#000000", strokeWidth: 4 } as unknown as Parameters<typeof sizeCommand>[0];
+    expect(sizeCommand(line, { width: 250 })).toEqual({ operation: "object.resize", parameters: { objectId: "l", x: 100, y: 50, width: 250 } });
   });
 });
 

@@ -26,10 +26,10 @@ export function positionCommand(object: CanvasObject, target: { x?: number; y?: 
   };
 }
 
-/** The command that sets one object's size with its top-left fixed (text: width only). */
+/** The command that sets one object's size with its top-left fixed (text and lines: width only). */
 export function sizeCommand(object: CanvasObject, target: { width?: number; height?: number }): PublicCommand {
   const width = target.width ?? object.width;
-  if (object.type === "text") return { operation: "object.resize", parameters: { objectId: object.id, x: object.x, y: object.y, width } };
+  if (object.type === "text" || object.type === "line") return { operation: "object.resize", parameters: { objectId: object.id, x: object.x, y: object.y, width } };
   return { operation: "object.resize", parameters: { objectId: object.id, x: object.x, y: object.y, width, height: target.height ?? object.height } };
 }
 

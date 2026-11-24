@@ -1,0 +1,149 @@
+import { FabricObject, Point, util, type TPointerEvent, type Transform, Control } from "fabric";
+import type { Point as ShapePoint } from "../../features/document/shapeGeometry";
+
+/*
+ * Custom Fabric classes for the EX-6 shapes. Both draw inside their own
+ * width x height box (like Fabric's Rect), so the rendered box always equals
+ * the model box, and Fabric's selection, gestures and stroke handling work
+ * unchanged.
+ */
+
+/**
+ * Triangle / polygon / star: a closed outline given in box units ([0, 1] on
+ * both axes), drawn scaled to the current width and height. Fill and stroke
+ * are Fabric's own (`_renderPaintInOrder`), so strokeUniform and dashes work
+ * as for rectangles. Round joins keep star tips from spiking past the box.
+ */
+export class PolyShape extends FabricObject {
+  static override type = "VCPolyShape";
+  static override cacheProperties = [...FabricObject.cacheProperties, "outline"];
+
+  declare outline: ShapePoint[];
+
+  override _render(ctx: CanvasRenderingContext2D): void {
+    const { width, height } = this;
+    ctx.beginPath();
+    this.outline.forEach((p, i) => {
+      const x = (p.x - 0.5) * width;
+      const y = (p.y - 0.5) * height;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    this._renderPaintInOrder(ctx);
+  }
+}
+
+/** Screen pixels of extra hit area around a line (Fabric's `padding` is in screen px). */
+export const LINE_HIT_PADDING = 6;
+
+/**
+ * Straight line: drawn from the left to the right end of its box through the
+ * center, `height` px thick (the model's stroke width), in `lineColor` with
+ * `lineDash`/`lineCap`. Not cached: round caps extend past the box ends.
+ */
+export class LineShape extends FabricObject {
+  static override type = "VCLineShape";
+
+  declare lineColor: string;
+  declare lineDash: number[] | null;
+  declare lineCap: CanvasLineCap;
+
+  override _render(ctx: CanvasRenderingContext2D): void {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-this.width / 2, 0);
+    ctx.lineTo(this.width / 2, 0);
+    ctx.lineWidth = this.height;
+    ctx.strokeStyle = this.lineColor;
+    ctx.lineCap = this.lineCap;
+    ctx.setLineDash(this.lineDash ?? []);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** Which end of a line a handle drags: the start (left end, x1/y1) or the end (x2/y2). */
+export type LineEnd = "start" | "end";
+
+/** Snap step for Shift+drag of a line end (degrees). */
+export const LINE_SNAP_DEGREES = 15;
+
+/**
+ * A line's end in scene coordinates (document px), from its center, length
+ * and angle (Fabric state, so it follows a drag in progress).
+ */
+export function lineEndPoint(target: FabricObject, end: LineEnd): Point {
+  const center = target.getCenterPoint();
+  const radians = util.degreesToRadians(target.angle);
+  const half = (target.width * target.scaleX) / 2;
+  const sign = end === "start" ? -1 : 1;
+  return new Point(center.x + sign * Math.cos(radians) * half, center.y + sign * Math.sin(radians) * half);
+}
+
+/**
+ * New center, length and angle when `end` is dragged to `pointer` with the
+ * other end fixed. Shift snaps the angle to 15° steps (length kept). The line
+ * keeps pointing from start to end. Length at least 1 px.
+ */
+export function draggedLine(fixed: Point, pointer: Point, end: LineEnd, snap: boolean): { center: Point; length: number; angle: number } {
+  const from = end === "end" ? fixed : pointer;
+  const to = end === "end" ? pointer : fixed;
+  let angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+  const length = Math.max(1, Math.hypot(to.x - from.x, to.y - from.y));
+  if (snap) {
+    angle = Math.round(angle / LINE_SNAP_DEGREES) * LINE_SNAP_DEGREES;
+    const radians = util.degreesToRadians(angle);
+    // Keep the fixed end: rebuild the moving end along the snapped direction.
+    const dir = new Point(Math.cos(radians), Math.sin(radians));
+    const moving = end === "end" ? fixed.add(dir.scalarMultiply(length)) : fixed.subtract(dir.scalarMultiply(length));
+    return { center: fixed.add(moving).scalarDivide(2), length, angle };
+  }
+  return { center: from.add(to).scalarDivide(2), length, angle };
+}
+
+/** Action name of a line end drag (the adapter maps it to `line.set_endpoints`). */
+export const LINE_END_ACTION = "lineEnd";
+
+/**
+ * End handles of a line, exactly on its ends. Dragging one moves that end and
+ * keeps the other fixed; the pointer's offset inside the handle at press time
+ * is preserved (no jump), like the resize handles.
+ */
+export function createLineControls(): Record<string, Control> {
+  const make = (end: LineEnd) => {
+    const fixedEnd: LineEnd = end === "start" ? "end" : "start";
+    const presses = new WeakMap<Transform, { fixed: Point; offset: Point }>();
+    return new Control({
+      x: end === "start" ? -0.5 : 0.5,
+      y: 0,
+      actionName: LINE_END_ACTION,
+      cursorStyle: "crosshair",
+      positionHandler: (dim, finalMatrix, target) => {
+        // Fabric passes the box size in screen px (zoom and scale applied, plus 2x padding)
+        // and a matrix without scale: place the handle exactly on the line's end.
+        const halfLength = (dim.x - 2 * target.padding) / 2;
+        return new Point((end === "start" ? -1 : 1) * halfLength, 0).transform(finalMatrix);
+      },
+      mouseDownHandler: (_eventData: TPointerEvent, transform: Transform) => {
+        const target = transform.target;
+        const handle = lineEndPoint(target, end);
+        // ex/ey: the press point in the same plane (scene px) as the action handler's pointer.
+        presses.set(transform, { fixed: lineEndPoint(target, fixedEnd), offset: new Point(transform.ex - handle.x, transform.ey - handle.y) });
+        return false;
+      },
+      actionHandler: (eventData: TPointerEvent, transform: Transform, x: number, y: number) => {
+        const press = presses.get(transform);
+        if (!press) return false;
+        const target = transform.target;
+        const pointer = new Point(x - press.offset.x, y - press.offset.y);
+        const next = draggedLine(press.fixed, pointer, end, eventData.shiftKey);
+        target.set({ width: next.length, angle: next.angle, scaleX: 1, scaleY: 1 });
+        target.setPositionByOrigin(next.center, "center", "center");
+        target.setCoords();
+        return true;
+      },
+    });
+  };
+  return { p1: make("start"), p2: make("end") };
+}

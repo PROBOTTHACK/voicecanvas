@@ -5,6 +5,7 @@ import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
 import { moveDelta, resizedShapeBox, resizedTextBox, type AnchorSide } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { PageCanvas } from "./pageCanvas";
+import { LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
 /** The canvas element's size and the view (client = doc * zoom + pan), in CSS px. */
@@ -416,7 +417,8 @@ export class FabricCanvasAdapter {
    * - drag (one object or a group) -> relative `object.move`;
    * - scale/scaleX/scaleY (rectangle, circle) -> `object.resize`, scale folded into size;
    * - resizing (Textbox width handles) -> width-only `object.resize`;
-   * - rotate -> absolute `object.rotate` (Fabric pivots on the center, like the model).
+   * - rotate -> absolute `object.rotate` (Fabric pivots on the center, like the model);
+   * - line end handle -> `line.set_endpoints` with the line's final ends.
    * Resize/rotate apply to a single object only (group controls are hidden).
    */
   private commandForGesture(
@@ -456,6 +458,13 @@ export class FabricCanvasAdapter {
       }
       case "rotate":
         return { operation: "object.rotate", parameters: { objectId, rotation: target.angle } };
+      case LINE_END_ACTION: {
+        // A line end drag: the line's final ends (the engine derives its box).
+        if (!(target instanceof LineShape)) return null;
+        const start = lineEndPoint(target, "start");
+        const end = lineEndPoint(target, "end");
+        return { operation: "line.set_endpoints", parameters: { objectId, x1: start.x, y1: start.y, x2: end.x, y2: end.y } };
+      }
       default:
         return null;
     }
@@ -668,6 +677,14 @@ export class FabricCanvasAdapter {
     this.applyingModel = true;
     try {
       this.canvas.discardActiveObject();
+      // Fabric hands members back their transform by decomposing a matrix, which
+      // leaves float noise (e.g. scale 1.0000000000000004 on a rotated member).
+      // Re-apply the model to every member, so unchanged members are exact too.
+      for (const id of ids) {
+        const fabricObject = this.fabricById.get(id);
+        const model = this.modelById.get(id);
+        if (fabricObject && model && !updateFabricObject(fabricObject, model)) this.replaceInPlace(model, fabricObject);
+      }
     } finally {
       this.applyingModel = false;
     }

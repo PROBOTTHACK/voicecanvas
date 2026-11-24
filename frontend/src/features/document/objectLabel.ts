@@ -3,6 +3,10 @@ import type { CanvasObject, CanvasObjectType } from "../../types/document";
 const TYPE_LABELS: Record<CanvasObjectType, string> = {
   rectangle: "Rectangle",
   circle: "Circle",
+  triangle: "Triangle",
+  polygon: "Polygon",
+  star: "Star",
+  line: "Line",
   text: "Text",
 };
 

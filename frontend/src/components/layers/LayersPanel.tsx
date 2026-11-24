@@ -1,17 +1,11 @@
 import { useState, type DragEvent, type KeyboardEvent } from "react";
-import { Circle, Eye, EyeOff, Lock, LockOpen, Square, Type, type LucideIcon } from "lucide-react";
+import { Eye, EyeOff, Lock, LockOpen, type LucideIcon } from "lucide-react";
 import { dropIndex } from "../../features/document/arrange";
 import { objectLabel } from "../../features/document/objectLabel";
 import { moveLayerTo, reorderLayers, setLocked, setVisible } from "../../features/commands/arrangeActions";
 import { setSelection, toggleSelection } from "../../features/selection/selection";
 import { selectObjects, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import type { CanvasObjectType } from "../../types/document";
-
-const TYPE_ICONS: Record<CanvasObjectType, LucideIcon> = {
-  rectangle: Square,
-  circle: Circle,
-  text: Type,
-};
+import { OBJECT_TYPE_ICONS } from "../ui/objectIcons";
 
 /** Where a dragged layer would land, shown as a line on that row. */
 interface DropTarget {
@@ -78,7 +72,7 @@ export function LayersPanel() {
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onDragLeave={(event) => event.currentTarget === event.target && setDropTarget(null)}>
           {layers.map((object) => {
-            const Icon = TYPE_ICONS[object.type];
+            const Icon = OBJECT_TYPE_ICONS[object.type];
             const selected = selectedIds.includes(object.id);
             const label = objectLabel(object);
             const drop = dropTarget?.id === object.id ? dropTarget.position : null;

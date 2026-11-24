@@ -90,8 +90,8 @@ describe("shape.create", () => {
     [{ shape: "rectangle", rotation: Infinity }, "The rectangle's rotation must be a number."],
     [{ shape: "rectangle", cornerRadius: -1 }, "The rectangle's corner radius must be at least 0 px."],
     [{ shape: "circle", cornerRadius: 4 }, "Circles don't have a corner radius."],
-    [{ shape: "triangle" }, "The shape must be one of: rectangle, circle."],
-    [{}, "Tell me which shape to create: rectangle or circle."],
+    [{ shape: "hexagon" }, "The shape must be one of: rectangle, circle, triangle, polygon, star, line."],
+    [{}, "Tell me which shape to create: rectangle, circle, triangle, polygon, star or line."],
     [{ shape: "rectangle", color: "#fff" }, `"color" isn't a supported setting for this action.`],
   ])("rejects invalid parameters %j", (parameters, message) => {
     expectRejected(createEmptyDocument(), "shape.create", parameters, message);

@@ -35,6 +35,30 @@ export function moveDelta(current: Position, original: Position): { dx: number; 
   };
 }
 
+/**
+ * Fabric origin (0..1, numeric form) of a handle placed at normalized control
+ * position (-0.5..0.5). `getPositionByOrigin` at this origin is the exact
+ * handle point that Fabric's resize handlers treat as "no change".
+ */
+export function handleOrigin(control: Point): { originX: number; originY: number } {
+  return { originX: control.x + 0.5, originY: control.y + 0.5 };
+}
+
+/** Where inside a resize handle the pointer was pressed, relative to the handle's exact point (scene px). */
+export function grabOffset(press: Point, handle: Point): Point {
+  return { x: press.x - handle.x, y: press.y - handle.y };
+}
+
+/**
+ * The pointer as Fabric's (pointer-absolute) resize handlers should see it:
+ * shifted by the grab offset, so the grabbed handle follows the pointer
+ * relatively instead of jumping onto it. At the press point this is exactly
+ * the handle point, so returning there reproduces the original size.
+ */
+export function withoutGrabOffset(pointer: Point, offset: Point): Point {
+  return { x: pointer.x - offset.x, y: pointer.y - offset.y };
+}
+
 /** Top-left of the unrotated box whose center is `center`. */
 function topLeft(center: Point, width: number, height: number): Point {
   return { x: center.x - width / 2, y: center.y - height / 2 };

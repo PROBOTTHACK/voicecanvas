@@ -1,6 +1,7 @@
-import { Ellipse, Rect, Textbox, type FabricObject } from "fabric";
+import { Ellipse, Rect, Textbox, type Control, type FabricObject, type Transform } from "fabric";
 import type { CanvasObject, TextObject } from "../../types/document";
-import { centerFor, controlVisibility, ellipseProps, rectProps, textboxProps } from "./fabricProps";
+import { centerFor, controlVisibility, ellipseProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
+import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
 
 /*
  * Model -> Fabric object construction/update. Property math lives in the pure
@@ -22,18 +23,70 @@ export function layoutTextbox(target: Textbox, text: TextObject): void {
   target.setCoords();
 }
 
+/** Handles that resize (shape scaling or Textbox width); rotation (`mtr`) is relative already. */
+export const RESIZE_CONTROL_KEYS: readonly ControlKey[] = ["tl", "tr", "bl", "br", "ml", "mr", "mt", "mb"];
+
+/** Marks a control whose handlers already preserve the grab offset (idempotence guard). */
+const GRAB_OFFSET_PRESERVED = Symbol("grabOffsetPreserved");
+type PreservableControl = Control & { [GRAB_OFFSET_PRESERVED]?: true };
+
 /**
- * Per-instance handles (Fabric creates a fresh control set per object). Text
- * width handles anchor the opposite TOP corner instead of Fabric's mid-edge,
- * so a re-wrapping text box grows downward from a fixed top while dragging,
- * like the model (x/y fixed, height measured).
+ * Fabric's resize handlers are pointer-absolute: the grabbed handle jumps onto
+ * the pointer on the first move, so a press slightly inside a handle resizes
+ * by that offset, and dragging away and back is not a no-op. This records,
+ * per gesture, where inside the handle the press landed (at mouse-down, before
+ * Fabric changes anything) and feeds the action handler the pointer minus
+ * that offset. Fabric's own handler (anchor via `wrapWithFixedAnchor`, flip
+ * lock, Textbox width/re-wrap) runs unchanged on the shifted pointer.
+ *
+ * The offset is keyed by Fabric's per-gesture Transform object in a WeakMap
+ * owned by this control, so it can't leak between gestures or objects.
+ * Everything is in the target's parent plane (scene px for single objects):
+ * zoom never enters, and the angle is constant during a resize, so a scene
+ * offset stays exact for rotated objects.
  */
+function preserveGrabOffset(control: PreservableControl): void {
+  if (control[GRAB_OFFSET_PRESERVED]) return;
+  const offsets = new WeakMap<Transform, { x: number; y: number }>();
+  const { actionHandler, mouseDownHandler } = control;
+
+  control.mouseDownHandler = (eventData, transform, x, y) => {
+    const { originX, originY } = handleOrigin(control);
+    const handle = transform.target.getPositionByOrigin(originX, originY);
+    // ex/ey: the press point in the same plane as the action handler's pointer.
+    offsets.set(transform, grabOffset({ x: transform.ex, y: transform.ey }, handle));
+    return mouseDownHandler ? mouseDownHandler.call(control, eventData, transform, x, y) : false;
+  };
+  control.actionHandler = (eventData, transform, x, y) => {
+    // No recorded press (not started from this handle): Fabric's default behavior.
+    const pointer = withoutGrabOffset({ x, y }, offsets.get(transform) ?? { x: 0, y: 0 });
+    return actionHandler.call(control, eventData, transform, pointer.x, pointer.y);
+  };
+  control[GRAB_OFFSET_PRESERVED] = true;
+}
+
+/**
+ * Configures one object's resize controls (Fabric creates a fresh control set
+ * per instance, so this never affects other objects):
+ * - every resize handle preserves the grab offset (see `preserveGrabOffset`);
+ * - text width handles anchor the opposite TOP corner instead of Fabric's
+ *   mid-edge, so a re-wrapping text box grows downward from a fixed top while
+ *   dragging, like the model (x/y fixed, height measured).
+ */
+export function configureResizeControls(controls: Record<string, Control>, type: CanvasObject["type"]): void {
+  for (const key of RESIZE_CONTROL_KEYS) {
+    const control = controls[key];
+    if (control) preserveGrabOffset(control);
+  }
+  if (type === "text") {
+    controls.ml.transformAnchorPoint = { x: "right", y: "top" };
+    controls.mr.transformAnchorPoint = { x: "left", y: "top" };
+  }
+}
+
 function configureControls(target: FabricObject, object: CanvasObject): FabricObject {
   target.setControlsVisibility(controlVisibility(object.type));
-  if (target instanceof Textbox) {
-    target.controls.ml.transformAnchorPoint = { x: "right", y: "top" };
-    target.controls.mr.transformAnchorPoint = { x: "left", y: "top" };
-  }
+  configureResizeControls(target.controls, object.type);
   return target;
 }
 

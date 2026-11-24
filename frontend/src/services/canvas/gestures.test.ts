@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { moveDelta, resizedShapeBox, resizedTextBox } from "./gestures";
+import { grabOffset, handleOrigin, moveDelta, resizedShapeBox, resizedTextBox, withoutGrabOffset } from "./gestures";
+
+describe("grab offset (resize handles)", () => {
+  it("maps normalized control positions to numeric Fabric origins", () => {
+    expect(handleOrigin({ x: 0.5, y: 0.5 })).toEqual({ originX: 1, originY: 1 }); // br
+    expect(handleOrigin({ x: -0.5, y: 0 })).toEqual({ originX: 0, originY: 0.5 }); // ml
+    expect(handleOrigin({ x: 0, y: -0.5 })).toEqual({ originX: 0.5, originY: 0 }); // mt
+  });
+
+  it("at the press point the handler sees exactly the handle point (drag-and-return is a no-op)", () => {
+    const handle = { x: 250.37, y: 124.81 };
+    const press = { x: 253, y: 122 }; // ~3 screen px off-centre, whole client pixels
+    const offset = grabOffset(press, handle);
+    const seen = withoutGrabOffset(press, offset);
+    // Equal up to float noise (~1e-13), far below the 0.01 px model rounding.
+    expect(seen.x).toBeCloseTo(handle.x, 9);
+    expect(seen.y).toBeCloseTo(handle.y, 9);
+  });
+
+  it("is relative: every pointer move moves the handler's point by the same amount (small moves kept)", () => {
+    const offset = grabOffset({ x: 103, y: 47 }, { x: 100, y: 50 });
+    expect(withoutGrabOffset({ x: 103.5, y: 47 }, offset)).toEqual({ x: 100.5, y: 50 });
+    expect(withoutGrabOffset({ x: 143, y: 17 }, offset)).toEqual({ x: 140, y: 20 });
+  });
+
+  it("is the identity for a press exactly on the handle", () => {
+    const offset = grabOffset({ x: 10, y: 20 }, { x: 10, y: 20 });
+    expect(offset).toEqual({ x: 0, y: 0 });
+    expect(withoutGrabOffset({ x: 37.25, y: -4 }, offset)).toEqual({ x: 37.25, y: -4 });
+  });
+});
 
 describe("moveDelta", () => {
   it("is the difference from the original position", () => {

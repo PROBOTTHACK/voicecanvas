@@ -22,7 +22,7 @@ export function EditorLayout() {
       </div>
       <LeftSidebar />
       <CanvasStage />
-      <aside className="hidden min-h-0 border-l border-line bg-panel lg:block" aria-label="Properties">
+      <aside className="hidden min-h-0 overflow-y-auto border-l border-line bg-panel lg:block" aria-label="Properties">
         <PropertiesPanel />
       </aside>
     </div>

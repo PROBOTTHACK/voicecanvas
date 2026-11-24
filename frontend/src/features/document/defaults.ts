@@ -1,3 +1,4 @@
+import type { TextAlign } from "../../types/document";
 import { DEFAULT_FONT_FAMILY, type FontStyle, type FontWeight } from "./fonts";
 
 export const DEFAULT_RECTANGLE = {
@@ -21,7 +22,7 @@ export const DEFAULT_TEXT: {
   fontSize: number;
   fontWeight: FontWeight;
   fontStyle: FontStyle;
-  textAlign: "left" | "center" | "right";
+  textAlign: TextAlign;
   lineHeight: number;
   letterSpacing: number;
 } = {

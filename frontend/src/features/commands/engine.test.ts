@@ -116,6 +116,14 @@ describe("text.create", () => {
     expect(text.height).toBeCloseTo(64 * 1.16);
   });
 
+  it("accepts italic, justify and text decorations (stored only when set)", () => {
+    const styled = run(createEmptyDocument(), "text.create", { fontStyle: "italic", textAlign: "justify", underline: true, linethrough: true });
+    expect(styled.document.objects[0]).toMatchObject({ fontStyle: "italic", textAlign: "justify", underline: true, linethrough: true });
+    const plain = run(createEmptyDocument(), "text.create", { underline: false }).document.objects[0];
+    expect(plain).not.toHaveProperty("underline");
+    expect(plain).not.toHaveProperty("linethrough");
+  });
+
   it("accepts numeric font weights", () => {
     const outcome = run(createEmptyDocument(), "text.create", { fontWeight: 400 });
     expect((outcome.document.objects[0] as TextObject).fontWeight).toBe("400");
@@ -131,9 +139,10 @@ describe("text.create", () => {
     [{ fontFamily: 12 }, "The font must be a font name."],
     [{ fontWeight: "bold" }, "The font weight must be one of 100, 200, … 900."],
     [{ fontWeight: 450 }, "The font weight must be one of 100, 200, … 900."],
-    [{ fontStyle: "italic" }, "Inter isn't available in italic style yet."],
     [{ fontStyle: "oblique" }, "The font style must be one of: normal, italic."],
-    [{ textAlign: "justify" }, "The text alignment must be one of: left, center, right."],
+    [{ textAlign: "middle" }, "The text alignment must be one of: left, center, right, justify."],
+    [{ underline: "yes" }, "Underline must be true or false."],
+    [{ linethrough: 1 }, "Strikethrough must be true or false."],
     [{ lineHeight: 0.1 }, "The line height must be at least 0.5."],
     [{ letterSpacing: 5000 }, "The letter spacing can't be more than 1000 px."],
     [{ width: 0 }, "The text box's width must be greater than zero."],

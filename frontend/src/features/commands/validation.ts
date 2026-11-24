@@ -32,7 +32,7 @@ export function isPlainObject(value: unknown): value is Params {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-interface NumberRule {
+export interface NumberRule {
   min?: number;
   max?: number;
   /** Value must be strictly greater than `min`. */

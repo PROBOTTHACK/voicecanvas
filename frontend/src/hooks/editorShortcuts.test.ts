@@ -38,6 +38,24 @@ describe("editorShortcutFor", () => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 
+  it("Ctrl/Cmd+B, I, U toggle text formatting", () => {
+    expect(editorShortcutFor(key("b", { ctrlKey: true }))).toBe("text-bold");
+    expect(editorShortcutFor(key("i", { metaKey: true }))).toBe("text-italic");
+    expect(editorShortcutFor(key("U", { ctrlKey: true }))).toBe("text-underline"); // Caps Lock
+  });
+
+  it.each([
+    ["B without modifier", key("b")],
+    ["Ctrl+Shift+B", key("b", { ctrlKey: true, shiftKey: true })],
+    ["Ctrl+Alt+I", key("i", { ctrlKey: true, altKey: true })],
+    ["Ctrl+B in an input", key("b", { ctrlKey: true, target: { tagName: "INPUT" } as unknown as EventTarget })],
+    ["Ctrl+B while editing text on the canvas (Fabric's textarea)", key("b", { ctrlKey: true, target: { tagName: "TEXTAREA" } as unknown as EventTarget })],
+    ["Ctrl+B during IME composition", key("b", { ctrlKey: true, isComposing: true })],
+    ["Ctrl+X (not a formatting key)", key("x", { ctrlKey: true })],
+  ])("no formatting shortcut for %s", (_name, event) => {
+    expect(editorShortcutFor(event)).toBeNull();
+  });
+
   it("Delete and Backspace delete the selection", () => {
     expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
     expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");

@@ -79,10 +79,26 @@ export interface RenderedGeometry {
   flipY: boolean;
   /** Rendered fill (Fabric's value as set from the model). */
   fill: string;
+  /** Rendered text formatting (text objects only). */
+  textStyle?: RenderedTextStyle;
   /** Visible handles when the object has controls. */
   controls: string[];
   /** Handle positions in canvas-element CSS px (zoom applied), when computed. */
   controlPoints: Record<string, { x: number; y: number }>;
+}
+
+/** Fabric text properties a text object renders with (diagnostics/verification). */
+export interface RenderedTextStyle {
+  fontFamily: string;
+  fontSize: number;
+  fontWeight: string;
+  fontStyle: string;
+  underline: boolean;
+  linethrough: boolean;
+  textAlign: string;
+  lineHeight: number;
+  /** Fabric units: 1/1000 em. */
+  charSpacing: number;
 }
 
 /** A canvas gesture in progress, from Fabric's `before:transform` to its end. */
@@ -665,6 +681,20 @@ export class FabricCanvasAdapter {
         flipX: fabricObject.flipX,
         flipY: fabricObject.flipY,
         fill: String(fabricObject.fill),
+        textStyle:
+          fabricObject instanceof Textbox
+            ? {
+                fontFamily: fabricObject.fontFamily,
+                fontSize: fabricObject.fontSize,
+                fontWeight: String(fabricObject.fontWeight),
+                fontStyle: String(fabricObject.fontStyle),
+                underline: fabricObject.underline,
+                linethrough: fabricObject.linethrough,
+                textAlign: fabricObject.textAlign,
+                lineHeight: fabricObject.lineHeight,
+                charSpacing: fabricObject.charSpacing,
+              }
+            : undefined,
         controls,
         controlPoints,
       };

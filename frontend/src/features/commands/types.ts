@@ -34,9 +34,11 @@ export interface TextCreateParams {
   fontSize?: number;
   fontWeight?: string | number;
   fontStyle?: "normal" | "italic";
-  textAlign?: "left" | "center" | "right";
+  textAlign?: "left" | "center" | "right" | "justify";
   lineHeight?: number;
   letterSpacing?: number;
+  underline?: boolean;
+  linethrough?: boolean;
 }
 
 export interface DocumentSetBackgroundParams {
@@ -97,6 +99,22 @@ export interface TextUpdateParams {
   text: string;
 }
 
+export interface TextChangeFormatParams {
+  /** Text objects to format together (one atomic, undoable step). */
+  objectIds: string[];
+  /** Only the given fields change (at least one). */
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: string | number;
+  fontStyle?: "normal" | "italic";
+  underline?: boolean;
+  linethrough?: boolean;
+  textAlign?: "left" | "center" | "right" | "justify";
+  lineHeight?: number;
+  letterSpacing?: number;
+}
+
+export type TextChangeFormatCommand = { operation: "text.change_format"; parameters: TextChangeFormatParams };
 export type TextUpdateCommand = { operation: "text.update"; parameters: TextUpdateParams };
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
 export type ObjectChangeFillCommand = { operation: "object.change_fill"; parameters: ObjectChangeFillParams };
@@ -112,7 +130,8 @@ export type PublicCommand =
   | ObjectRotateCommand
   | ObjectDeleteCommand
   | ObjectChangeFillCommand
-  | TextUpdateCommand;
+  | TextUpdateCommand
+  | TextChangeFormatCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

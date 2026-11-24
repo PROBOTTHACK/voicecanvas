@@ -199,6 +199,16 @@ describe("textboxProps", () => {
     expect(props).not.toHaveProperty("top");
   });
 
+  it("maps italic, justify and text decorations (absent decorations render as off)", () => {
+    expect(textboxProps(text)).toMatchObject({ underline: false, linethrough: false });
+    expect(textboxProps({ ...text, fontStyle: "italic", textAlign: "justify", underline: true, linethrough: true })).toMatchObject({
+      fontStyle: "italic",
+      textAlign: "justify",
+      underline: true,
+      linethrough: true,
+    });
+  });
+
   it("converts letter spacing (px) to Fabric charSpacing (1/1000 em)", () => {
     expect(textboxProps({ ...text, letterSpacing: 3.2 }).charSpacing).toBeCloseTo(50); // 3.2px / 64px * 1000
   });

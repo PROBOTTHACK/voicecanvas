@@ -2,20 +2,23 @@ import { Trash2 } from "lucide-react";
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import type { CanvasObject } from "../../types/document";
+import type { CanvasObject, TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { BackgroundField } from "./BackgroundField";
 import { FillField } from "./FillField";
+import { TextSection } from "./TextSection";
 
 /**
  * Contextual properties. Edits dispatch commands, never mutate the store
- * directly. Editable so far: the document background, the fill of the
- * selected objects, and deleting them; geometry fields stay read-only.
+ * directly. Editable so far: the document background, the fill and text
+ * formatting of the selected objects, and deleting them; geometry fields stay
+ * read-only.
  */
 export function PropertiesPanel() {
   const document = useEditorStore(selectDocument);
   const selectedIds = useEditorStore(selectSelectedIds);
   const selected = document.objects.filter((object) => selectedIds.includes(object.id));
+  const texts = selected.filter((object): object is TextObject => object.type === "text");
 
   if (selected.length === 0) {
     return (
@@ -40,6 +43,7 @@ export function PropertiesPanel() {
           <p className="text-sm text-muted">{selected.length} objects selected</p>
         </PanelSection>
       )}
+      {texts.length > 0 && <TextSection texts={texts} />}
       <PanelSection title="Fill">
         <FillField objects={selected} />
       </PanelSection>

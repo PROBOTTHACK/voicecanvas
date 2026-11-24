@@ -173,6 +173,8 @@ export type TextboxFabricProps = Omit<BaseProps, "left" | "top"> &
     | "textAlign"
     | "lineHeight"
     | "charSpacing"
+    | "underline"
+    | "linethrough"
     | "splitByGrapheme"
   > & {
     /** IText class properties (not part of TextboxProps). */
@@ -197,6 +199,8 @@ export function textboxProps(text: TextObject): TextboxFabricProps {
     textAlign: text.textAlign ?? "left",
     lineHeight: text.lineHeight ?? DEFAULT_TEXT.lineHeight,
     charSpacing: ((text.letterSpacing ?? 0) * 1000) / text.fontSize,
+    underline: text.underline ?? false,
+    linethrough: text.linethrough ?? false,
     // Width-only: Fabric's Textbox width handles change `width`, never scale.
     lockScalingY: true,
     splitByGrapheme: false, // wrap at words; long words grow the box (synced to the model)

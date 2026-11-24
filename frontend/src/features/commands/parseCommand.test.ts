@@ -34,7 +34,7 @@ describe("parsePublicCommand", () => {
 
 describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
-    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "object.change_fill", "object.delete", "object.move", "object.resize", "object.rotate", "shape.create", "text.create", "text.update"]);
+    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "object.change_fill", "object.delete", "object.move", "object.resize", "object.rotate", "shape.create", "text.change_format", "text.create", "text.update"]);
   });
 
   it("keeps the AI allowlist separate from the UI registry and empty until granted", () => {

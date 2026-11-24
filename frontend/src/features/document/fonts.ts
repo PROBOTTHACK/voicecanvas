@@ -20,11 +20,13 @@ export interface FontDefinition {
 }
 
 /**
- * Only Inter Variable is registered initially. Italic is not registered until
- * an italic face is bundled (browsers would otherwise synthesize a fake slant).
+ * Bundled fonts only (served from the app's own assets, so text renders and
+ * measures the same on every machine). A style is registered only when its
+ * face is bundled; browsers would otherwise synthesize a fake slant/weight.
+ * Inter Variable: weights 100-900, upright and italic (`main.tsx` imports both).
  */
 export const REGISTERED_FONTS: readonly FontDefinition[] = [
-  { family: "Inter Variable", label: "Inter", weights: FONT_WEIGHTS, styles: ["normal"] },
+  { family: "Inter Variable", label: "Inter", weights: FONT_WEIGHTS, styles: FONT_STYLES },
 ];
 
 export const DEFAULT_FONT_FAMILY = "Inter Variable";
@@ -32,3 +34,16 @@ export const DEFAULT_FONT_FAMILY = "Inter Variable";
 export function findRegisteredFont(family: string): FontDefinition | undefined {
   return REGISTERED_FONTS.find((font) => font.family === family);
 }
+
+/** Human-readable weight names for the UI. */
+export const FONT_WEIGHT_LABELS: Record<FontWeight, string> = {
+  "100": "Thin",
+  "200": "Extra Light",
+  "300": "Light",
+  "400": "Regular",
+  "500": "Medium",
+  "600": "Semibold",
+  "700": "Bold",
+  "800": "Extra Bold",
+  "900": "Black",
+};

@@ -52,10 +52,17 @@ export interface TextObject extends BaseCanvasObject {
   fontSize: number;
   fontWeight: string;
   fontStyle?: "normal" | "italic";
-  textAlign?: "left" | "center" | "right";
+  textAlign?: TextAlign;
+  /** Underline decoration (absent = false). */
+  underline?: boolean;
+  /** Strikethrough decoration (absent = false). */
+  linethrough?: boolean;
   lineHeight?: number;
   letterSpacing?: number;
 }
+
+/** Horizontal text alignment; `justify` spreads words (last line stays left-aligned). */
+export type TextAlign = "left" | "center" | "right" | "justify";
 
 export type CanvasObject = RectangleObject | CircleObject | TextObject;
 

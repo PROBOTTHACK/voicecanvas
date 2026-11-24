@@ -1,25 +1,32 @@
 import { DEFAULT_OBJECT_STATE, DEFAULT_TEXT } from "../../document/defaults";
-import { findRegisteredFont, FONT_STYLES, FONT_WEIGHTS, type FontWeight } from "../../document/fonts";
 import { centeredPosition, normalizeRotation } from "../../document/geometry";
 import { estimateTextHeight } from "../../document/textLayout";
 import type { TextObject } from "../../../types/document";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import {
-  checkEnum,
+  checkFlag,
+  checkFontFamily,
+  checkFontStyleValue,
+  checkFontWeightValue,
+  checkTextAlign,
+  FONT_SIZE_RULE,
+  fontHasStyle,
+  fontHasWeight,
+  LETTER_SPACING_RULE,
+  LINE_HEIGHT_RULE,
+} from "../textFormatRules";
+import {
   DIMENSION_RULE,
   fail,
   LIMITS,
   ok,
   OPACITY_RULE,
   optionalColor,
-  optionalEnum,
   optionalNumber,
   POSITION_RULE,
   type Check,
   type Params,
 } from "../validation";
-
-const TEXT_ALIGNS = ["left", "center", "right"] as const;
 
 function checkText(params: Params): Check<string> {
   return params.text === undefined ? ok(DEFAULT_TEXT.text) : checkTextContent(params.text);
@@ -33,19 +40,6 @@ export function checkTextContent(value: unknown): Check<string> {
     return fail(`The text can't be longer than ${LIMITS.maxTextLength} characters.`);
   }
   return ok(value);
-}
-
-/** Accepts "100"…"900" or the numbers 100…900; must be supported by the font. */
-function checkFontWeight(value: unknown, allowed: readonly FontWeight[], fontLabel: string): Check<FontWeight> {
-  const normalized = typeof value === "number" ? String(value) : value;
-  if (typeof normalized !== "string" || !(FONT_WEIGHTS as readonly string[]).includes(normalized)) {
-    return fail("The font weight must be one of 100, 200, … 900.");
-  }
-  const weight = normalized as FontWeight;
-  if (!allowed.includes(weight)) {
-    return fail(`${fontLabel} isn't available in weight ${weight}.`);
-  }
-  return ok(weight);
 }
 
 export const textCreateHandler: CommandHandler = {
@@ -64,6 +58,8 @@ export const textCreateHandler: CommandHandler = {
     "textAlign",
     "lineHeight",
     "letterSpacing",
+    "underline",
+    "linethrough",
   ],
 
   execute(document, params, ctx): HandlerOutcome {
@@ -73,52 +69,35 @@ export const textCreateHandler: CommandHandler = {
     if (!text.ok) return reject(text.message);
 
     // Font family first: weight/style support depends on the registered font.
-    const familyInput = params.fontFamily ?? DEFAULT_TEXT.fontFamily;
-    if (typeof familyInput !== "string") return reject("The font must be a font name.");
-    const font = findRegisteredFont(familyInput);
-    if (!font) return reject(`The font "${familyInput}" isn't available yet.`);
+    const font = checkFontFamily(params.fontFamily ?? DEFAULT_TEXT.fontFamily);
+    if (!font.ok) return reject(font.message);
 
-    const weight =
-      params.fontWeight === undefined
-        ? ok(DEFAULT_TEXT.fontWeight)
-        : checkFontWeight(params.fontWeight, font.weights, font.label);
+    const weightValue = params.fontWeight === undefined ? ok(DEFAULT_TEXT.fontWeight) : checkFontWeightValue(params.fontWeight);
+    if (!weightValue.ok) return reject(weightValue.message);
+    const weight = fontHasWeight(font.value, weightValue.value);
     if (!weight.ok) return reject(weight.message);
 
-    const style = optionalEnum(params, "fontStyle", FONT_STYLES, "The font style", DEFAULT_TEXT.fontStyle);
+    const styleValue = params.fontStyle === undefined ? ok(DEFAULT_TEXT.fontStyle) : checkFontStyleValue(params.fontStyle);
+    if (!styleValue.ok) return reject(styleValue.message);
+    const style = fontHasStyle(font.value, styleValue.value);
     if (!style.ok) return reject(style.message);
-    if (!font.styles.includes(style.value)) {
-      return reject(`${font.label} isn't available in ${style.value} style yet.`);
-    }
 
-    const fontSize = optionalNumber(
-      params,
-      "fontSize",
-      "The font size",
-      { min: LIMITS.minFontSize, max: LIMITS.maxFontSize, unit: "px" },
-      DEFAULT_TEXT.fontSize,
-    );
+    const fontSize = optionalNumber(params, "fontSize", "The font size", FONT_SIZE_RULE, DEFAULT_TEXT.fontSize);
     if (!fontSize.ok) return reject(fontSize.message);
 
-    const lineHeight = optionalNumber(
-      params,
-      "lineHeight",
-      "The line height",
-      { min: LIMITS.minLineHeight, max: LIMITS.maxLineHeight },
-      DEFAULT_TEXT.lineHeight,
-    );
+    const lineHeight = optionalNumber(params, "lineHeight", "The line height", LINE_HEIGHT_RULE, DEFAULT_TEXT.lineHeight);
     if (!lineHeight.ok) return reject(lineHeight.message);
 
-    const letterSpacing = optionalNumber(
-      params,
-      "letterSpacing",
-      "The letter spacing",
-      { min: LIMITS.minLetterSpacing, max: LIMITS.maxLetterSpacing, unit: "px" },
-      DEFAULT_TEXT.letterSpacing,
-    );
+    const letterSpacing = optionalNumber(params, "letterSpacing", "The letter spacing", LETTER_SPACING_RULE, DEFAULT_TEXT.letterSpacing);
     if (!letterSpacing.ok) return reject(letterSpacing.message);
 
+    const underline = params.underline === undefined ? ok(false) : checkFlag(params.underline, "Underline");
+    if (!underline.ok) return reject(underline.message);
+    const linethrough = params.linethrough === undefined ? ok(false) : checkFlag(params.linethrough, "Strikethrough");
+    if (!linethrough.ok) return reject(linethrough.message);
+
     const textAlign =
-      params.textAlign === undefined ? ok(DEFAULT_TEXT.textAlign) : checkEnum(params.textAlign, TEXT_ALIGNS, "The text alignment");
+      params.textAlign === undefined ? ok(DEFAULT_TEXT.textAlign) : checkTextAlign(params.textAlign);
     if (!textAlign.ok) return reject(textAlign.message);
 
     const width = optionalNumber(params, "width", "The text box's width", DIMENSION_RULE, DEFAULT_TEXT.width);
@@ -151,13 +130,16 @@ export const textCreateHandler: CommandHandler = {
       locked: DEFAULT_OBJECT_STATE.locked,
       fill: fill.value,
       text: text.value,
-      fontFamily: font.family,
+      fontFamily: font.value.family,
       fontSize: fontSize.value,
       fontWeight: weight.value,
       fontStyle: style.value,
       textAlign: textAlign.value,
       lineHeight: lineHeight.value,
       letterSpacing: letterSpacing.value,
+      // Decorations are stored only when set, so plain text keeps its existing shape.
+      ...(underline.value ? { underline: true } : {}),
+      ...(linethrough.value ? { linethrough: true } : {}),
     };
 
     return {

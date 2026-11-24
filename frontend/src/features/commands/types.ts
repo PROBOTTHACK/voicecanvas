@@ -78,6 +78,12 @@ export interface ObjectRotateParams {
   rotation: number;
 }
 
+export interface ObjectDeleteParams {
+  /** Objects to delete together (one atomic, undoable step). */
+  objectIds: string[];
+}
+
+export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
 export type ObjectResizeCommand = { operation: "object.resize"; parameters: ObjectResizeParams };
 export type ObjectRotateCommand = { operation: "object.rotate"; parameters: ObjectRotateParams };
 
@@ -87,7 +93,8 @@ export type PublicCommand =
   | DocumentSetBackgroundCommand
   | ObjectMoveCommand
   | ObjectResizeCommand
-  | ObjectRotateCommand;
+  | ObjectRotateCommand
+  | ObjectDeleteCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

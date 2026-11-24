@@ -111,7 +111,7 @@ export function dispatchCommand(request: CommandRequest<PublicCommand>): Command
       selectionAfter,
     }),
     recentOperationIds: rememberOperation(state, operationId),
-    lastCreatedObjectId: outcome.createdObjectId ?? state.lastCreatedObjectId,
+    lastCreatedObjectId: outcome.createdObjectId ?? pruneLastCreated(state, outcome.document),
   });
   return result;
 }

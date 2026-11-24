@@ -1,3 +1,5 @@
+import { Trash2 } from "lucide-react";
+import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import type { CanvasObject } from "../../types/document";
@@ -6,8 +8,8 @@ import { BackgroundField } from "./BackgroundField";
 
 /**
  * Contextual properties. Edits dispatch commands, never mutate the store
- * directly. Only the document background is editable so far; object fields
- * become editable with VC-004.
+ * directly. Editable so far: the document background, and deleting the
+ * selected objects; object fields stay read-only.
  */
 export function PropertiesPanel() {
   const document = useEditorStore(selectDocument);
@@ -28,13 +30,42 @@ export function PropertiesPanel() {
 
   if (selected.length > 1) {
     return (
-      <PanelSection title="Selection">
-        <p className="text-sm text-muted">{selected.length} objects selected</p>
-      </PanelSection>
+      <>
+        <PanelSection title="Selection">
+          <p className="text-sm text-muted">{selected.length} objects selected</p>
+        </PanelSection>
+        <SelectionActions objects={selected} />
+      </>
     );
   }
 
-  return <ObjectProperties object={selected[0]} />;
+  return (
+    <>
+      <ObjectProperties object={selected[0]} />
+      <SelectionActions objects={selected} />
+    </>
+  );
+}
+
+/** Actions on the current selection. Each dispatches a command; no logic lives here. */
+function SelectionActions({ objects }: { objects: CanvasObject[] }) {
+  const locked = objects.some((object) => object.locked);
+  const label = objects.length === 1 ? "Delete" : `Delete ${objects.length} objects`;
+  return (
+    <PanelSection title="Actions">
+      <button
+        type="button"
+        onClick={() => deleteSelection()}
+        disabled={locked}
+        title={locked ? "Locked objects can't be deleted." : `${label} (Delete)`}
+        className="flex w-full items-center gap-2 rounded-md bg-panel-raised px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-panel-raised disabled:hover:text-muted"
+      >
+        <Trash2 size={14} strokeWidth={1.75} />
+        <span>{label}</span>
+        <kbd className="ml-auto text-[10px] text-subtle">Del</kbd>
+      </button>
+    </PanelSection>
+  );
 }
 
 function ObjectProperties({ object }: { object: CanvasObject }) {

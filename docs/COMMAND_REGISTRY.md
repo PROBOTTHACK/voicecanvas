@@ -32,6 +32,7 @@ Logical names; payload schemas must stay consistent app-wide. **Not all in Sprin
 | `object.move` | `objectIds: string[]`, `dx`, `dy` (document px) | Relative translation; same delta for all targets; atomic; zero delta = no-op. Allowed from UI and canvas gestures (not yet from voice). |
 | `object.resize` | `objectId`, `x`, `y`, `width`, `height` (shapes only) | Absolute box: top-left of the UNROTATED box + size, rounded to 0.01 px. Rotation untouched. Text is width-only (`height` rejected; measured height amends the same history entry); min 1 px (text 20 px), max 10000 px; rectangle corner radius clamped to half the smaller side. Unchanged box = no-op. UI + canvas only. |
 | `object.rotate` | `objectId`, `rotation` (degrees) | Absolute clockwise degrees about the center, rounded to 0.01 and normalized to [0, 360). x/y/size untouched. Same angle = no-op. UI + canvas only. |
+| `object.delete` | `objectIds: string[]` | Deletes shapes and text in one atomic, undoable step; remaining objects keep IDs and layer order; deleted IDs leave the selection; undo restores IDs, layer positions and selection. Any locked target rejects the whole command. UI only (Delete/Backspace, Properties button). Replaces the shape-only `shape.delete` name above for Sprint 1. |
 
 Internal (never public / never in the AI allowlist): `text.sync_layout`.
 

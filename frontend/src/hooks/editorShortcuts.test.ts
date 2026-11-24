@@ -33,9 +33,27 @@ describe("editorShortcutFor", () => {
     ["in an input", key("Escape", { target: { tagName: "INPUT" } as unknown as EventTarget })],
     ["in contenteditable", key("Escape", { target: { tagName: "DIV", isContentEditable: true } as unknown as EventTarget })],
     ["other keys", key("a")],
-    ["Delete (VC-004d)", key("Delete")],
     ["Ctrl+Z (history shortcut)", key("z", { ctrlKey: true })],
   ])("ignores %s", (_name, event) => {
+    expect(editorShortcutFor(event)).toBeNull();
+  });
+
+  it("Delete and Backspace delete the selection", () => {
+    expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
+    expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");
+    expect(editorShortcutFor(key("Delete", { shiftKey: true }))).toBe("delete-selection");
+  });
+
+  it.each([
+    ["Backspace in an input (keeps editing text)", key("Backspace", { target: { tagName: "INPUT" } as unknown as EventTarget })],
+    ["Delete in a textarea", key("Delete", { target: { tagName: "TEXTAREA" } as unknown as EventTarget })],
+    ["Backspace in contenteditable", key("Backspace", { target: { tagName: "DIV", isContentEditable: true } as unknown as EventTarget })],
+    ["Ctrl+Backspace", key("Backspace", { ctrlKey: true })],
+    ["Cmd+Backspace", key("Backspace", { metaKey: true })],
+    ["Alt+Delete", key("Delete", { altKey: true })],
+    ["IME composition", key("Backspace", { isComposing: true })],
+    ["already handled", key("Delete", { defaultPrevented: true })],
+  ])("does not delete on %s", (_name, event) => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 });

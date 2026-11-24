@@ -3,6 +3,7 @@ import { createInitialEditorState, useEditorStore } from "../../store/editorStor
 import type { TextObject } from "../../types/document";
 import { textLayoutKey } from "../document/textLayout";
 import { HISTORY_LIMIT } from "./history";
+import { deleteSelection } from "./deleteSelection";
 import { dispatchCommand, dispatchInternal, redo, undo } from "./dispatch";
 import { headOperationId } from "./history";
 import type { CommandRequest, InternalCommand, PublicCommand } from "./types";
@@ -483,5 +484,76 @@ describe("dispatchInternal: text.sync_layout", () => {
     });
     expect(result.status).toBe("rejected");
     expect(state().documentRevision).toBe(revision);
+  });
+});
+
+describe("object.delete via dispatcher", () => {
+  const del = (objectIds: string[], origin: "canvas" | "ui" | "voice" = "ui") =>
+    dispatchCommand({ command: { operation: "object.delete", parameters: { objectIds } }, origin });
+
+  it("one entry; deleted IDs leave the selection; undo restores objects, layer order and selection; redo", () => {
+    const a = createRect().targetIds[0];
+    const b = createText("Second").targetIds[0];
+    const c = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a, c] });
+    const before = state();
+
+    expect(del([a, c])).toMatchObject({ status: "success", operation: "object.delete", targetIds: [a, c] });
+    expect(state().document.objects.map((o) => o.id)).toEqual([b]);
+    expect(state().selectedObjectIds).toEqual([]);
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+    expect(state().history.past.at(-1)).toMatchObject({ selectionBefore: [a, c], selectionAfter: [] });
+    const deleted = state().document;
+
+    undo();
+    expect(state().document).toBe(before.document); // same objects, IDs and layer order
+    expect(state().selectedObjectIds).toEqual([a, c]);
+    redo();
+    expect(state().document).toBe(deleted);
+    expect(state().selectedObjectIds).toEqual([]);
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+  });
+
+  it("clears lastCreatedObjectId when the last-created object is deleted", () => {
+    const a = createRect().targetIds[0];
+    const b = createRect().targetIds[0];
+    expect(state().lastCreatedObjectId).toBe(b);
+    del([a]);
+    expect(state().lastCreatedObjectId).toBe(b); // unrelated delete keeps it
+    del([b]);
+    expect(state().lastCreatedObjectId).toBeNull();
+  });
+
+  it("keeps unrelated selected objects selected", () => {
+    const a = createRect().targetIds[0];
+    const b = createRect().targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a, b] });
+    del([a]);
+    expect(state().selectedObjectIds).toEqual([b]);
+  });
+
+  it("a rejected delete changes nothing (no entry, no revision)", () => {
+    createRect();
+    const before = state();
+    expect(del(["missing"])).toMatchObject({ status: "rejected" });
+    expect(state().document).toBe(before.document);
+    expect(state().history).toBe(before.history);
+    expect(state().documentRevision).toBe(before.documentRevision);
+  });
+
+  it("only the UI may delete (not canvas gestures, not voice)", () => {
+    const a = createRect().targetIds[0];
+    expect(del([a], "canvas")).toMatchObject({ status: "rejected" });
+    expect(del([a], "voice")).toMatchObject({ status: "rejected" });
+    expect(state().document.objects).toHaveLength(1);
+  });
+
+  it("deleteSelection deletes the current selection, and does nothing without one", () => {
+    const a = createRect().targetIds[0];
+    expect(deleteSelection()).toBeNull();
+    expect(state().document.objects).toHaveLength(1);
+    useEditorStore.setState({ selectedObjectIds: [a] });
+    expect(deleteSelection()).toMatchObject({ status: "success", origin: "ui", targetIds: [a] });
+    expect(state().document.objects).toHaveLength(0);
   });
 });

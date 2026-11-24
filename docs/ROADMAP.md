@@ -1,16 +1,46 @@
 # Roadmap
 
-Initial plan, not a fixed commitment — reassess estimates as complexity appears.
+Plan, not a fixed commitment: reassess estimates as complexity appears. Each milestone is approved separately before it is implemented.
+
+**Direction (2026-11-24): complete the manual design editor first, then build voice and AI on top of it.** Manual and voice editing share one command engine and one document model:
+
+```
+Properties / canvas / shortcuts ──┐
+                                  ├─► command engine ─► document model ─► Fabric (render only)
+Voice agent (later) ──────────────┘
+```
 
 | Phase | Focus |
 |---|---|
-| Sprint 1 — Editor Foundation | Frontend setup, editor UI, Fabric integration, shapes, text, manipulation, state sync |
-| Sprint 2 — Voice Infrastructure | Push-to-talk UI, speech recognition, transcription, FastAPI comms, cloud LLM, structured command generation, first voice-created rectangle |
-| Week 3 — AI Command Engine | Command registry, schema validation, shape/text creation, property modification, error handling, execution feedback |
-| Week 4 — Spatial Intelligence | Object references, context-aware selection, relative positioning, alignment, centering, distribution |
-| Week 5 — Groups & Typography | Group/ungroup, group selection/editing, font changes, weight, letter spacing, typography recommendations |
-| Week 6 — History & Persistence | Undo/redo, command history, persistence, project saving, PNG/SVG/PDF export |
-| Weeks 7–8 — Polish | Complex voice instructions, ambiguity handling, error recovery, design recommendations, UI polish, performance, E2E tests, public prototype |
+| Sprint 1 — Editor Foundation | Done: setup, editor UI, Fabric integration, rectangle/circle/text, select/move/resize/rotate/delete, fill and background, layers + properties, undo/redo, unit + E2E tests (VC-001…VC-005) |
+| **Editor Expansion** | Manual editing capabilities, milestones below |
+| Voice Infrastructure | Starts after the Editor Expansion baseline: push-to-talk UI, speech recognition (Web Speech API behind a service interface), transcription, FastAPI comms, cloud LLM, structured command generation, first voice-created rectangle |
+| AI Command Engine | The voice allowlist grows gradually from the existing commands; property modification, error handling, execution feedback |
+| Spatial Intelligence | Object references, context-aware selection, relative positioning ("make it blue", "move it next to the title") |
+| Typography & design AI | Typography and layout recommendations |
+| Persistence backend | FastAPI + PostgreSQL + Cloudflare R2 (local save/open comes earlier, in EX-10) |
+| Polish | Complex voice instructions, ambiguity handling, error recovery, UI polish, performance, public prototype |
 
-## Sprint 2 first milestone
+## Editor Expansion milestones
+In dependency and priority order. Each ships with unit tests and a Playwright spec, keeps every earlier suite green, and is committed separately.
+
+| # | Milestone | Size |
+|---|---|---|
+| EX-1 | On-canvas text editing (double-click, cursor, range selection, multi-line) | L |
+| EX-2 | Text formatting (font, size, weight, italic, underline, alignment incl. justify, line height, letter spacing, color) | M |
+| EX-3 | Appearance and geometry panel (stroke color/width/style, opacity, corner radius, flip, editable X/Y/W/H/rotation, rounded-rectangle preset) | M |
+| EX-4 | Canvas navigation (zoom in/out, fit, reset, Ctrl/Cmd+wheel, Space+drag pan) | M |
+| EX-5 | Arrangement (layer reordering, lock/visibility UI, align, distribute) | M |
+| EX-6 | New shapes (triangle, polygon, star, line) | L |
+| EX-7 | Freehand pencil | M |
+| EX-8 | Groups and multi-object resize/rotate | XL |
+| EX-9 | Snapping and alignment guides | M |
+| EX-10 | Save and reopen projects (schema version + migrations, local file + autosave) | M |
+| EX-11 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |
+| EX-12 | Images and cropping | L |
+| EX-13 | Multiple pages / artboards | L |
+
+**Proposed baseline before voice:** EX-1 to EX-10 (to be confirmed). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.
+
+## Voice first milestone
 Say "Create a red rectangle with width 350 and height 400 pixels" and see it appear. Support only a small command set first.

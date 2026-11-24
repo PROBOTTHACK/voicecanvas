@@ -4,7 +4,8 @@ import type { CommandOrigin, PublicOperation } from "./types";
 /**
  * Operations the AI agent (voice origin) may request. Deliberately separate
  * from the public UI registry: an operation is only exposed to the AI when it
- * is explicitly added here. Empty until Sprint 2.
+ * is explicitly added here. Empty until the voice phase, which starts after
+ * the Editor Expansion baseline (see docs/ROADMAP.md).
  */
 export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
 

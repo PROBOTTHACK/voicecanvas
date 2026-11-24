@@ -20,9 +20,8 @@ export const DEFAULT_STROKE_WIDTH = 1;
 export const SELECTION_ACCENT = "#6366F1";
 
 /**
- * Interaction state shared by every object. Objects are selectable, draggable
- * (VC-004b), resizable and rotatable (VC-004c) through handles drawn in screen
- * pixels. Skew and flip are locked permanently: the model has no skew or flip.
+ * Interaction state shared by every object. Objects are selectable, draggable,
+ * resizable and rotatable through handles drawn in screen pixels. Skew and flip are locked permanently: the model has no skew or flip.
  * A locked model object keeps only selection (see `baseProps`).
  */
 export const INTERACTION_PROPS = {
@@ -154,7 +153,7 @@ export function rectProps(rect: RectangleObject): RectFabricProps {
 
 export type EllipseFabricProps = BaseProps & Pick<EllipseProps, "rx" | "ry">;
 
-/** Circles render as ellipses so width/height can differ after resize (VC-004). */
+/** Circles render as ellipses so width/height can differ after a resize. */
 export function ellipseProps(circle: CircleObject): EllipseFabricProps {
   return {
     ...baseProps(circle),
@@ -199,7 +198,7 @@ export function textboxProps(text: TextObject): TextboxFabricProps {
     // Width-only: Fabric's Textbox width handles change `width`, never scale.
     lockScalingY: true,
     splitByGrapheme: false, // wrap at words; long words grow the box (synced to the model)
-    editable: false, // no on-canvas text editing until VC-004+
+    editable: false, // on-canvas text editing is planned (Editor Expansion EX-1)
   };
 }
 

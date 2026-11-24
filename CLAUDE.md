@@ -8,6 +8,7 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
+Sprint 1 is complete. Next is the **Editor Expansion** phase (`docs/ROADMAP.md`): finish the manual editor first; voice/AI start only after the agreed baseline. Each milestone needs explicit approval.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)
@@ -54,7 +55,10 @@ cd frontend
 npm install
 npm run dev          # Vite dev server
 npm run build        # type-check + production build
-npx tsc --noEmit     # type check only
+npx tsc -b           # type check only (app, config, e2e)
+npm run lint         # oxlint
+npm test             # unit tests (Vitest)
+npm run test:e2e     # end-to-end browser tests (Playwright, needs Chrome)
 ```
 
 ## Docs map

@@ -13,5 +13,30 @@ Future voice E2E: press mic -> speak -> transcription -> structured op -> execut
 ## Edge cases
 Empty canvas · no selection · multiple selection · deleted object references · invalid dimensions/colors · unsupported voice instructions · ambiguous references · repeated commands · rapid manual+voice interaction · canvas resizing · grouped object manipulation.
 
+## Running the tests
+From `frontend/`:
+```bash
+npm test            # unit tests (Vitest): command engine, handlers, history, selection, Fabric mapping
+npm run test:e2e    # end-to-end browser tests (Playwright), needs Google Chrome installed
+npx tsc -b          # type check (app, config and E2E projects)
+npm run lint        # oxlint
+```
+`npm run test:e2e` starts the Vite dev server on port 5179 itself (or reuses one already running there). The tests need the dev build: they read the editor through a read-only debug hook (`window.__voicecanvasDebug__`) that production builds do not include. To use Playwright's bundled Chromium instead of Chrome, install it (`npx playwright install chromium`) and set `PW_CHANNEL=chromium`.
+
+## E2E specs (`frontend/e2e/`)
+| Spec | Covers |
+|---|---|
+| `smoke.e2e.ts` | The E2E flow above, through the real UI only; circles, text, background |
+| `selection.e2e.ts` | Click, Shift+click, marquee, Escape, Layers panel; selection never creates history; undo/redo restore selection |
+| `move.e2e.ts` | Single and group drags = one exact `object.move`; no-op gestures, Escape and Ctrl+Z mid-drag |
+| `resize-rotate.e2e.ts` | Handles per type, fixed anchors (also rotated), text width + measured height in one entry |
+| `resize-grab-offset.e2e.ts` | Resizes grabbed off the handle centre follow the pointer exactly |
+| `undo-during-gesture.e2e.ts` | Undo/redo pressed mid-gesture: model, selection and history stay consistent |
+| `delete.e2e.ts` | Delete/Backspace and the Properties button; text fields; mid-drag; pending text measurement |
+| `fill.e2e.ts` | Fill color (hex, picker, multi-selection, Mixed, locked objects); edits stay on the objects selected when typing started; background field |
+| `viewport.e2e.ts` | Window resizing re-fits the canvas without touching the document |
+
+Each spec runs its scenario at two zoom levels (window sizes), reports every named check individually (soft assertions) and fails on any console error or warning. Scenes are set up through the command dispatcher; tests only read the store and the debug hook. The one exception is marked in `fill.e2e.ts`: it locks an object directly because there is no lock command yet.
+
 ## Rule
 Never claim code is tested unless tests were actually run.

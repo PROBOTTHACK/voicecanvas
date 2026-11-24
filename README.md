@@ -2,7 +2,7 @@
 
 A voice-first, AI-powered graphic design editor. Speak what you want; a validated command engine builds it on the canvas. Manual editing and voice share one document.
 
-> **Status:** Sprint 1 — frontend editor foundation. No AI/voice/backend yet.
+> **Status:** Sprint 1 (frontend editor foundation) complete. Next: the Editor Expansion phase; voice and AI come after it (see [`docs/ROADMAP.md`](docs/ROADMAP.md)). No AI/voice/backend yet.
 
 ## Quick start
 ```bash
@@ -11,6 +11,14 @@ cd voicecanvas/frontend
 npm install
 npm run dev
 ```
+
+## Tests
+```bash
+cd frontend
+npm test            # unit tests (Vitest)
+npm run test:e2e    # end-to-end browser tests (Playwright; needs Google Chrome)
+```
+See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Stack
 React · TypeScript · Vite · Tailwind CSS v4 · Fabric.js · Zustand · Lucide

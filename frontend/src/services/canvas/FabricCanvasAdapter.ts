@@ -34,7 +34,7 @@ export interface FabricCanvasAdapterOptions {
   onGestureCommitted?: (command: PublicCommand) => CommandStatus;
 }
 
-/** Multi-selection: movable (delete in VC-004d); never resized or rotated as a group. */
+/** Multi-selection: movable and deletable; not resized or rotated as a group (planned with groups). */
 const groupSelectionProps = (lockMovement: boolean) =>
   ({
     ...INTERACTION_PROPS,

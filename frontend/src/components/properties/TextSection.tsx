@@ -59,8 +59,10 @@ export function TextSection({ texts }: { texts: TextObject[] }) {
   const lineHeight = sharedValue(texts.map((text) => text.lineHeight ?? DEFAULT_TEXT.lineHeight));
   const letterSpacing = sharedValue(texts.map((text) => text.letterSpacing ?? 0));
 
-  // Weights offered: those of the shared font (all weights while families are mixed).
-  const weights: readonly FontWeight[] = (family !== null ? findRegisteredFont(family)?.weights : undefined) ?? FONT_WEIGHTS;
+  // Offer only what every selected text's font has (the command rejects the rest).
+  const fonts = texts.map((text) => findRegisteredFont(text.fontFamily));
+  const weights: readonly FontWeight[] = FONT_WEIGHTS.filter((value) => fonts.every((font) => font?.weights.includes(value) ?? false));
+  const italicAvailable = fonts.every((font) => font?.styles.includes("italic") ?? false);
   const all = (has: (text: TextObject) => boolean) => texts.every(has);
 
   return (
@@ -77,7 +79,7 @@ export function TextSection({ texts }: { texts: TextObject[] }) {
               </option>
             )}
             {REGISTERED_FONTS.map((font) => (
-              <option key={font.family} value={font.family}>
+              <option key={font.family} value={font.family} style={{ fontFamily: `"${font.family}"` }}>
                 {font.label}
               </option>
             ))}
@@ -125,7 +127,15 @@ export function TextSection({ texts }: { texts: TextObject[] }) {
         <div className="flex items-center justify-between gap-2">
           <div role="group" aria-label="Text style" className="flex gap-0.5">
             <IconButton size="sm" icon={Bold} label="Bold" active={all(isBold)} onClick={() => apply(boldToggle(texts))} />
-            <IconButton size="sm" icon={Italic} label="Italic" active={all(isItalic)} onClick={() => apply(italicToggle(texts))} />
+            <IconButton
+              size="sm"
+              icon={Italic}
+              label="Italic"
+              active={all(isItalic)}
+              disabled={!italicAvailable && !all(isItalic)}
+              title={italicAvailable ? "Italic" : "This font has no italic"}
+              onClick={() => apply(italicToggle(texts))}
+            />
             <IconButton size="sm" icon={Underline} label="Underline" active={all(isUnderlined)} onClick={() => apply(underlineToggle(texts))} />
             <IconButton size="sm" icon={Strikethrough} label="Strikethrough" active={all(isStruckThrough)} onClick={() => apply(strikethroughToggle(texts))} />
           </div>

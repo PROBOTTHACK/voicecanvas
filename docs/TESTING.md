@@ -35,6 +35,7 @@ npm run lint        # oxlint
 | `delete.e2e.ts` | Delete/Backspace and the Properties button; text fields; mid-drag; pending text measurement |
 | `fill.e2e.ts` | Fill color (hex, picker, multi-selection, Mixed, locked objects); edits stay on the objects selected when typing started; background field |
 | `viewport.e2e.ts` | Window resizing re-fits the canvas without touching the document |
+| `fonts.e2e.ts` | Every bundled font: chosen from the panel, its own face loads (no request to Google's font servers), rendered and re-measured; weight/italic fallbacks when switching fonts; the panel offers only what a font has |
 | `text-format.e2e.ts` | Every Typography control and Ctrl/Cmd+B/I/U: one entry each, Fabric renders the model's formatting, layout changes re-measured into the same entry; number-field editing; multi-selection, mixed text+shape, locked text; editing then formatting |
 | `text-editing.e2e.ts` | On-canvas text editing: double-click/Enter, typing and range replacement, new lines, one entry per session, emptied text deleted, locked/multi-selection, external changes cancel the session |
 

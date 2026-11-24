@@ -136,6 +136,44 @@ describe("text.change_format", () => {
   });
 });
 
+describe("text.change_format: switching between bundled fonts", () => {
+  const withFormat = (parameters: object) => format(scene(), { objectIds: ["obj-2"], ...parameters }).document;
+
+  it("keeps weight and style when the new font has them", () => {
+    const doc = withFormat({ fontWeight: 700, fontStyle: "italic" });
+    expect(textAt(format(doc, { objectIds: ["obj-2"], fontFamily: "Roboto Variable" }).document, 1)).toMatchObject({ fontFamily: "Roboto Variable", fontWeight: "700", fontStyle: "italic" });
+  });
+
+  it("falls back to the nearest weight the new font has (Lora: 400-700, Playfair: 400-900)", () => {
+    const heavy = withFormat({ fontWeight: 900 });
+    expect(textAt(format(heavy, { objectIds: ["obj-2"], fontFamily: "Lora Variable" }).document, 1).fontWeight).toBe("700");
+    const thin = withFormat({ fontWeight: 100 });
+    expect(textAt(format(thin, { objectIds: ["obj-2"], fontFamily: "Playfair Display Variable" }).document, 1).fontWeight).toBe("400");
+    expect(textAt(format(thin, { objectIds: ["obj-2"], fontFamily: "Oswald Variable" }).document, 1).fontWeight).toBe("200");
+  });
+
+  it("falls back to upright for fonts without italic (Oswald, Caveat)", () => {
+    const italic = withFormat({ fontStyle: "italic" });
+    expect(textAt(format(italic, { objectIds: ["obj-2"], fontFamily: "Caveat Variable" }).document, 1)).toMatchObject({ fontFamily: "Caveat Variable", fontStyle: "normal" });
+  });
+
+  it("rejects an explicit weight or italic the font doesn't have", () => {
+    const doc = scene();
+    expect(format(doc, { objectIds: ["obj-2"], fontFamily: "Lora Variable", fontWeight: 900 }).result).toMatchObject({ status: "rejected", message: "Lora isn't available in weight 900." });
+    expect(format(doc, { objectIds: ["obj-2"], fontFamily: "Oswald Variable", fontStyle: "italic" }).result).toMatchObject({
+      status: "rejected",
+      message: "Oswald isn't available in italic style yet.",
+    });
+    const oswald = format(doc, { objectIds: ["obj-2"], fontFamily: "Oswald Variable" }).document;
+    expect(format(oswald, { objectIds: ["obj-2"], fontStyle: "italic" }).result.status).toBe("rejected");
+  });
+
+  it("text.create validates against the chosen font", () => {
+    expect(run(createEmptyDocument(), "text.create", { fontFamily: "Caveat Variable", fontWeight: 300 }).result).toMatchObject({ status: "rejected", message: "Caveat isn't available in weight 300." });
+    expect(run(createEmptyDocument(), "text.create", { fontFamily: "JetBrains Mono Variable", fontWeight: 800, fontStyle: "italic" }).result.status).toBe("success");
+  });
+});
+
 describe("nearestWeight (font switch fallback)", () => {
   const font = (weights: FontDefinition["weights"]): FontDefinition => ({ family: "X", label: "X", weights, styles: ["normal"] });
 

@@ -203,7 +203,7 @@ describe("textboxProps", () => {
     expect(textboxProps({ ...text, letterSpacing: 3.2 }).charSpacing).toBeCloseTo(50); // 3.2px / 64px * 1000
   });
 
-  it("text is selectable but never editable on the canvas; width-only resize (no Y scaling)", () => {
+  it("text is selectable, not editable by Fabric's own click (the adapter starts editing sessions); width-only resize", () => {
     expect(textboxProps(text)).toMatchObject({
       selectable: true,
       evented: true,

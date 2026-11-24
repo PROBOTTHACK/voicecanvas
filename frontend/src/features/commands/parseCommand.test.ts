@@ -34,7 +34,7 @@ describe("parsePublicCommand", () => {
 
 describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
-    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "object.change_fill", "object.delete", "object.move", "object.resize", "object.rotate", "shape.create", "text.create"]);
+    expect([...PUBLIC_OPERATIONS].sort()).toEqual(["document.set_background", "object.change_fill", "object.delete", "object.move", "object.resize", "object.rotate", "shape.create", "text.create", "text.update"]);
   });
 
   it("keeps the AI allowlist separate from the UI registry and empty until granted", () => {
@@ -43,7 +43,7 @@ describe("registries and permissions", () => {
     expect(ORIGIN_PERMISSIONS.ui).toEqual(PUBLIC_OPERATIONS);
   });
 
-  it("canvas gestures may only send the transforms they produce", () => {
-    expect(ORIGIN_PERMISSIONS.canvas).toEqual(["object.move", "object.resize", "object.rotate"]);
+  it("the canvas may only send what its gestures and text editing produce", () => {
+    expect(ORIGIN_PERMISSIONS.canvas).toEqual(["object.move", "object.resize", "object.rotate", "text.update", "object.delete"]);
   });
 });

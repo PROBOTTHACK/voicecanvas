@@ -35,6 +35,7 @@ npm run lint        # oxlint
 | `delete.e2e.ts` | Delete/Backspace and the Properties button; text fields; mid-drag; pending text measurement |
 | `fill.e2e.ts` | Fill color (hex, picker, multi-selection, Mixed, locked objects); edits stay on the objects selected when typing started; background field |
 | `viewport.e2e.ts` | Window resizing re-fits the canvas without touching the document |
+| `text-editing.e2e.ts` | On-canvas text editing: double-click/Enter, typing and range replacement, new lines, one entry per session, emptied text deleted, locked/multi-selection, external changes cancel the session |
 
 Each spec runs its scenario at two zoom levels (window sizes), reports every named check individually (soft assertions) and fails on any console error or warning. Scenes are set up through the command dispatcher; tests only read the store and the debug hook. The one exception is marked in `fill.e2e.ts`: it locks an object directly because there is no lock command yet.
 

@@ -22,8 +22,11 @@ import {
 const TEXT_ALIGNS = ["left", "center", "right"] as const;
 
 function checkText(params: Params): Check<string> {
-  const value = params.text;
-  if (value === undefined) return ok(DEFAULT_TEXT.text);
+  return params.text === undefined ? ok(DEFAULT_TEXT.text) : checkTextContent(params.text);
+}
+
+/** Text content rule shared by `text.create` and `text.update`: a non-blank string within the length limit. */
+export function checkTextContent(value: unknown): Check<string> {
   if (typeof value !== "string") return fail("The text must be a string.");
   if (value.trim().length === 0) return fail("The text can't be empty.");
   if (value.length > LIMITS.maxTextLength) {

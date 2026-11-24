@@ -6,6 +6,7 @@ export interface VoiceCanvasDebugHook {
   renderedTextMetrics(): { id: string; width: number; height: number; left: number; top: number }[];
   activeObjectIds(): string[];
   gestureActive(): boolean;
+  editingObjectId(): string | null;
   renderedGeometry(): RenderedGeometry[];
   activeControls(): string[];
 }
@@ -24,6 +25,7 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     renderedTextMetrics: () => adapter.renderedTextMetrics(),
     activeObjectIds: () => adapter.activeObjectIds(),
     gestureActive: () => adapter.isGestureActive(),
+    editingObjectId: () => adapter.editingObjectId(),
     renderedGeometry: () => adapter.renderedGeometry(),
     activeControls: () => adapter.activeControls(),
   };

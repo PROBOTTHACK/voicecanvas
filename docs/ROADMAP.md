@@ -26,7 +26,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 
 | # | Milestone | Size |
 |---|---|---|
-| EX-1 | On-canvas text editing (double-click, cursor, range selection, multi-line) | L |
+| EX-1 | On-canvas text editing (double-click, cursor, range selection, multi-line): **done** | L |
 | EX-2 | Text formatting (font, size, weight, italic, underline, alignment incl. justify, line height, letter spacing, color) | M |
 | EX-3 | Appearance and geometry panel (stroke color/width/style, opacity, corner radius, flip, editable X/Y/W/H/rotation, rounded-rectangle preset) | M |
 | EX-4 | Canvas navigation (zoom in/out, fit, reset, Ctrl/Cmd+wheel, Space+drag pan) | M |

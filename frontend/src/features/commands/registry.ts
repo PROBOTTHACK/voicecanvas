@@ -6,6 +6,7 @@ import { objectResizeHandler } from "./handlers/objectResize";
 import { objectRotateHandler } from "./handlers/objectRotate";
 import { shapeCreateHandler } from "./handlers/shapeCreate";
 import { textCreateHandler } from "./handlers/textCreate";
+import { textUpdateHandler } from "./handlers/textUpdate";
 import type { CommandHandler, PublicOperation } from "./types";
 
 /**
@@ -23,6 +24,7 @@ export const publicRegistry = {
   "object.rotate": objectRotateHandler,
   "object.delete": objectDeleteHandler,
   "object.change_fill": objectChangeFillHandler,
+  "text.update": textUpdateHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

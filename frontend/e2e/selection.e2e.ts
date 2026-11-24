@@ -165,9 +165,14 @@ test("selection stays in sync across canvas, store, Fabric, Layers and Propertie
     s = await snap(page);
     check(`${tag}: Layers click replaces selection with circle`, agree(s, [C]));
 
+    // Since EX-1, double-clicking a text opens Fabric's editor (a hidden
+    // textarea); Escape without changes closes it and records nothing.
     await page.mouse.dblclick(...(await toScreen(page, ...centers[T])));
     s = await snap(page);
-    check(`${tag}: double-click on text never opens an editor`, s.textareas === 0);
+    check(`${tag}: double-click on text opens the text editor`, s.textareas === 1);
+    await page.keyboard.press("Escape");
+    s = await snap(page);
+    check(`${tag}: Escape closes the unchanged editor`, s.textareas === 0 && eq(s.selected, [T]));
 
     s = await snap(page);
     check(

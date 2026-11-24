@@ -90,6 +90,14 @@ export interface ObjectChangeFillParams {
   fill: string;
 }
 
+export interface TextUpdateParams {
+  /** A single text object. */
+  objectId: string;
+  /** New content (non-blank; an emptied text box is deleted instead). */
+  text: string;
+}
+
+export type TextUpdateCommand = { operation: "text.update"; parameters: TextUpdateParams };
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
 export type ObjectChangeFillCommand = { operation: "object.change_fill"; parameters: ObjectChangeFillParams };
 export type ObjectResizeCommand = { operation: "object.resize"; parameters: ObjectResizeParams };
@@ -103,7 +111,8 @@ export type PublicCommand =
   | ObjectResizeCommand
   | ObjectRotateCommand
   | ObjectDeleteCommand
-  | ObjectChangeFillCommand;
+  | ObjectChangeFillCommand
+  | TextUpdateCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { ActiveSelection, cache, Canvas, Textbox, type FabricObject, type TOriginX } from "fabric";
+import { ActiveSelection, cache, Canvas, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
@@ -27,9 +27,11 @@ export interface FabricCanvasAdapterOptions {
    */
   onSelectionChanged?: (ids: string[]) => void;
   /**
-   * Called once per completed canvas gesture (deferred to a microtask, outside
-   * Fabric's mouse-up handling) with the document command it produced.
-   * Anything but "success" makes the adapter revert the objects to the model.
+   * Called once per completed canvas interaction (deferred to a microtask,
+   * outside Fabric's event handling) with the document command it produced:
+   * a gesture (move/resize/rotate) or an on-canvas text edit (`text.update`,
+   * or `object.delete` for an emptied text box). Anything but "success" makes
+   * the adapter revert the objects to the model.
    */
   onGestureCommitted?: (command: PublicCommand) => CommandStatus;
 }
@@ -92,6 +94,28 @@ interface Gesture {
   cancelled: boolean;
 }
 
+/**
+ * On-canvas text editing in progress. Like a gesture, Fabric owns the text
+ * while the user types; the model is untouched until the session ends.
+ */
+interface TextEditSession {
+  id: string;
+  textbox: Textbox;
+  /** The model object editing started from; any other model value = changed elsewhere. */
+  base: TextObject;
+  /** Ended by an external model change: discard the typing, commit nothing. */
+  cancelled: boolean;
+  /** Fabric's hidden textarea for this session (focus tracking). */
+  textarea: HTMLTextAreaElement | null;
+}
+
+/** Keyboard focus is in the page itself or on the canvas, not in a control. */
+const isCanvasKeyTarget = (target: EventTarget | null, root: HTMLElement) =>
+  target === null ||
+  target === document.body ||
+  target === document.documentElement ||
+  (target instanceof Node && root.contains(target));
+
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 interface RenderSnapshot {
@@ -126,6 +150,7 @@ export class FabricCanvasAdapter {
   private applyingModel = false;
   private disposed = false;
   private gesture: Gesture | null = null;
+  private editing: TextEditSession | null = null;
   private readonly fabricListeners: (() => void)[] = [];
 
   constructor(host: HTMLElement, options: FabricCanvasAdapterOptions = {}) {
@@ -160,6 +185,9 @@ export class FabricCanvasAdapter {
       this.canvas.on("mouse:up", () => {
         this.gesture = null; // click without movement: no object:modified, nothing to commit
       }),
+      this.canvas.on("mouse:dblclick", ({ target, e }) => this.handleDoubleClick(target, e)),
+      this.canvas.on("text:changed", ({ target }) => this.handleTextChanged(target)),
+      this.canvas.on("text:editing:exited", ({ target }) => this.handleEditingExited(target)),
     );
     // Capture phase: runs before the editor's Escape-clears-selection shortcut.
     window.addEventListener("keydown", this.handleKeyDown, true);
@@ -180,6 +208,12 @@ export class FabricCanvasAdapter {
   reconcile(doc: CanvasDocument, basis: RenderBasis): void {
     if (this.disposed) return;
     this.current = { doc, basis };
+    const editing = this.editing;
+    if (editing && doc.objects.find((object) => object.id === editing.id) !== editing.base) {
+      // The text being edited was changed or removed elsewhere (undo, redo,
+      // delete...): the typing was based on an outdated object. Discard it.
+      this.cancelEditing();
+    }
     const restoreSelection = this.releaseGroupSelectionIf((id) => {
       const next = doc.objects.find((object) => object.id === id);
       return next === undefined || next !== this.modelById.get(id);
@@ -426,13 +460,133 @@ export class FabricCanvasAdapter {
     this.canvas.requestRenderAll();
   }
 
-  /** Escape during a gesture cancels it (and is consumed so it doesn't also clear the selection). */
+  /**
+   * Escape during a gesture cancels it (and is consumed so it doesn't also
+   * clear the selection). Enter with one text selected starts editing it.
+   */
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || this.disposed || !this.gesture || this.gesture.cancelled) return;
+    if (this.disposed) return;
+    if (event.key === "Enter") {
+      this.handleEnterKey(event);
+      return;
+    }
+    if (event.key !== "Escape" || !this.gesture || this.gesture.cancelled) return;
     event.preventDefault();
     this.gesture.cancelled = true;
     this.canvas.endCurrentTransform(); // public API; fires object:modified if anything had moved
   };
+
+  // -------------------------------------------------------------------------
+  // On-canvas text editing (canvas -> model): one command per editing session
+  // -------------------------------------------------------------------------
+
+  /** ID of the text being edited on the canvas, if any (diagnostics/verification). */
+  editingObjectId(): string | null {
+    return this.editing?.id ?? null;
+  }
+
+  /** The editable text a Fabric object stands for: a single, unlocked text object. */
+  private editableText(target: FabricObject | undefined): { id: string; textbox: Textbox; model: TextObject } | null {
+    if (!(target instanceof Textbox)) return null; // also excludes multi-selections
+    const id = this.idOf(target);
+    const model = id === null ? undefined : this.modelById.get(id);
+    if (id === null || !model || model.type !== "text" || model.locked) return null;
+    return { id, textbox: target, model };
+  }
+
+  /** Double-click on a single selected text: edit it, starting with the word under the pointer. */
+  private handleDoubleClick(target: FabricObject | undefined, e: TPointerEvent): void {
+    if (this.disposed || this.editing || this.gesture || this.canvas.getActiveObject() !== target) return;
+    const text = this.editableText(target);
+    // Fabric's own double-click handler runs next and selects the word under the pointer.
+    if (text) this.startEditing(text.id, text.textbox, text.model, e);
+  }
+
+  /** Enter (no modifiers) with exactly one text selected: edit it with all text selected. */
+  private handleEnterKey(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+    if (this.editing || this.gesture || !isCanvasKeyTarget(event.target, this.root)) return;
+    const text = this.editableText(this.canvas.getActiveObject());
+    if (!text) return;
+    event.preventDefault();
+    this.startEditing(text.id, text.textbox, text.model);
+    text.textbox.selectAll();
+    text.textbox.renderCursorOrSelection();
+  }
+
+  private startEditing(id: string, textbox: Textbox, model: TextObject, e?: TPointerEvent): void {
+    // `editable` is false by model default, so Fabric's own click-to-edit never
+    // starts a session; it is enabled only for the duration of one.
+    textbox.editable = true;
+    textbox.enterEditing(e);
+    const textarea = textbox.hiddenTextarea;
+    this.editing = { id, textbox, base: model, cancelled: false, textarea };
+    textarea?.addEventListener("blur", this.handleEditorBlur);
+  }
+
+  /**
+   * Focus moved from the text to another control (Properties field, Layers,
+   * toolbar, undo button...): finish editing first, so the typing is
+   * committed before that control acts. Clicks on the canvas itself move
+   * focus nowhere (relatedTarget null) and are handled by Fabric.
+   */
+  private readonly handleEditorBlur = (event: FocusEvent): void => {
+    if (event.relatedTarget !== null && this.editing && !this.editing.cancelled) this.editing.textbox.exitEditing();
+  };
+
+  /** Keeps the edited text box's top-left at the model's x/y while its size changes. */
+  private handleTextChanged(target: FabricObject | undefined): void {
+    const session = this.editing;
+    if (!session || target !== session.textbox) return;
+    layoutTextbox(session.textbox, session.base);
+  }
+
+  /**
+   * Fabric left editing (Escape, click elsewhere, deselection, focus moved to
+   * another control). The edited text becomes one command: `text.update`, or
+   * `object.delete` if the user emptied the box. Committed in a microtask,
+   * outside Fabric's event handling.
+   */
+  private handleEditingExited(target: FabricObject | undefined): void {
+    const session = this.editing;
+    if (!session || target !== session.textbox) return;
+    this.editing = null;
+    session.textarea?.removeEventListener("blur", this.handleEditorBlur);
+    session.textbox.editable = false;
+    if (this.disposed || session.cancelled) return;
+    const text = session.textbox.text;
+    if (text === session.base.text) return;
+    const command: PublicCommand =
+      text.trim() === ""
+        ? { operation: "object.delete", parameters: { objectIds: [session.id] } }
+        : { operation: "text.update", parameters: { objectId: session.id, text } };
+    queueMicrotask(() => this.commitTextEdit(session, command));
+  }
+
+  private commitTextEdit(session: TextEditSession, command: PublicCommand): void {
+    if (this.disposed) return;
+    // The object changed or disappeared after editing ended: the edit is stale.
+    if (this.modelById.get(session.id) !== session.base) {
+      this.reapplyModel([session.id]);
+      return;
+    }
+    const status = this.options.onGestureCommitted?.(command);
+    // Not applied (rejected, failed): show the model's text again.
+    if (status !== "success") this.reapplyModel([session.id]);
+  }
+
+  /** Ends the editing session without committing (its object changed elsewhere). */
+  private cancelEditing(): void {
+    const session = this.editing;
+    if (!session) return;
+    session.cancelled = true;
+    session.textbox.exitEditing(); // fires text:editing:exited -> handleEditingExited
+  }
+
+  private idOf(fabricObject: FabricObject): string | null {
+    for (const [id, candidate] of this.fabricById) if (candidate === fabricObject) return id;
+    return null;
+  }
 
   /**
    * Members of an ActiveSelection use group-relative coordinates, so model
@@ -571,7 +725,10 @@ export class FabricCanvasAdapter {
     const rendered = new Map<string, RenderedTextSize>();
     for (const text of texts) {
       const textbox = this.fabricById.get(text.id);
-      if (textbox instanceof Textbox) rendered.set(text.id, { width: textbox.width, height: textbox.height });
+      // The text being edited shows uncommitted content: its size isn't the model's.
+      if (textbox instanceof Textbox && textbox !== this.editing?.textbox) {
+        rendered.set(text.id, { width: textbox.width, height: textbox.height });
+      }
     }
     const measurements = collectTextMeasurements(texts, rendered, this.lastSentLayout);
     if (measurements.length === 0) return;
@@ -598,7 +755,7 @@ export class FabricCanvasAdapter {
     try {
       for (const text of texts) {
         const textbox = this.fabricById.get(text.id);
-        if (textbox instanceof Textbox) layoutTextbox(textbox, text);
+        if (textbox instanceof Textbox && textbox !== this.editing?.textbox) layoutTextbox(textbox, text);
       }
     } finally {
       this.applyingModel = false;
@@ -633,6 +790,7 @@ export class FabricCanvasAdapter {
     if (this.disposed) return;
     this.disposed = true;
     this.measurementGeneration += 1; // invalidate any pending measurement
+    this.cancelEditing(); // unmounting mid-edit commits nothing
     document.fonts.removeEventListener("loadingdone", this.handleFontsLoaded);
     window.removeEventListener("keydown", this.handleKeyDown, true);
     for (const dispose of this.fabricListeners.splice(0)) dispose();

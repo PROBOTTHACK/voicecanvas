@@ -541,11 +541,12 @@ describe("object.delete via dispatcher", () => {
     expect(state().documentRevision).toBe(before.documentRevision);
   });
 
-  it("only the UI may delete (not canvas gestures, not voice)", () => {
+  it("voice may not delete; the canvas may (an emptied text box)", () => {
     const a = createRect().targetIds[0];
-    expect(del([a], "canvas")).toMatchObject({ status: "rejected" });
     expect(del([a], "voice")).toMatchObject({ status: "rejected" });
     expect(state().document.objects).toHaveLength(1);
+    expect(del([a], "canvas")).toMatchObject({ status: "success", origin: "canvas" });
+    expect(state().document.objects).toHaveLength(0);
   });
 
   it("deleteSelection deletes the current selection, and does nothing without one", () => {
@@ -617,5 +618,52 @@ describe("object.change_fill via dispatcher", () => {
     expect(recolor([a], "#FF0000", "canvas")).toMatchObject({ status: "rejected" });
     expect(recolor([a], "#FF0000", "voice")).toMatchObject({ status: "rejected" });
     expect(state().document.objects[0].fill).toBe(fillBefore);
+  });
+});
+
+describe("text.update via dispatcher (on-canvas editing)", () => {
+  const edit = (objectId: string, text: string, origin: "canvas" | "ui" | "voice" = "canvas") =>
+    dispatchCommand({ command: { operation: "text.update", parameters: { objectId, text } }, origin });
+
+  it("one entry; the measured height amends that same entry; undo/redo restore text and height", () => {
+    const t = createText("One line").targetIds[0];
+    dispatchInternal(syncRequest(40)); // initial measurement amends the create entry
+    useEditorStore.setState({ selectedObjectIds: [t] });
+    const before = state();
+
+    expect(edit(t, "One line\nTwo lines")).toMatchObject({ status: "success", origin: "canvas", operation: "text.update", targetIds: [t] });
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+    expect(dispatchInternal(syncRequest(80)).status).toBe("success"); // renderer re-measured the new content
+    expect(state().history.past).toHaveLength(before.history.past.length + 1); // amended, no new entry
+    expect(textHeight()).toBe(80);
+    expect(state().selectedObjectIds).toEqual([t]);
+    const edited = state().document;
+
+    undo();
+    expect(state().document).toBe(before.document); // old text AND old height
+    redo();
+    expect(state().document).toBe(edited); // new text with the measured height
+  });
+
+  it("a measurement taken against the old text can't overwrite the edited text's height", () => {
+    const t = createText("Before").targetIds[0];
+    dispatchInternal(syncRequest(40));
+    const stale = syncRequest(999); // layout key of "Before"
+    edit(t, "After, and longer");
+    expect(dispatchInternal(stale).status).toBe("skipped");
+    expect(textHeight()).toBe(40);
+  });
+
+  it("voice can't edit text yet; the UI and the canvas can", () => {
+    const t = createText("Hello").targetIds[0];
+    expect(edit(t, "By voice", "voice")).toMatchObject({ status: "rejected" });
+    expect(edit(t, "By the canvas", "canvas")).toMatchObject({ status: "success" });
+    expect(edit(t, "By the UI", "ui")).toMatchObject({ status: "success" });
+  });
+
+  it("keeps lastCreatedObjectId pointing at the edited text", () => {
+    const t = createText("Hello").targetIds[0];
+    edit(t, "Edited");
+    expect(state().lastCreatedObjectId).toBe(t);
   });
 });

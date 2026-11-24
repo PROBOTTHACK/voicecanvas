@@ -175,8 +175,10 @@ export type TextboxFabricProps = Omit<BaseProps, "left" | "top"> &
     | "charSpacing"
     | "splitByGrapheme"
   > & {
-    /** IText class property (not part of TextboxProps). */
+    /** IText class properties (not part of TextboxProps). */
     editable: boolean;
+    editingBorderColor: string;
+    selectionColor: string;
   };
 
 /**
@@ -198,7 +200,11 @@ export function textboxProps(text: TextObject): TextboxFabricProps {
     // Width-only: Fabric's Textbox width handles change `width`, never scale.
     lockScalingY: true,
     splitByGrapheme: false, // wrap at words; long words grow the box (synced to the model)
-    editable: false, // on-canvas text editing is planned (Editor Expansion EX-1)
+    // Off by default so Fabric's own click-to-edit never starts editing; the
+    // adapter enables it for one editing session (double-click or Enter).
+    editable: false,
+    editingBorderColor: SELECTION_ACCENT,
+    selectionColor: "rgba(99, 102, 241, 0.3)", // text selection highlight while editing
   };
 }
 

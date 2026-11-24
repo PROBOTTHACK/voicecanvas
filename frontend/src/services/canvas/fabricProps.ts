@@ -1,6 +1,6 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
-import { DEFAULT_TEXT } from "../../features/document/defaults";
-import type { CanvasObject, CircleObject, RectangleObject, TextObject } from "../../types/document";
+import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
+import type { CanvasObject, CircleObject, RectangleObject, StrokeStyle, TextObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -13,8 +13,6 @@ import type { CanvasObject, CircleObject, RectangleObject, TextObject } from "..
  * object's position. Values stay in document pixels; zoom lives only in the
  * canvas viewport transform.
  */
-
-export const DEFAULT_STROKE_WIDTH = 1;
 
 /** Accent used for selection borders and the marquee (design system). */
 export const SELECTION_ACCENT = "#6366F1";
@@ -51,8 +49,9 @@ export const INTERACTION_PROPS = {
 
 /**
  * Identity transform. Gestures fold Fabric's scale into the model's size, so
- * every model -> Fabric write resets these: no scale, skew or flip ever
- * survives a gesture (completed, cancelled, rejected or reverted).
+ * every model -> Fabric write resets these: no scale, skew or gesture flip
+ * ever survives a gesture (completed, cancelled, rejected or reverted). The
+ * model's own flip (`flipX`/`flipY`, set by `object.flip`) is applied on top.
  */
 export const IDENTITY_TRANSFORM = {
   scaleX: 1,
@@ -102,6 +101,8 @@ type BaseProps = InteractionProps &
   | "stroke"
   | "strokeWidth"
   | "strokeUniform"
+  | "strokeDashArray"
+  | "strokeLineCap"
   | keyof typeof IDENTITY_TRANSFORM
 >;
 
@@ -114,8 +115,20 @@ export function centerFor(x: number, y: number, width: number, height: number): 
   return { left: x + width / 2, top: y + height / 2 };
 }
 
+/**
+ * Fabric dash pattern for a stroke style, scaled by the stroke width so the
+ * pattern keeps its proportions: dashes 3w long with 2w gaps; dots are
+ * zero-length dashes with round caps (diameter w) every 2w.
+ */
+export function strokeDash(style: StrokeStyle | undefined, width: number): { strokeDashArray: number[] | null; strokeLineCap: "butt" | "round" } {
+  if (style === "dashed") return { strokeDashArray: [3 * width, 2 * width], strokeLineCap: "butt" };
+  if (style === "dotted") return { strokeDashArray: [0, 2 * width], strokeLineCap: "round" };
+  return { strokeDashArray: null, strokeLineCap: "butt" };
+}
+
 export function baseProps(object: CanvasObject): BaseProps {
   const hasStroke = object.stroke !== undefined;
+  const strokeWidth = hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0;
   return {
     originX: "center",
     originY: "center",
@@ -125,9 +138,12 @@ export function baseProps(object: CanvasObject): BaseProps {
     visible: object.visible,
     fill: object.fill,
     stroke: hasStroke ? object.stroke! : null,
-    strokeWidth: hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0,
+    strokeWidth,
     strokeUniform: true,
+    ...strokeDash(object.strokeStyle, strokeWidth),
     ...IDENTITY_TRANSFORM,
+    flipX: object.flipX ?? false,
+    flipY: object.flipY ?? false,
     ...INTERACTION_PROPS,
     // A locked object can still be selected, but never moved, resized or rotated.
     hasControls: !object.locked,

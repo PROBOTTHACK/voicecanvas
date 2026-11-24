@@ -91,6 +91,9 @@ export interface Box {
   r: number;
   /** Rectangle corner radius (undefined for other types). */
   cr?: number;
+  /** Model flips (present only when set). */
+  fx?: true;
+  fy?: true;
 }
 
 export interface Snap {
@@ -131,7 +134,17 @@ export async function snap(page: Page): Promise<Snap> {
       objects: Object.fromEntries(
         s.document.objects.map((o) => [
           o.id,
-          { type: o.type, x: o.x, y: o.y, w: o.width, h: o.height, r: o.rotation, cr: o.type === "rectangle" ? o.cornerRadius : undefined },
+          {
+            type: o.type,
+            x: o.x,
+            y: o.y,
+            w: o.width,
+            h: o.height,
+            r: o.rotation,
+            cr: o.type === "rectangle" ? o.cornerRadius : undefined,
+            fx: o.flipX ? (true as const) : undefined,
+            fy: o.flipY ? (true as const) : undefined,
+          },
         ]),
       ),
       geometry: Object.fromEntries(hook.renderedGeometry().map((g) => [g.id, g])),
@@ -231,12 +244,19 @@ export async function rotateBy(page: Page, id: string, degrees: number, opts: Dr
 // Assertions on rendered state
 // ---------------------------------------------------------------------------
 
-/** Rendered state equals the model: center, size, angle, identity transform. */
+/** Fabric's transform is the identity except for the model's own flip (scale 1, no skew). */
+const transformOk = (s: Snap, id: string) => {
+  const g = s.geometry[id];
+  const o = s.objects[id];
+  return g.scaleX === 1 && g.scaleY === 1 && g.skewX === 0 && g.skewY === 0 && g.flipX === (o?.fx === true) && g.flipY === (o?.fy === true);
+};
+
+/** Rendered state equals the model: center, size, angle, flip, identity scale/skew. */
 export function renderedOk(s: Snap, id: string): boolean {
   const o = s.objects[id];
   const g = s.geometry[id];
   const [cx, cy] = center(o);
-  const identity = g.scaleX === 1 && g.scaleY === 1 && g.skewX === 0 && g.skewY === 0 && !g.flipX && !g.flipY;
+  const identity = transformOk(s, id);
   const angleOk = near(((g.angle % 360) + 360) % 360, o.r, 1e-6);
   if (o.type === "text") {
     // Text renders from its rendered size at the model's top-left.
@@ -252,8 +272,8 @@ export function renderedOk(s: Snap, id: string): boolean {
   return identity && angleOk && near(g.centerX, cx, 0.01) && near(g.centerY, cy, 0.01) && near(g.width, o.w, 0.01) && near(g.height, o.h, 0.01);
 }
 
-export const allIdentity = (s: Snap) =>
-  Object.values(s.geometry).every((g) => g.scaleX === 1 && g.scaleY === 1 && g.skewX === 0 && g.skewY === 0 && !g.flipX && !g.flipY);
+/** No gesture scale/skew/flip left on any object (model flips are expected). */
+export const allIdentity = (s: Snap) => Object.keys(s.geometry).every((id) => transformOk(s, id));
 
 export function oneEntry(tag: string, before: Snap, s: Snap, op: string): void {
   check(`${tag}: exactly one history entry (${op})`, s.past === before.past + 1 && s.headOp === op, `past ${before.past}->${s.past}, head ${s.headOp}`);

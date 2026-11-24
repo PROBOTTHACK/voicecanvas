@@ -1,4 +1,4 @@
-import { ActiveSelection, cache, Canvas, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
+import { ActiveSelection, cache, Canvas, Rect, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import type { Viewport } from "../../utils/viewport";
@@ -81,10 +81,22 @@ export interface RenderedGeometry {
   fill: string;
   /** Rendered text formatting (text objects only). */
   textStyle?: RenderedTextStyle;
+  /** Rendered opacity and stroke (and corner radius for rectangles). */
+  appearance: RenderedAppearance;
   /** Visible handles when the object has controls. */
   controls: string[];
   /** Handle positions in canvas-element CSS px (zoom applied), when computed. */
   controlPoints: Record<string, { x: number; y: number }>;
+}
+
+/** Fabric appearance properties an object renders with (diagnostics/verification). */
+export interface RenderedAppearance {
+  opacity: number;
+  stroke: string | null;
+  strokeWidth: number;
+  strokeDashArray: number[] | null;
+  /** Rectangles only. */
+  cornerRadius?: number;
 }
 
 /** Fabric text properties a text object renders with (diagnostics/verification). */
@@ -695,6 +707,13 @@ export class FabricCanvasAdapter {
                 charSpacing: fabricObject.charSpacing,
               }
             : undefined,
+        appearance: {
+          opacity: fabricObject.opacity,
+          stroke: typeof fabricObject.stroke === "string" ? fabricObject.stroke : null,
+          strokeWidth: fabricObject.strokeWidth,
+          strokeDashArray: fabricObject.strokeDashArray ? [...fabricObject.strokeDashArray] : null,
+          cornerRadius: fabricObject instanceof Rect ? fabricObject.rx : undefined,
+        },
         controls,
         controlPoints,
       };

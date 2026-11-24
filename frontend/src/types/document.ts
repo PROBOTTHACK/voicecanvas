@@ -33,6 +33,12 @@ export interface BaseCanvasObject {
   fill: string;
   stroke?: string;
   strokeWidth?: number;
+  /** Stroke dash pattern (absent = solid). */
+  strokeStyle?: StrokeStyle;
+  /** Mirrored horizontally in the object's own frame, before rotation (absent = false). */
+  flipX?: boolean;
+  /** Mirrored vertically in the object's own frame, before rotation (absent = false). */
+  flipY?: boolean;
   parentId?: string;
 }
 
@@ -60,6 +66,9 @@ export interface TextObject extends BaseCanvasObject {
   lineHeight?: number;
   letterSpacing?: number;
 }
+
+/** Stroke dash pattern; dashes and dots scale with the stroke width. */
+export type StrokeStyle = "solid" | "dashed" | "dotted";
 
 /** Horizontal text alignment; `justify` spreads words (last line stays left-aligned). */
 export type TextAlign = "left" | "center" | "right" | "justify";

@@ -18,6 +18,7 @@ export interface ShapeCreateParams {
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
+  strokeStyle?: "solid" | "dashed" | "dotted";
   /** Rectangles only. */
   cornerRadius?: number;
 }
@@ -114,6 +115,34 @@ export interface TextChangeFormatParams {
   letterSpacing?: number;
 }
 
+export interface ObjectChangeStrokeParams {
+  /** Rectangles and circles. */
+  objectIds: string[];
+  /** Hex color, or null to remove the stroke. */
+  stroke?: string | null;
+  strokeWidth?: number;
+  strokeStyle?: "solid" | "dashed" | "dotted";
+}
+export interface ObjectChangeOpacityParams {
+  objectIds: string[];
+  /** 0 (transparent) to 1 (opaque). */
+  opacity: number;
+}
+export interface ObjectChangeCornerRadiusParams {
+  /** Rectangles. */
+  objectIds: string[];
+  /** Px; clamped to half each rectangle's smaller side. */
+  cornerRadius: number;
+}
+export interface ObjectFlipParams {
+  objectIds: string[];
+  axis: "horizontal" | "vertical";
+}
+
+export type ObjectChangeStrokeCommand = { operation: "object.change_stroke"; parameters: ObjectChangeStrokeParams };
+export type ObjectChangeOpacityCommand = { operation: "object.change_opacity"; parameters: ObjectChangeOpacityParams };
+export type ObjectChangeCornerRadiusCommand = { operation: "object.change_corner_radius"; parameters: ObjectChangeCornerRadiusParams };
+export type ObjectFlipCommand = { operation: "object.flip"; parameters: ObjectFlipParams };
 export type TextChangeFormatCommand = { operation: "text.change_format"; parameters: TextChangeFormatParams };
 export type TextUpdateCommand = { operation: "text.update"; parameters: TextUpdateParams };
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
@@ -131,7 +160,11 @@ export type PublicCommand =
   | ObjectDeleteCommand
   | ObjectChangeFillCommand
   | TextUpdateCommand
-  | TextChangeFormatCommand;
+  | TextChangeFormatCommand
+  | ObjectChangeStrokeCommand
+  | ObjectChangeOpacityCommand
+  | ObjectChangeCornerRadiusCommand
+  | ObjectFlipCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

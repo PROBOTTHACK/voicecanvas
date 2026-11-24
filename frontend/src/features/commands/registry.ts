@@ -1,3 +1,9 @@
+import {
+  objectChangeCornerRadiusHandler,
+  objectChangeOpacityHandler,
+  objectChangeStrokeHandler,
+  objectFlipHandler,
+} from "./handlers/objectAppearance";
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
 import { objectChangeFillHandler } from "./handlers/objectChangeFill";
 import { objectDeleteHandler } from "./handlers/objectDelete";
@@ -27,6 +33,10 @@ export const publicRegistry = {
   "object.change_fill": objectChangeFillHandler,
   "text.update": textUpdateHandler,
   "text.change_format": textChangeFormatHandler,
+  "object.change_stroke": objectChangeStrokeHandler,
+  "object.change_opacity": objectChangeOpacityHandler,
+  "object.change_corner_radius": objectChangeCornerRadiusHandler,
+  "object.flip": objectFlipHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

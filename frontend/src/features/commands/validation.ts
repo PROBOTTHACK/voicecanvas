@@ -3,6 +3,8 @@
  * returns either a normalized value or a user-facing message.
  */
 
+import type { StrokeStyle } from "../../types/document";
+
 export const LIMITS = {
   minDimension: 0, // exclusive
   maxDimension: 10000,
@@ -127,3 +129,5 @@ export const DIMENSION_RULE: NumberRule = {
 export const OPACITY_RULE: NumberRule = { min: 0, max: 1 };
 
 export const STROKE_WIDTH_RULE: NumberRule = { min: 0, max: LIMITS.maxStrokeWidth, unit: "px" };
+
+export const STROKE_STYLES: readonly StrokeStyle[] = ["solid", "dashed", "dotted"];

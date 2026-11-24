@@ -9,6 +9,7 @@ import {
   optionalColor,
   optionalNumber,
   POSITION_RULE,
+  STROKE_STYLES,
   STROKE_WIDTH_RULE,
   checkColor,
   checkNumber,
@@ -28,6 +29,7 @@ export const shapeCreateHandler: CommandHandler = {
     "fill",
     "stroke",
     "strokeWidth",
+    "strokeStyle",
     "cornerRadius",
   ],
 
@@ -70,6 +72,8 @@ export const shapeCreateHandler: CommandHandler = {
         ? undefined
         : checkNumber(params.strokeWidth, `The ${label}'s stroke width`, STROKE_WIDTH_RULE);
     if (strokeWidth && !strokeWidth.ok) return { kind: "rejected", message: strokeWidth.message };
+    const strokeStyle = params.strokeStyle === undefined ? undefined : checkEnum(params.strokeStyle, STROKE_STYLES, `The ${label}'s stroke style`);
+    if (strokeStyle && !strokeStyle.ok) return { kind: "rejected", message: strokeStyle.message };
 
     const base = {
       id: ctx.createId(),
@@ -84,6 +88,7 @@ export const shapeCreateHandler: CommandHandler = {
       fill: fill.value,
       ...(stroke ? { stroke: stroke.value } : {}),
       ...(strokeWidth ? { strokeWidth: strokeWidth.value } : {}),
+      ...(strokeStyle && strokeStyle.value !== "solid" ? { strokeStyle: strokeStyle.value } : {}),
     };
 
     let object: RectangleObject | CircleObject;

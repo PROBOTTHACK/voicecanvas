@@ -97,6 +97,19 @@ describe("baseProps", () => {
     expect(textboxProps(text)).toMatchObject(IDENTITY_TRANSFORM);
   });
 
+  it("applies the model's flip on top of the identity transform (scale/skew stay identity)", () => {
+    expect(baseProps({ ...rect, flipX: true })).toMatchObject({ flipX: true, flipY: false, scaleX: 1, scaleY: 1 });
+    expect(baseProps({ ...circle, flipY: true })).toMatchObject({ flipX: false, flipY: true });
+    expect(textboxProps({ ...text, flipX: true, flipY: true })).toMatchObject({ flipX: true, flipY: true, scaleX: 1 });
+  });
+
+  it("maps stroke styles to dash patterns scaled by the stroke width", () => {
+    expect(baseProps({ ...rect, stroke: "#000000", strokeWidth: 4 })).toMatchObject({ strokeDashArray: null, strokeLineCap: "butt" });
+    expect(baseProps({ ...rect, stroke: "#000000", strokeWidth: 4, strokeStyle: "dashed" })).toMatchObject({ strokeDashArray: [12, 8], strokeLineCap: "butt" });
+    expect(baseProps({ ...rect, stroke: "#000000", strokeWidth: 4, strokeStyle: "dotted" })).toMatchObject({ strokeDashArray: [0, 8], strokeLineCap: "round" });
+    expect(baseProps(rect)).toMatchObject({ stroke: null, strokeWidth: 0, strokeDashArray: null });
+  });
+
   it("a locked model object can be selected but not moved, resized or rotated", () => {
     expect(baseProps({ ...rect, locked: true })).toMatchObject({
       selectable: true,

@@ -4,21 +4,25 @@ import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import type { CanvasObject, TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
+import { setObjectPosition, setObjectRotation, setObjectSize } from "../../features/commands/objectActions";
+import { AppearanceSection, StrokeSection } from "./AppearanceSections";
 import { BackgroundField } from "./BackgroundField";
+import { NumberField } from "./NumberField";
 import { FillField } from "./FillField";
 import { TextSection } from "./TextSection";
 
 /**
  * Contextual properties. Edits dispatch commands, never mutate the store
- * directly. Editable so far: the document background, the fill and text
- * formatting of the selected objects, and deleting them; geometry fields stay
- * read-only.
+ * directly: the document background; for the selection, position/size/
+ * rotation (single object), typography, fill, stroke, opacity, corner radius,
+ * flip and delete.
  */
 export function PropertiesPanel() {
   const document = useEditorStore(selectDocument);
   const selectedIds = useEditorStore(selectSelectedIds);
   const selected = document.objects.filter((object) => selectedIds.includes(object.id));
   const texts = selected.filter((object): object is TextObject => object.type === "text");
+  const shapes = selected.filter((object) => object.type === "rectangle" || object.type === "circle");
 
   if (selected.length === 0) {
     return (
@@ -47,6 +51,8 @@ export function PropertiesPanel() {
       <PanelSection title="Fill">
         <FillField objects={selected} />
       </PanelSection>
+      {shapes.length > 0 && <StrokeSection shapes={shapes} />}
+      <AppearanceSection objects={selected} />
       <SelectionActions objects={selected} />
     </>
   );
@@ -73,17 +79,32 @@ function SelectionActions({ objects }: { objects: CanvasObject[] }) {
   );
 }
 
+/**
+ * Position, size and rotation of one object, editable. x/y is the top-left of
+ * the unrotated box; size keeps that corner fixed. A text's height follows its
+ * content, so it is shown read-only. Locked objects show their geometry
+ * without editing it (the commands would reject it anyway).
+ */
 function ObjectProperties({ object }: { object: CanvasObject }) {
+  const id = object.id;
+  const locked = object.locked;
+  const reason = "Locked objects can't be moved, resized or rotated.";
+  const common = { subject: id, decimals: 2, disabled: locked, disabledReason: reason };
   return (
     <PanelSection title={objectTypeLabel(object.type)}>
-      <dl className="grid grid-cols-2 gap-2">
-        <Field label="X" value={round(object.x)} />
-        <Field label="Y" value={round(object.y)} />
-        <Field label="W" value={round(object.width)} />
-        <Field label="H" value={round(object.height)} />
-        <Field label="Rotation" value={`${round(object.rotation)}°`} />
-        <Field label="Opacity" value={`${Math.round(object.opacity * 100)}%`} />
-      </dl>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField id="geometry-x" label="X" value={object.x} onCommit={(x) => setObjectPosition(id, { x })} {...common} />
+        <NumberField id="geometry-y" label="Y" value={object.y} onCommit={(y) => setObjectPosition(id, { y })} {...common} />
+        <NumberField id="geometry-w" label="W" value={object.width} onCommit={(width) => setObjectSize(id, { width })} {...common} />
+        {object.type === "text" ? (
+          <dl>
+            <Field label="H" value={round(object.height)} />
+          </dl>
+        ) : (
+          <NumberField id="geometry-h" label="H" value={object.height} onCommit={(height) => setObjectSize(id, { height })} {...common} />
+        )}
+        <NumberField id="geometry-rotation" label="Rotation" unit="°" value={object.rotation} onCommit={(rotation) => setObjectRotation(id, rotation)} {...common} />
+      </div>
     </PanelSection>
   );
 }

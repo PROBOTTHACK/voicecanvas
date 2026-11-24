@@ -19,6 +19,9 @@ export interface NumberFieldProps {
   decimals?: number;
   /** Unit shown after the input (also accepted, and ignored, when typed). */
   unit?: string;
+  /** Read-only display (e.g. the geometry of a locked object), with an explanation. */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /**
@@ -29,7 +32,7 @@ export interface NumberFieldProps {
  * command validates the range; a non-number is rejected here, before any
  * dispatch.
  */
-export function NumberField({ id, label, subject, value, onCommit, step = 1, decimals = 2, unit }: NumberFieldProps) {
+export function NumberField({ id, label, subject, value, onCommit, step = 1, decimals = 2, unit, disabled = false, disabledReason }: NumberFieldProps) {
   const field = useDraftField({
     subject,
     shown: value === null ? "" : formatNumber(value, decimals),
@@ -66,10 +69,12 @@ export function NumberField({ id, label, subject, value, onCommit, step = 1, dec
             {...field.inputProps}
             onKeyDown={onKeyDown}
             placeholder={value === null ? "Mixed" : undefined}
+            disabled={disabled}
+            title={disabled ? disabledReason : undefined}
             spellCheck={false}
             autoComplete="off"
             aria-describedby={field.error ? errorId : undefined}
-            className="w-14 min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-right text-xs text-fg tabular-nums outline-none placeholder:text-subtle hover:border-line focus:border-accent aria-invalid:border-danger"
+            className="w-14 min-w-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-right text-xs text-fg tabular-nums outline-none placeholder:text-subtle hover:border-line focus:border-accent aria-invalid:border-danger disabled:cursor-not-allowed disabled:text-muted disabled:hover:border-transparent"
           />
           {unit && <span className="text-subtle">{unit}</span>}
         </div>

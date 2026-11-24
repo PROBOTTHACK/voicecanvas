@@ -38,6 +38,15 @@ export const DEFAULT_TEXT: {
   letterSpacing: 0,
 };
 
+/** Width a stroke renders with when the model has a color but no width. */
+export const DEFAULT_STROKE_WIDTH = 1;
+
+/** A stroke added from the Properties panel. */
+export const DEFAULT_STROKE = {
+  color: "#111111",
+  width: 2,
+} as const;
+
 export const DEFAULT_OBJECT_STATE = {
   rotation: 0,
   opacity: 1,

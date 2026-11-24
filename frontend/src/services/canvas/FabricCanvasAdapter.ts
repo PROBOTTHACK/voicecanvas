@@ -318,7 +318,16 @@ export class FabricCanvasAdapter {
   private endGesture(target: FabricObject, original: GestureOrigin | undefined, action: string | undefined): void {
     const gesture = this.gesture;
     this.gesture = null;
-    if (this.applyingModel || this.disposed || !gesture || gesture.ids.length === 0) return;
+    if (this.disposed || !gesture || gesture.ids.length === 0) return;
+    if (this.applyingModel) {
+      // Our own model write ended Fabric's transform mid-gesture (e.g. undo/redo
+      // restoring a different selection discards the active object). Nothing is
+      // committed, but Fabric may still show the uncommitted drag/scale, and an
+      // unchanged model object is not re-rendered: put the gesture's objects
+      // back once the write in progress has finished (not nested in its guard).
+      queueMicrotask(() => this.reapplyModel(gesture.ids));
+      return;
+    }
     const command = gesture.cancelled || !original ? null : this.commandForGesture(gesture, target, original, action);
     if (!command) {
       this.reapplyModel(gesture.ids);

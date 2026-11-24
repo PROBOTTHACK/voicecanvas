@@ -25,6 +25,7 @@ import {
   renderedOk,
   rotateBy,
   select,
+  setLocked,
   setupScene,
   sleep,
   snap,
@@ -88,19 +89,6 @@ async function setField(page: Page, id: string, value: string) {
   await sleep(200);
 }
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-
-/** TEST-ONLY: lock/unlock directly in the store (the lock UI comes with EX-5). */
-async function setLocked(page: Page, id: string, locked: boolean) {
-  await page.evaluate(
-    async ([id, locked]) => {
-      const { useEditorStore } = await import("/src/store/editorStore.ts");
-      const s = useEditorStore.getState();
-      useEditorStore.setState({ document: { ...s.document, objects: s.document.objects.map((o) => (o.id === id ? { ...o, locked } : o)) } });
-    },
-    [id, locked] as const,
-  );
-  await sleep(150);
-}
 
 async function appearanceSuite(page: Page, tag: string, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport);

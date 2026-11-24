@@ -79,6 +79,29 @@ describe("editorShortcutFor", () => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 
+  it("Ctrl/Cmd + ] / [ reorder layers (Shift: to front / back), by physical key", () => {
+    expect(editorShortcutFor(key("]", { ctrlKey: true, code: "BracketRight" }))).toBe("layer-forward");
+    expect(editorShortcutFor(key("[", { metaKey: true, code: "BracketLeft" }))).toBe("layer-backward");
+    expect(editorShortcutFor(key("}", { ctrlKey: true, shiftKey: true, code: "BracketRight" }))).toBe("layer-front");
+    expect(editorShortcutFor(key("{", { ctrlKey: true, shiftKey: true, code: "BracketLeft" }))).toBe("layer-back");
+  });
+
+  it("Ctrl/Cmd+Shift+L locks, Ctrl/Cmd+Shift+H hides", () => {
+    expect(editorShortcutFor(key("L", { ctrlKey: true, shiftKey: true }))).toBe("toggle-lock");
+    expect(editorShortcutFor(key("h", { metaKey: true, shiftKey: true }))).toBe("hide");
+  });
+
+  it.each([
+    ["Ctrl+] in an input", key("]", { ctrlKey: true, code: "BracketRight", target: { tagName: "INPUT" } as unknown as EventTarget })],
+    ["Ctrl+Shift+L while editing text on the canvas", key("L", { ctrlKey: true, shiftKey: true, target: { tagName: "TEXTAREA" } as unknown as EventTarget })],
+    ["Ctrl+Alt+]", key("]", { ctrlKey: true, altKey: true, code: "BracketRight" })],
+    ["] without Ctrl", key("]", { code: "BracketRight" })],
+    ["Ctrl+L (browser address bar)", key("l", { ctrlKey: true })],
+    ["Ctrl+H (browser history)", key("h", { ctrlKey: true })],
+  ])("no arrangement shortcut for %s", (_name, event) => {
+    expect(editorShortcutFor(event)).toBeNull();
+  });
+
   it("Delete and Backspace delete the selection", () => {
     expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
     expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");

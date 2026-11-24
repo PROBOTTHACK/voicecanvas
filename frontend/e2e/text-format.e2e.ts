@@ -18,6 +18,7 @@ import {
   oneEntry,
   renderedOk,
   select,
+  setLocked,
   setupScene,
   sleep,
   snap,
@@ -99,19 +100,6 @@ async function setField(page: Page, id: string, value: string, { enter = true } 
 }
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const pressed = async (page: Page, name: string) => (await button(page, name).getAttribute("aria-pressed")) === "true";
-
-/** TEST-ONLY: lock/unlock directly in the store (there is no lock command yet). */
-async function setLocked(page: Page, id: string, locked: boolean) {
-  await page.evaluate(
-    async ([id, locked]) => {
-      const { useEditorStore } = await import("/src/store/editorStore.ts");
-      const s = useEditorStore.getState();
-      useEditorStore.setState({ document: { ...s.document, objects: s.document.objects.map((o) => (o.id === id ? { ...o, locked } : o)) } });
-    },
-    [id, locked] as const,
-  );
-  await sleep(150);
-}
 
 async function formatSuite(page: Page, tag: string, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport);

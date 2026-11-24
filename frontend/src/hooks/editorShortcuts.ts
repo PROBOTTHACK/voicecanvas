@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { hideSelection, reorderSelection, toggleLockOfSelection, type LayerOrderOperation } from "../features/commands/arrangeActions";
 import { deleteSelection } from "../features/commands/deleteSelection";
 import { toggleSelectedTextFormat, type TextFormatShortcut } from "../features/commands/textFormatActions";
 import { clearSelection } from "../features/selection/selection";
@@ -13,13 +14,26 @@ export type EditorShortcut =
   | "zoom-in"
   | "zoom-out"
   | "zoom-fit"
-  | "zoom-100";
+  | "zoom-100"
+  | "layer-forward"
+  | "layer-backward"
+  | "layer-front"
+  | "layer-back"
+  | "toggle-lock"
+  | "hide";
 
 const FORMAT_KEYS: Record<string, TextFormatShortcut> = { b: "bold", i: "italic", u: "underline" };
 const FORMAT_OF_SHORTCUT: Partial<Record<EditorShortcut, TextFormatShortcut>> = {
   "text-bold": "bold",
   "text-italic": "italic",
   "text-underline": "underline",
+};
+
+const LAYER_OPERATIONS: Partial<Record<EditorShortcut, LayerOrderOperation>> = {
+  "layer-forward": "layer.move_forward",
+  "layer-backward": "layer.move_backward",
+  "layer-front": "layer.bring_to_front",
+  "layer-back": "layer.send_to_back",
 };
 
 const ZOOM_ACTIONS = {
@@ -37,6 +51,10 @@ const ZOOM_ACTIONS = {
  * - Ctrl/Cmd + = / − -> zoom in / out (instead of the browser's page zoom;
  *                       also while typing, since they never type anything)
  * - Shift+1 / Shift+0 -> zoom to fit / 100% (physical keys, any layout)
+ * - Ctrl/Cmd + ] / [ -> move the selection forward / backward;
+ *   with Shift: to the front / back (physical bracket keys, any layout)
+ * - Ctrl/Cmd+Shift+L -> lock / unlock the selection
+ * - Ctrl/Cmd+Shift+H -> hide the selection
  * Ignored: other modifier combos, text-entry/contenteditable targets (so keys
  * keep editing text fields, including on-canvas text editing), IME
  * composition, and events another control already handled (e.g. a canvas
@@ -52,6 +70,12 @@ export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | nul
   if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
     if (event.code === "Digit1") return "zoom-fit";
     if (event.code === "Digit0") return "zoom-100";
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    if (event.code === "BracketRight") return event.shiftKey ? "layer-front" : "layer-forward";
+    if (event.code === "BracketLeft") return event.shiftKey ? "layer-back" : "layer-backward";
+    if (event.shiftKey && event.key.toLowerCase() === "l") return "toggle-lock";
+    if (event.shiftKey && event.key.toLowerCase() === "h") return "hide";
   }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
     const format = FORMAT_KEYS[event.key.toLowerCase()];
@@ -78,6 +102,11 @@ export function useEditorShortcuts(): void {
       }
       const format = shortcut === null ? undefined : FORMAT_OF_SHORTCUT[shortcut];
       if (format && toggleSelectedTextFormat(format) !== null) event.preventDefault();
+      // Arrangement: only with a selection; otherwise the browser keeps its default.
+      const layer = shortcut === null ? undefined : LAYER_OPERATIONS[shortcut];
+      if (layer && reorderSelection(layer) !== null) event.preventDefault();
+      if (shortcut === "toggle-lock" && toggleLockOfSelection() !== null) event.preventDefault();
+      if (shortcut === "hide" && hideSelection() !== null) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

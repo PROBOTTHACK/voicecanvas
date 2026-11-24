@@ -1,4 +1,15 @@
 import {
+  layerBringToFrontHandler,
+  layerMoveBackwardHandler,
+  layerMoveForwardHandler,
+  layerMoveToHandler,
+  layerSendToBackHandler,
+  layoutAlignHandler,
+  layoutDistributeHandler,
+  objectSetLockedHandler,
+  objectSetVisibleHandler,
+} from "./handlers/arrange";
+import {
   objectChangeCornerRadiusHandler,
   objectChangeOpacityHandler,
   objectChangeStrokeHandler,
@@ -37,6 +48,15 @@ export const publicRegistry = {
   "object.change_opacity": objectChangeOpacityHandler,
   "object.change_corner_radius": objectChangeCornerRadiusHandler,
   "object.flip": objectFlipHandler,
+  "object.set_locked": objectSetLockedHandler,
+  "object.set_visible": objectSetVisibleHandler,
+  "layer.bring_to_front": layerBringToFrontHandler,
+  "layer.send_to_back": layerSendToBackHandler,
+  "layer.move_forward": layerMoveForwardHandler,
+  "layer.move_backward": layerMoveBackwardHandler,
+  "layer.move_to": layerMoveToHandler,
+  "layout.align": layoutAlignHandler,
+  "layout.distribute": layoutDistributeHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

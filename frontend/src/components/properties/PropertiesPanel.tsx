@@ -1,4 +1,5 @@
-import { Trash2 } from "lucide-react";
+import { Lock, LockOpen, Trash2 } from "lucide-react";
+import { lockToggleValue, setLocked } from "../../features/commands/arrangeActions";
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
@@ -6,6 +7,7 @@ import type { CanvasObject, TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { setObjectPosition, setObjectRotation, setObjectSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
+import { ArrangeSection } from "./ArrangeSection";
 import { BackgroundField } from "./BackgroundField";
 import { NumberField } from "./NumberField";
 import { FillField } from "./FillField";
@@ -53,6 +55,7 @@ export function PropertiesPanel() {
       </PanelSection>
       {shapes.length > 0 && <StrokeSection shapes={shapes} />}
       <AppearanceSection objects={selected} />
+      <ArrangeSection objects={selected} />
       <SelectionActions objects={selected} />
     </>
   );
@@ -62,8 +65,20 @@ export function PropertiesPanel() {
 function SelectionActions({ objects }: { objects: CanvasObject[] }) {
   const locked = objects.some((object) => object.locked);
   const label = objects.length === 1 ? "Delete" : `Delete ${objects.length} objects`;
+  const lockNext = lockToggleValue(objects);
+  const LockIcon = lockNext ? Lock : LockOpen;
+  const lockLabel = lockNext ? "Lock" : "Unlock";
   return (
     <PanelSection title="Actions">
+      <button
+        type="button"
+        onClick={() => setLocked(objects.map((object) => object.id), lockNext)}
+        title={`${lockLabel} (Ctrl/Cmd+Shift+L)`}
+        className="mb-2 flex w-full items-center gap-2 rounded-md bg-panel-raised px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <LockIcon size={14} strokeWidth={1.75} />
+        <span>{lockLabel}</span>
+      </button>
       <button
         type="button"
         onClick={() => deleteSelection()}

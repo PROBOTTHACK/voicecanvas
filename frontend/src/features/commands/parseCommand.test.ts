@@ -36,6 +36,13 @@ describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
     expect([...PUBLIC_OPERATIONS].sort()).toEqual([
       "document.set_background",
+      "layer.bring_to_front",
+      "layer.move_backward",
+      "layer.move_forward",
+      "layer.move_to",
+      "layer.send_to_back",
+      "layout.align",
+      "layout.distribute",
       "object.change_corner_radius",
       "object.change_fill",
       "object.change_opacity",
@@ -45,6 +52,8 @@ describe("registries and permissions", () => {
       "object.move",
       "object.resize",
       "object.rotate",
+      "object.set_locked",
+      "object.set_visible",
       "shape.create",
       "text.change_format",
       "text.create",

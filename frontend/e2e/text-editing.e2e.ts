@@ -22,6 +22,7 @@ import {
   oneEntry,
   renderedOk,
   select,
+  setLocked,
   setupScene,
   sleep,
   snap,
@@ -59,19 +60,6 @@ async function dblclickDoc(page: Page, x: number, y: number) {
   const s = await snap(page);
   const [cx, cy] = toClient(s, x, y);
   await page.mouse.dblclick(cx, cy);
-  await sleep(150);
-}
-
-/** TEST-ONLY: lock/unlock directly in the store (there is no lock command yet). */
-async function setLocked(page: Page, id: string, locked: boolean) {
-  await page.evaluate(
-    async ([id, locked]) => {
-      const { useEditorStore } = await import("/src/store/editorStore.ts");
-      const s = useEditorStore.getState();
-      useEditorStore.setState({ document: { ...s.document, objects: s.document.objects.map((o) => (o.id === id ? { ...o, locked } : o)) } });
-    },
-    [id, locked] as const,
-  );
   await sleep(150);
 }
 

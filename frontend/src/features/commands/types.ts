@@ -143,6 +143,42 @@ export type ObjectChangeStrokeCommand = { operation: "object.change_stroke"; par
 export type ObjectChangeOpacityCommand = { operation: "object.change_opacity"; parameters: ObjectChangeOpacityParams };
 export type ObjectChangeCornerRadiusCommand = { operation: "object.change_corner_radius"; parameters: ObjectChangeCornerRadiusParams };
 export type ObjectFlipCommand = { operation: "object.flip"; parameters: ObjectFlipParams };
+export interface ObjectSetLockedParams {
+  objectIds: string[];
+  locked: boolean;
+}
+export interface ObjectSetVisibleParams {
+  objectIds: string[];
+  visible: boolean;
+}
+export interface LayerOrderParams {
+  objectIds: string[];
+}
+export interface LayerMoveToParams {
+  objectId: string;
+  /** Final position in the layer order, 0 = bottom. */
+  index: number;
+}
+export interface LayoutAlignParams {
+  /** Several: align to their combined bounds; one: align to the page. */
+  objectIds: string[];
+  align: "left" | "center" | "right" | "top" | "middle" | "bottom";
+}
+export interface LayoutDistributeParams {
+  /** Three or more. */
+  objectIds: string[];
+  axis: "horizontal" | "vertical";
+}
+
+export type ObjectSetLockedCommand = { operation: "object.set_locked"; parameters: ObjectSetLockedParams };
+export type ObjectSetVisibleCommand = { operation: "object.set_visible"; parameters: ObjectSetVisibleParams };
+export type LayerOrderCommand = {
+  operation: "layer.bring_to_front" | "layer.send_to_back" | "layer.move_forward" | "layer.move_backward";
+  parameters: LayerOrderParams;
+};
+export type LayerMoveToCommand = { operation: "layer.move_to"; parameters: LayerMoveToParams };
+export type LayoutAlignCommand = { operation: "layout.align"; parameters: LayoutAlignParams };
+export type LayoutDistributeCommand = { operation: "layout.distribute"; parameters: LayoutDistributeParams };
 export type TextChangeFormatCommand = { operation: "text.change_format"; parameters: TextChangeFormatParams };
 export type TextUpdateCommand = { operation: "text.update"; parameters: TextUpdateParams };
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
@@ -164,7 +200,13 @@ export type PublicCommand =
   | ObjectChangeStrokeCommand
   | ObjectChangeOpacityCommand
   | ObjectChangeCornerRadiusCommand
-  | ObjectFlipCommand;
+  | ObjectFlipCommand
+  | ObjectSetLockedCommand
+  | ObjectSetVisibleCommand
+  | LayerOrderCommand
+  | LayerMoveToCommand
+  | LayoutAlignCommand
+  | LayoutDistributeCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

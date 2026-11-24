@@ -8,10 +8,14 @@ import type { CanvasDocument } from "../../types/document";
  * and restores selection alongside document edits).
  */
 
-/** Keeps only IDs that exist in `document`, without duplicates, in layer order (bottom to top). */
+/**
+ * Keeps only IDs of objects that exist in `document` and are visible, without
+ * duplicates, in layer order (bottom to top). Hidden objects can't be selected
+ * (canvas or Layers); hiding a selected object deselects it.
+ */
 export function normalizeSelection(document: CanvasDocument, ids: readonly string[]): string[] {
   const wanted = new Set(ids);
-  return document.objects.filter((object) => wanted.has(object.id)).map((object) => object.id);
+  return document.objects.filter((object) => wanted.has(object.id) && object.visible).map((object) => object.id);
 }
 
 export function selectionsEqual(a: readonly string[], b: readonly string[]): boolean {

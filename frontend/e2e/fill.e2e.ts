@@ -19,6 +19,7 @@ import {
   pixel,
   renderedOk,
   select,
+  setLocked,
   setupScene,
   sleep,
   snap,
@@ -76,23 +77,6 @@ async function pick(page: Page, label: string, value: string, drags = 3) {
   );
   await sleep(150);
 }
-/**
- * TEST-ONLY: locks or unlocks an object directly in the store. There is no
- * lock UI or command yet (planned with layer controls); this simulates a
- * locked object so the lock rules can be checked end to end.
- */
-async function setLocked(page: Page, id: string, locked: boolean) {
-  await page.evaluate(
-    async ([id, locked]) => {
-      const { useEditorStore } = await import("/src/store/editorStore.ts");
-      const s = useEditorStore.getState();
-      useEditorStore.setState({ document: { ...s.document, objects: s.document.objects.map((o) => (o.id === id ? { ...o, locked } : o)) } });
-    },
-    [id, locked] as const,
-  );
-  await sleep(150);
-}
-
 async function fillSuite(page: Page, tag: string, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport);
   const { R, C, T } = await setupScene(page);

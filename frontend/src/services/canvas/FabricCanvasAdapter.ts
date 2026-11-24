@@ -324,7 +324,8 @@ export class FabricCanvasAdapter {
    */
   applySelection(ids: readonly string[]): void {
     if (this.disposed) return;
-    const wanted = this.renderedObjectIds().filter((id) => ids.includes(id));
+    // Hidden objects are never selectable (the store never selects them either).
+    const wanted = this.renderedObjectIds().filter((id) => ids.includes(id) && this.modelById.get(id)?.visible !== false);
     if (sameIds(this.activeObjectIds(), wanted)) return;
     const objects = wanted.map((id) => this.fabricById.get(id)!);
 

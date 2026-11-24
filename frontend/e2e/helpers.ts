@@ -337,6 +337,18 @@ export async function applyView(page: Page, zoom: number, dx = 0, dy = 0): Promi
   await sleep(200);
 }
 
+/** Locks or unlocks an object through the real `object.set_locked` command (one history entry). */
+export async function setLocked(page: Page, id: string, locked: boolean): Promise<void> {
+  await page.evaluate(
+    async ([id, locked]) => {
+      const { dispatchCommand } = await import("/src/features/commands/dispatch.ts");
+      dispatchCommand({ command: { operation: "object.set_locked", parameters: { objectIds: [id], locked } }, origin: "ui" });
+    },
+    [id, locked] as const,
+  );
+  await sleep(150);
+}
+
 export interface Scene {
   R: string;
   C: string;

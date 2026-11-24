@@ -3,12 +3,14 @@ import { lockToggleValue, setLocked } from "../../features/commands/arrangeActio
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import { STROKED_TYPES, type CanvasObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
+import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { setObjectPosition, setObjectRotation, setObjectSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
 import { ArrangeSection } from "./ArrangeSection";
 import { ShapeSection } from "./ShapeSection";
+import { PencilSection } from "./PencilSection";
+import { selectTool, useToolStore } from "../../store/toolStore";
 import { BackgroundField } from "./BackgroundField";
 import { NumberField } from "./NumberField";
 import { FillField } from "./FillField";
@@ -26,18 +28,23 @@ export function PropertiesPanel() {
   const selected = document.objects.filter((object) => selectedIds.includes(object.id));
   const texts = selected.filter((object): object is TextObject => object.type === "text");
   const stroked = selected.filter((object) => (STROKED_TYPES as readonly string[]).includes(object.type));
-  const filled = selected.filter((object) => object.type !== "line"); // a line's color is its stroke
+  // Lines and drawings: their color is their stroke.
+  const filled = selected.filter((object) => !(STROKE_ONLY_TYPES as readonly string[]).includes(object.type));
+  const tool = useToolStore(selectTool);
   const shapeParams = selected.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
 
   if (selected.length === 0) {
     return (
-      <PanelSection title="Document">
-        <dl className="space-y-2">
-          <Field label="Name" value={document.name} />
-          <Field label="Size" value={`${document.width} × ${document.height} px`} />
-        </dl>
-        <BackgroundField color={document.background} />
-      </PanelSection>
+      <>
+        {tool === "pencil" && <PencilSection />}
+        <PanelSection title="Document">
+          <dl className="space-y-2">
+            <Field label="Name" value={document.name} />
+            <Field label="Size" value={`${document.width} × ${document.height} px`} />
+          </dl>
+          <BackgroundField color={document.background} />
+        </PanelSection>
+      </>
     );
   }
 

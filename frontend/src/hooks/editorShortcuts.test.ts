@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { createInitialToolState, useToolStore } from "../store/toolStore";
 import { editorShortcutFor } from "./editorShortcuts";
 import type { ShortcutKeyEvent } from "./historyShortcuts";
 
@@ -119,5 +120,26 @@ describe("editorShortcutFor", () => {
     ["already handled", key("Delete", { defaultPrevented: true })],
   ])("does not delete on %s", (_name, event) => {
     expect(editorShortcutFor(event)).toBeNull();
+  });
+});
+
+describe("tool shortcuts", () => {
+  afterEach(() => useToolStore.setState(createInitialToolState(), true));
+
+  it("V selects, P draws (any case); not with modifiers or while typing", () => {
+    expect(editorShortcutFor(key("v"))).toBe("tool-select");
+    expect(editorShortcutFor(key("P"))).toBe("tool-pencil");
+    expect(editorShortcutFor(key("p", { ctrlKey: true }))).toBeNull();
+    expect(editorShortcutFor(key("p", { altKey: true }))).toBeNull();
+    expect(editorShortcutFor(key("p", { shiftKey: true }))).toBeNull();
+    expect(editorShortcutFor(key("p", { target: { tagName: "INPUT" } as unknown as EventTarget }))).toBeNull();
+    expect(editorShortcutFor(key("p", { target: { tagName: "DIV", isContentEditable: true } as unknown as EventTarget }))).toBeNull();
+  });
+
+  it("Escape leaves the Pencil (instead of clearing the selection)", () => {
+    useToolStore.setState({ tool: "pencil" });
+    expect(editorShortcutFor(key("Escape"))).toBe("tool-select");
+    // Already handled (a stroke in progress, cancelled by the pencil): nothing more.
+    expect(editorShortcutFor(key("Escape", { defaultPrevented: true }))).toBeNull();
   });
 });

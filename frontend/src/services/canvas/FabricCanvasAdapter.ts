@@ -5,7 +5,7 @@ import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
 import { moveDelta, resizedShapeBox, resizedTextBox, type AnchorSide } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { PageCanvas } from "./pageCanvas";
-import { LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
+import { DRAWING_HIT_TOLERANCE, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
 /** The canvas element's size and the view (client = doc * zoom + pan), in CSS px. */
@@ -189,6 +189,8 @@ export class FabricCanvasAdapter {
   private disposed = false;
   private gesture: Gesture | null = null;
   private editing: TextEditSession | null = null;
+  private panMode: "off" | "ready" | "dragging" = "off";
+  private drawMode = false;
   private readonly fabricListeners: (() => void)[] = [];
 
   constructor(host: HTMLElement, options: FabricCanvasAdapterOptions = {}) {
@@ -206,6 +208,8 @@ export class FabricCanvasAdapter {
       selectionBorderColor: SELECTION_ACCENT,
       selectionLineWidth: 1,
       preserveObjectStacking: true,
+      // Pixel hit-testing tolerance; applies only to objects with perPixelTargetFind (drawings).
+      targetFindTolerance: DRAWING_HIT_TOLERANCE,
       renderOnAddRemove: false,
       enableRetinaScaling: true,
       // No Alt modifier: rotation always pivots on the center (the model's
@@ -534,12 +538,69 @@ export class FabricCanvasAdapter {
    */
   setPanMode(mode: "off" | "ready" | "dragging"): void {
     if (this.disposed) return;
-    const active = mode !== "off";
-    this.canvas.skipTargetFind = active;
-    this.canvas.selection = !active;
-    const cursor = mode === "dragging" ? "grabbing" : mode === "ready" ? "grab" : "default";
+    this.panMode = mode;
+    this.applyInteractionMode();
+  }
+
+  /**
+   * Draw mode (Pencil tool): like pan mode, Fabric finds no targets, so a press
+   * never selects, moves or transforms anything; the cursor is a crosshair.
+   * The stroke itself is captured outside (`usePencil`).
+   */
+  setDrawMode(on: boolean): void {
+    if (this.disposed) return;
+    this.drawMode = on;
+    if (on) {
+      this.applyingModel = true;
+      try {
+        this.canvas.discardActiveObject();
+      } finally {
+        this.applyingModel = false;
+      }
+    }
+    this.applyInteractionMode();
+    this.canvas.requestRenderAll();
+  }
+
+  private applyInteractionMode(): void {
+    const inactive = this.panMode !== "off" || this.drawMode;
+    this.canvas.skipTargetFind = inactive;
+    this.canvas.selection = !inactive;
+    const cursor = this.panMode === "dragging" ? "grabbing" : this.panMode === "ready" ? "grab" : this.drawMode ? "crosshair" : "default";
     this.canvas.defaultCursor = cursor;
     this.canvas.setCursor(cursor);
+  }
+
+  /**
+   * Live preview of a stroke being drawn (document px), on Fabric's top layer
+   * under the viewport transform: the same smoothed curve the drawing will have.
+   */
+  drawStrokePreview(points: readonly (readonly [number, number])[], color: string, width: number): void {
+    if (this.disposed) return;
+    const ctx = this.canvas.contextTop;
+    this.canvas.clearContext(ctx);
+    if (points.length === 0) return;
+    ctx.save();
+    ctx.transform(...this.canvas.viewportTransform);
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length - 1; i++) {
+      const [cx, cy] = points[i];
+      const [nx, ny] = points[i + 1];
+      ctx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+    }
+    const last = points[points.length - 1];
+    ctx.lineTo(last[0], last[1]);
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  clearStrokePreview(): void {
+    if (!this.disposed) this.canvas.clearContext(this.canvas.contextTop);
   }
 
   /** Milliseconds for one synchronous full render (diagnostics: performance at high zoom/DPI). */

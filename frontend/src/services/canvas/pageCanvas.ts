@@ -1,4 +1,4 @@
-import { Canvas, type FabricObject } from "fabric";
+import { Canvas, type FabricObject, type Point } from "fabric";
 
 /** The document page as drawn on the canvas (document px). */
 export interface PageAppearance {
@@ -47,5 +47,21 @@ export class PageCanvas extends Canvas {
     ctx.clip();
     super._renderObjects(ctx, objects);
     ctx.restore();
+  }
+
+  /**
+   * Pixel hit-testing (drawings) applies only to objects that aren't selected:
+   * an unselected drawing is clicked on its stroke (the rest of its box clicks
+   * through), but a selected drawing is dragged from anywhere in its box, like
+   * every other selected object.
+   */
+  override _checkTarget(obj: FabricObject, pointer: Point): boolean {
+    if (!obj.perPixelTargetFind || obj !== this.getActiveObject()) return super._checkTarget(obj, pointer);
+    obj.perPixelTargetFind = false;
+    try {
+      return super._checkTarget(obj, pointer);
+    } finally {
+      obj.perPixelTargetFind = true;
+    }
   }
 }

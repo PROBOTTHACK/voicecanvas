@@ -32,7 +32,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-4 | Canvas navigation (zoom in/out, fit, reset, Ctrl/Cmd+wheel, Space+drag pan): **done** | M |
 | EX-5 | Arrangement (layer reordering, lock/visibility UI, align, distribute): **done** | M |
 | EX-6 | New shapes (triangle, polygon, star, line): **done** | L |
-| EX-7 | Freehand pencil | M |
+| EX-7 | Freehand pencil: **done** | M |
 | EX-8 | Groups and multi-object resize/rotate | XL |
 | EX-9 | Snapping and alignment guides | M |
 | EX-10 | Save and reopen projects (schema version + migrations, local file + autosave) | M |

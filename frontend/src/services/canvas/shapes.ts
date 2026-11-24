@@ -147,3 +147,51 @@ export function createLineControls(): Record<string, Control> {
   };
   return { p1: make("start"), p2: make("end") };
 }
+
+/**
+ * Freehand drawing: a smoothed stroke (quadratic curves through midpoints)
+ * through `vertices` given in box units, scaled to the current width x height
+ * (so resizing stretches it). Drawn in `lineColor`, `drawWidth` px wide, with
+ * round joins; not cached (the stroke reaches past the box). Hit-tested by
+ * pixels (`perPixelTargetFind`), so clicking an empty part of the box selects
+ * what's underneath instead.
+ */
+export class PathShape extends FabricObject {
+  static override type = "VCPathShape";
+
+  declare vertices: [number, number][];
+  declare lineColor: string;
+  declare lineDash: number[] | null;
+  declare lineCap: CanvasLineCap;
+  declare drawWidth: number;
+
+  override _render(ctx: CanvasRenderingContext2D): void {
+    const points = this.vertices.map(([x, y]) => [(x - 0.5) * this.width, (y - 0.5) * this.height] as const);
+    if (points.length === 0) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    if (points.length <= 2) {
+      const last = points[points.length - 1];
+      ctx.lineTo(last[0], last[1]); // two identical points: a dot (round cap)
+    } else {
+      for (let i = 1; i < points.length - 1; i++) {
+        const [cx, cy] = points[i];
+        const [nx, ny] = points[i + 1];
+        ctx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last[0], last[1]);
+    }
+    ctx.lineWidth = this.drawWidth;
+    ctx.lineJoin = "round";
+    ctx.lineCap = this.lineCap;
+    ctx.strokeStyle = this.lineColor;
+    ctx.setLineDash(this.lineDash ?? []);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/** Canvas-wide pixel tolerance for pixel hit-testing (only objects with `perPixelTargetFind`: drawings). */
+export const DRAWING_HIT_TOLERANCE = 4;

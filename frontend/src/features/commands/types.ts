@@ -8,7 +8,7 @@ export type CommandOrigin = "ui" | "canvas" | "voice";
 // ---------------------------------------------------------------------------
 
 export interface ShapeCreateParams {
-  shape: "rectangle" | "circle" | "triangle" | "polygon" | "star" | "line";
+  shape: "rectangle" | "circle" | "triangle" | "polygon" | "star" | "line" | "path";
   x?: number;
   y?: number;
   width?: number;
@@ -26,6 +26,8 @@ export interface ShapeCreateParams {
   /** Stars only: points (3-12) and inner radius (0.1-0.9 of the outer). */
   points?: number;
   innerRadius?: number;
+  /** Drawings ("path") only: the drawn points in document px (2-5000), simplified by the engine. */
+  vertices?: [number, number][];
   /** Lines only: end points (document px). Lines take no x/y/width/height/rotation/fill. */
   x1?: number;
   y1?: number;

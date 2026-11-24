@@ -2,14 +2,16 @@ import {
   DEFAULT_CIRCLE,
   DEFAULT_LINE,
   DEFAULT_OBJECT_STATE,
+  DEFAULT_PATH,
   DEFAULT_POLYGON,
   DEFAULT_RECTANGLE,
   DEFAULT_STAR,
   DEFAULT_TRIANGLE,
 } from "../../document/defaults";
 import { centeredPosition, normalizeRotation } from "../../document/geometry";
+import { PATH_MAX_POINTS, pathBox, simplifyPath, type Vertex } from "../../document/pathGeometry";
 import { lineBox, POLYGON_SIDES, STAR_INNER_RADIUS, STAR_POINTS } from "../../document/shapeGeometry";
-import type { CanvasDocument, CanvasObject, LineObject } from "../../../types/document";
+import type { CanvasDocument, CanvasObject, LineObject, PathObject } from "../../../types/document";
 import type { CommandHandler, EngineContext, HandlerOutcome } from "../types";
 import {
   checkColor,
@@ -27,7 +29,7 @@ import {
   type Params,
 } from "../validation";
 
-const SHAPES = ["rectangle", "circle", "triangle", "polygon", "star", "line"] as const;
+const SHAPES = ["rectangle", "circle", "triangle", "polygon", "star", "line", "path"] as const;
 type Shape = (typeof SHAPES)[number];
 
 const BOX_DEFAULTS = {
@@ -48,6 +50,17 @@ const ONLY_FOR: Record<string, { shapes: readonly Shape[]; message: (shape: Shap
   y1: { shapes: ["line"], message: () => "Only lines are set by end points." },
   x2: { shapes: ["line"], message: () => "Only lines are set by end points." },
   y2: { shapes: ["line"], message: () => "Only lines are set by end points." },
+  vertices: { shapes: ["path"], message: () => "Only drawings are set by drawn points." },
+};
+
+/** Box parameters a drawing doesn't take (it is set by its drawn points; its color is its stroke). */
+const NOT_FOR_PATHS: Record<string, string> = {
+  x: "A drawing is set by its drawn points.",
+  y: "A drawing is set by its drawn points.",
+  width: "A drawing is set by its drawn points.",
+  height: "A drawing is set by its drawn points.",
+  rotation: "A drawing is set by its drawn points.",
+  fill: "A drawing has no fill; set its stroke color instead.",
 };
 
 /** Box parameters a line doesn't take (it is set by its end points; its color is its stroke). */
@@ -83,6 +96,54 @@ function created(document: CanvasDocument, object: CanvasObject, label: string):
     createdObjectId: object.id,
     message: `Created a ${label}.`,
   };
+}
+
+/** Reads drawn points: 2-5000 [x, y] pairs of finite document px within the coordinate limits. */
+function checkVertices(value: unknown): Check<Vertex[]> {
+  if (!Array.isArray(value) || value.length < 2) return { ok: false, message: "A drawing needs at least two points." };
+  if (value.length > PATH_MAX_POINTS) return { ok: false, message: `A drawing can't have more than ${PATH_MAX_POINTS} points.` };
+  const points: Vertex[] = [];
+  for (const point of value) {
+    if (!Array.isArray(point) || point.length !== 2) return { ok: false, message: "Each drawn point must be an [x, y] pair." };
+    const x = checkNumber(point[0], "A drawn point's x", POSITION_RULE);
+    if (!x.ok) return x;
+    const y = checkNumber(point[1], "A drawn point's y", POSITION_RULE);
+    if (!y.ok) return y;
+    points.push([x.value, y.value]);
+  }
+  return { ok: true, value: points };
+}
+
+/** A freehand drawing through the drawn points: simplified, boxed, stored relative to the box. */
+function createPath(document: CanvasDocument, params: Params, ctx: EngineContext): HandlerOutcome {
+  for (const [key, message] of Object.entries(NOT_FOR_PATHS)) if (params[key] !== undefined) return reject(message);
+  if (params.vertices === undefined) return reject("A drawing needs its drawn points.");
+  const points = checkVertices(params.vertices);
+  if (!points.ok) return reject(points.message);
+  const stroke = strokeParams(params, "drawing", 1);
+  if (stroke.problem) return reject(stroke.problem.message);
+  const opacity = optionalNumber(params, "opacity", "The drawing's opacity", OPACITY_RULE, DEFAULT_OBJECT_STATE.opacity);
+  if (!opacity.ok) return reject(opacity.message);
+
+  const box = pathBox(simplifyPath(points.value));
+  const drawing: PathObject = {
+    id: ctx.createId(),
+    type: "path",
+    x: box.x,
+    y: box.y,
+    width: box.width,
+    height: box.height,
+    rotation: 0,
+    opacity: opacity.value,
+    visible: DEFAULT_OBJECT_STATE.visible,
+    locked: DEFAULT_OBJECT_STATE.locked,
+    fill: "transparent",
+    vertices: box.vertices,
+    stroke: stroke.stroke?.ok ? stroke.stroke.value : DEFAULT_PATH.stroke,
+    strokeWidth: stroke.strokeWidth?.ok ? stroke.strokeWidth.value : DEFAULT_PATH.strokeWidth,
+    ...(stroke.strokeStyle?.ok && stroke.strokeStyle.value !== "solid" ? { strokeStyle: stroke.strokeStyle.value } : {}),
+  };
+  return created(document, drawing, "drawing");
 }
 
 /** A line from (x1, y1) to (x2, y2); defaults to a horizontal line centered on the page. */
@@ -142,11 +203,12 @@ export const shapeCreateHandler: CommandHandler = {
     "y1",
     "x2",
     "y2",
+    "vertices",
   ],
 
   execute(document, params, ctx): HandlerOutcome {
     if (params.shape === undefined) {
-      return reject("Tell me which shape to create: rectangle, circle, triangle, polygon, star or line.");
+      return reject("Tell me which shape to create: rectangle, circle, triangle, polygon, star, line or path.");
     }
     const shape = checkEnum(params.shape, SHAPES, "The shape");
     if (!shape.ok) return reject(shape.message);
@@ -155,6 +217,7 @@ export const shapeCreateHandler: CommandHandler = {
       if (params[key] !== undefined && !rule.shapes.includes(label)) return reject(rule.message(label));
     }
     if (label === "line") return createLine(document, params, ctx);
+    if (label === "path") return createPath(document, params, ctx);
 
     const defaults = BOX_DEFAULTS[label];
     const width = optionalNumber(params, "width", `The ${label}'s width`, DIMENSION_RULE, defaults.width);

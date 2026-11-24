@@ -1,4 +1,4 @@
-import { Circle, Hexagon, Slash, Square, Star, Triangle, Type, type LucideIcon } from "lucide-react";
+import { Circle, Hexagon, PenLine, Slash, Square, Star, Triangle, Type, type LucideIcon } from "lucide-react";
 import type { CanvasObjectType } from "../../types/document";
 
 /** One icon per object type (Layers rows, toolbar). */
@@ -9,5 +9,6 @@ export const OBJECT_TYPE_ICONS: Record<CanvasObjectType, LucideIcon> = {
   polygon: Hexagon,
   star: Star,
   line: Slash,
+  path: PenLine,
   text: Type,
 };

@@ -14,6 +14,9 @@ import { setContainerSize } from "../../features/viewport/navigation";
 import { useEditorStore } from "../../store/editorStore";
 import { useViewportStore } from "../../store/viewportStore";
 import { useCanvasNavigation } from "../../hooks/canvasNavigation";
+import { usePencil } from "../../hooks/usePencil";
+import { returnToSelectOnSelection } from "../../features/tools/tools";
+import { useToolStore } from "../../store/toolStore";
 import { ZoomControls } from "./ZoomControls";
 
 /**
@@ -28,6 +31,7 @@ export function CanvasStage() {
   const hostRef = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<FabricCanvasAdapter | null>(null);
   useCanvasNavigation({ workspace: ref, host: hostRef, adapter: adapterRef });
+  usePencil({ host: hostRef, adapter: adapterRef });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -47,9 +51,17 @@ export function CanvasStage() {
       // Document first, then selection (the selected objects must exist on the canvas).
       if (needsSelectionSync(state, previous, reconciled)) adapter.applySelection(state.selectedObjectIds);
     });
+    // Pencil tool -> draw mode (Fabric finds no targets; usePencil captures the strokes).
+    adapter.setDrawMode(useToolStore.getState().tool === "pencil");
+    const unsubscribeTool = useToolStore.subscribe((state, previous) => {
+      if (state.tool !== previous.tool) adapter.setDrawMode(state.tool === "pencil");
+    });
+    const stopReturnToSelect = returnToSelectOnSelection();
     const removeDevHook = exposeAdapterInDev(adapter);
     return () => {
       removeDevHook();
+      stopReturnToSelect();
+      unsubscribeTool();
       unsubscribe();
       adapterRef.current = null;
       void adapter.dispose();

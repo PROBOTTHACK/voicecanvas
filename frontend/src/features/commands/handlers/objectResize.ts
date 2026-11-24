@@ -12,6 +12,7 @@ const NOUNS: Record<CanvasObjectType, string> = {
   polygon: "polygon",
   star: "star",
   line: "line",
+  path: "drawing",
   text: "text box",
 };
 

@@ -83,6 +83,18 @@ export interface LineObject extends BaseCanvasObject {
   strokeWidth: number;
 }
 
+/**
+ * Freehand drawing: a stroke through `vertices`, stored relative to the box
+ * ([0, 1] on each axis), so resizing the box stretches the drawing. Like a
+ * line, its look is its stroke; `fill` is unused.
+ */
+export interface PathObject extends BaseCanvasObject {
+  type: "path";
+  vertices: [number, number][];
+  stroke: string;
+  strokeWidth: number;
+}
+
 export interface TextObject extends BaseCanvasObject {
   type: "text";
   text: string;
@@ -105,7 +117,7 @@ export type StrokeStyle = "solid" | "dashed" | "dotted";
 /** Horizontal text alignment; `justify` spreads words (last line stays left-aligned). */
 export type TextAlign = "left" | "center" | "right" | "justify";
 
-export type CanvasObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | TextObject;
+export type CanvasObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject;
 
 export type CanvasObjectType = CanvasObject["type"];
 
@@ -113,4 +125,7 @@ export type CanvasObjectType = CanvasObject["type"];
 export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon", "star"] as const satisfies readonly CanvasObjectType[];
 
 /** Objects whose stroke the Stroke section edits (a line's stroke is the line itself). */
-export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line"] as const satisfies readonly CanvasObjectType[];
+export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line", "path"] as const satisfies readonly CanvasObjectType[];
+
+/** Objects whose look is only their stroke: no fill, the stroke can't be removed. */
+export const STROKE_ONLY_TYPES = ["line", "path"] as const satisfies readonly CanvasObjectType[];

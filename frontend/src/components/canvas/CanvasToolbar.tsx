@@ -1,18 +1,21 @@
 import { useState } from "react";
-import { Circle, Hexagon, MousePointer2, Slash, Square, SquareRoundCorner, Star, Triangle, Type, type LucideIcon } from "lucide-react";
+import { Circle, Hexagon, MousePointer2, Pencil, Slash, Square, SquareRoundCorner, Star, Triangle, Type, type LucideIcon } from "lucide-react";
 import { dispatchCommand } from "../../features/commands/dispatch";
 import type { CommandResult, PublicCommand } from "../../features/commands/types";
+import { setTool } from "../../features/tools/tools";
+import { selectTool, useToolStore, type Tool } from "../../store/toolStore";
 import { IconButton } from "../ui/IconButton";
 
 type ToolDefinition =
-  | { kind: "mode"; id: "select"; label: string; icon: LucideIcon }
+  | { kind: "mode"; id: Tool; label: string; icon: LucideIcon; shortcut: string }
   | { kind: "insert"; id: "rectangle" | "rounded-rectangle" | "circle" | "triangle" | "polygon" | "star" | "line" | "text"; label: string; icon: LucideIcon; command: PublicCommand };
 
 /** Corner radius of the Rounded rectangle preset (px). */
 const ROUNDED_CORNER_RADIUS = 24;
 
 const TOOLS: ToolDefinition[] = [
-  { kind: "mode", id: "select", label: "Select", icon: MousePointer2 },
+  { kind: "mode", id: "select", label: "Select", icon: MousePointer2, shortcut: "V" },
+  { kind: "mode", id: "pencil", label: "Pencil", icon: Pencil, shortcut: "P" },
   {
     kind: "insert",
     id: "rectangle",
@@ -42,14 +45,17 @@ const TOOLS: ToolDefinition[] = [
 ];
 
 /**
- * Select is the only mode. Every shape and Text is a one-click insert action:
- * they dispatch a create command with defaults, and the engine centers the
- * object.
+ * Modes: Select and Pencil (draw freehand; see `usePencil`). Every shape and
+ * Text is a one-click insert action: they dispatch a create command with
+ * defaults, and the engine centers the object. Inserting returns to Select.
  */
 export function CanvasToolbar() {
   const [status, setStatus] = useState<string | null>(null);
 
+  const current = useToolStore(selectTool);
+
   const insert = (command: PublicCommand) => {
+    setTool("select");
     const result: CommandResult = dispatchCommand({ command, origin: "ui" });
     setStatus(result.status === "success" ? null : result.message);
   };
@@ -62,8 +68,9 @@ export function CanvasToolbar() {
             key={tool.id}
             icon={tool.icon}
             label={tool.label}
-            active={tool.kind === "mode"}
-            onClick={tool.kind === "insert" ? () => insert(tool.command) : undefined}
+            title={tool.kind === "mode" ? `${tool.label} (${tool.shortcut})` : undefined}
+            active={tool.kind === "mode" && tool.id === current}
+            onClick={tool.kind === "insert" ? () => insert(tool.command) : () => setTool(tool.id)}
             className="w-full"
           />
         ))}

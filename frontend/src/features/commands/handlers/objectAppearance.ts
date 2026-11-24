@@ -38,10 +38,11 @@ export const objectChangeStrokeHandler: CommandHandler = {
       typeMessage: ["Only shapes have a stroke.", "Only shapes have a stroke; one of those objects isn't a shape."],
       patch: (object) => {
         if (nothingGiven) return { ok: false, message: "Tell me which stroke setting to change." };
-        if (object.type === "line") {
-          // A line's stroke is the line: it can't be removed, is at least 1 px, and sets the thickness.
-          if (removing) return { ok: false, message: "A line always has a stroke; delete the line instead." };
-          if (width?.ok && width.value < 1) return { ok: false, message: "A line's stroke width must be at least 1 px." };
+        if (object.type === "line" || object.type === "path") {
+          // A line's or drawing's stroke is the object itself: it can't be removed and is at least 1 px.
+          const noun = object.type === "line" ? "line" : "drawing";
+          if (removing) return { ok: false, message: `A ${noun} always has a stroke; delete the ${noun} instead.` };
+          if (width?.ok && width.value < 1) return { ok: false, message: `A ${noun}'s stroke width must be at least 1 px.` };
         }
         if (removing) {
           if (width !== null || style !== null) return { ok: false, message: "A removed stroke can't have a width or style." };

@@ -1,7 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
 import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
-import type { CanvasObject, CircleObject, LineObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
+import type { CanvasObject, CircleObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -224,6 +224,45 @@ export function lineShapeProps(line: LineObject, hitPadding: number): LineShapeF
     padding: hitPadding,
     lockScalingX: true,
     lockScalingY: true,
+  };
+}
+
+export type PathShapeFabricProps = Omit<BaseProps, "stroke" | "strokeWidth" | "strokeDashArray" | "strokeLineCap" | "fill"> & {
+  width: number;
+  height: number;
+  fill: null;
+  stroke: null;
+  strokeWidth: 0;
+  vertices: [number, number][];
+  lineColor: string;
+  lineDash: number[] | null;
+  lineCap: CanvasLineCap;
+  drawWidth: number;
+  padding: number;
+  perPixelTargetFind: true;
+  objectCaching: false;
+};
+
+/** Freehand drawing: its box, its points relative to it, and its stroke (drawn by `PathShape`). */
+export function pathShapeProps(path: PathObject, hitPadding: number): PathShapeFabricProps {
+  const { stroke: _stroke, strokeWidth: _width, strokeDashArray: _dash, strokeLineCap: _cap, fill: _fill, ...base } = baseProps(path);
+  const dash = strokeDash(path.strokeStyle, path.strokeWidth);
+  return {
+    ...base,
+    width: path.width,
+    height: path.height,
+    fill: null,
+    stroke: null,
+    strokeWidth: 0,
+    vertices: path.vertices,
+    lineColor: path.stroke,
+    lineDash: dash.strokeDashArray,
+    // Freehand strokes look best with round ends; dashes keep flat ends so the pattern stays crisp.
+    lineCap: path.strokeStyle === "dashed" ? "butt" : "round",
+    drawWidth: path.strokeWidth,
+    padding: hitPadding,
+    perPixelTargetFind: true,
+    objectCaching: false,
   };
 }
 

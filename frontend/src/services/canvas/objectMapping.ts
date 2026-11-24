@@ -1,7 +1,7 @@
 import { Ellipse, Rect, Textbox, type Control, type FabricObject, type Transform } from "fabric";
 import type { CanvasObject, PolygonObject, StarObject, TextObject, TriangleObject } from "../../types/document";
-import { centerFor, controlVisibility, ellipseProps, lineShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
-import { createLineControls, LINE_HIT_PADDING, LineShape, PolyShape } from "./shapes";
+import { centerFor, controlVisibility, ellipseProps, lineShapeProps, pathShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
+import { createLineControls, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
 import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
 
 /*
@@ -143,6 +143,15 @@ const RENDERERS: RendererTable = {
     update: (target, object) => {
       if (!(target instanceof LineShape)) return false;
       target.set(lineShapeProps(object, LINE_HIT_PADDING));
+      target.setCoords();
+      return true;
+    },
+  },
+  path: {
+    create: (object) => configureControls(new PathShape(pathShapeProps(object, LINE_HIT_PADDING)), object),
+    update: (target, object) => {
+      if (!(target instanceof PathShape)) return false;
+      target.set(pathShapeProps(object, LINE_HIT_PADDING));
       target.setCoords();
       return true;
     },

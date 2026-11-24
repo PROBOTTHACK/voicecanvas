@@ -3,6 +3,8 @@ import { hideSelection, reorderSelection, toggleLockOfSelection, type LayerOrder
 import { deleteSelection } from "../features/commands/deleteSelection";
 import { toggleSelectedTextFormat, type TextFormatShortcut } from "../features/commands/textFormatActions";
 import { clearSelection } from "../features/selection/selection";
+import { setTool } from "../features/tools/tools";
+import { useToolStore } from "../store/toolStore";
 import { fitToScreen, zoomStep, zoomToActualSize } from "../features/viewport/navigation";
 import { isEditableTarget } from "./editableTarget";
 import type { ShortcutKeyEvent } from "./historyShortcuts";
@@ -20,7 +22,9 @@ export type EditorShortcut =
   | "layer-front"
   | "layer-back"
   | "toggle-lock"
-  | "hide";
+  | "hide"
+  | "tool-select"
+  | "tool-pencil";
 
 const FORMAT_KEYS: Record<string, TextFormatShortcut> = { b: "bold", i: "italic", u: "underline" };
 const FORMAT_OF_SHORTCUT: Partial<Record<EditorShortcut, TextFormatShortcut>> = {
@@ -55,6 +59,7 @@ const ZOOM_ACTIONS = {
  *   with Shift: to the front / back (physical bracket keys, any layout)
  * - Ctrl/Cmd+Shift+L -> lock / unlock the selection
  * - Ctrl/Cmd+Shift+H -> hide the selection
+ * - V / P            -> Select / Pencil tool (Escape also leaves the Pencil)
  * Ignored: other modifier combos, text-entry/contenteditable targets (so keys
  * keep editing text fields, including on-canvas text editing), IME
  * composition, and events another control already handled (e.g. a canvas
@@ -82,7 +87,9 @@ export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | nul
     return format ? `text-${format}` : null;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  if (event.key === "Escape") return "clear-selection";
+  if (event.key === "Escape") return useToolStore.getState().tool === "pencil" ? "tool-select" : "clear-selection";
+  if (!event.shiftKey && event.key.toLowerCase() === "v") return "tool-select";
+  if (!event.shiftKey && event.key.toLowerCase() === "p") return "tool-pencil";
   if (event.key === "Delete" || event.key === "Backspace") return "delete-selection";
   return null;
 }
@@ -93,6 +100,11 @@ export function useEditorShortcuts(): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcutFor(event);
       if (shortcut === "clear-selection") clearSelection();
+      if (shortcut === "tool-select" || shortcut === "tool-pencil") {
+        // Ignored mid-gesture (a mouse button held), so a drag never changes meaning halfway.
+        if (!pointerHeld) setTool(shortcut === "tool-pencil" ? "pencil" : "select");
+        return;
+      }
       if (shortcut === "delete-selection" && deleteSelection() !== null) event.preventDefault();
       // Only when text is selected; otherwise the browser keeps its default for the key.
       if (shortcut !== null && shortcut in ZOOM_ACTIONS) {
@@ -108,7 +120,18 @@ export function useEditorShortcuts(): void {
       if (shortcut === "toggle-lock" && toggleLockOfSelection() !== null) event.preventDefault();
       if (shortcut === "hide" && hideSelection() !== null) event.preventDefault();
     };
+    let pointerHeld = false;
+    const onPointerDown = () => (pointerHeld = true);
+    const onPointerUp = () => (pointerHeld = false);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    window.addEventListener("blur", onPointerUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      window.removeEventListener("blur", onPointerUp);
+    };
   }, []);
 }

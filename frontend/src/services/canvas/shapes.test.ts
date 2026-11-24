@@ -1,9 +1,9 @@
 import { Ellipse, Point, Rect, Textbox } from "fabric";
 import { describe, expect, it } from "vitest";
-import type { CanvasObject, LineObject, StarObject } from "../../types/document";
-import { lineShapeProps, polyShapeProps } from "./fabricProps";
+import type { CanvasObject, LineObject, PathObject, StarObject } from "../../types/document";
+import { lineShapeProps, pathShapeProps, polyShapeProps } from "./fabricProps";
 import { createFabricObject, updateFabricObject } from "./objectMapping";
-import { draggedLine, LINE_HIT_PADDING, LineShape, PolyShape } from "./shapes";
+import { draggedLine, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
 
 const base = { x: 100, y: 50, width: 200, height: 120, rotation: 30, opacity: 0.8, visible: true, locked: false, fill: "#EAB308" };
 const star: StarObject = { ...base, id: "s", type: "star", points: 5, innerRadius: 0.4 };
@@ -98,5 +98,49 @@ describe("renderer table", () => {
   it("lines get only their two end handles", () => {
     const fabric = createFabricObject({ ...box, type: "line", height: 4, stroke: "#000000", strokeWidth: 4 })!;
     expect(Object.keys(fabric.controls).sort()).toEqual(["p1", "p2"]);
+  });
+});
+
+describe("pathShapeProps", () => {
+  const drawing: PathObject = {
+    ...base,
+    id: "p",
+    type: "path",
+    fill: "transparent",
+    stroke: "#2563EB",
+    strokeWidth: 5,
+    vertices: [
+      [0, 0],
+      [1, 0.5],
+      [0.2, 1],
+    ],
+  };
+
+  it("the box, its points, the drawn stroke (no Fabric stroke/fill), pixel hit-testing", () => {
+    expect(pathShapeProps(drawing, LINE_HIT_PADDING)).toMatchObject({
+      width: 200,
+      height: 120,
+      left: 200,
+      top: 110,
+      angle: 30,
+      fill: null,
+      stroke: null,
+      strokeWidth: 0,
+      vertices: drawing.vertices,
+      lineColor: "#2563EB",
+      lineDash: null,
+      lineCap: "round",
+      drawWidth: 5,
+      perPixelTargetFind: true,
+      objectCaching: false,
+    });
+    expect(pathShapeProps({ ...drawing, strokeStyle: "dashed" }, LINE_HIT_PADDING)).toMatchObject({ lineCap: "butt", lineDash: [15, 10] });
+  });
+
+  it("maps to a PathShape and updates in place", () => {
+    const shape = createFabricObject(drawing)!;
+    expect(shape).toBeInstanceOf(PathShape);
+    expect(updateFabricObject(shape, { ...drawing, width: 300, stroke: "#000000" })).toBe(true);
+    expect(shape).toMatchObject({ width: 300, lineColor: "#000000" });
   });
 });

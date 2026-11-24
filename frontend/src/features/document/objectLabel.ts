@@ -7,6 +7,7 @@ const TYPE_LABELS: Record<CanvasObjectType, string> = {
   polygon: "Polygon",
   star: "Star",
   line: "Line",
+  path: "Drawing",
   text: "Text",
 };
 

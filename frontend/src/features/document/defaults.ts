@@ -35,6 +35,12 @@ export const DEFAULT_STAR = {
   innerRadius: 0.5,
 } as const;
 
+/** Default pencil stroke. */
+export const DEFAULT_PATH = {
+  stroke: "#111111",
+  strokeWidth: 4,
+} as const;
+
 /** A new line: horizontal, centered. */
 export const DEFAULT_LINE = {
   length: 300,

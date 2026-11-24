@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { CommandResult } from "../../features/commands/types";
+import type { FieldCommitResult } from "./useDraftField";
 import { useDraftField } from "./useDraftField";
 
 export interface ColorFieldProps {
@@ -17,7 +17,7 @@ export interface ColorFieldProps {
   /** Current color, or null when the subject has mixed colors. */
   color: string | null;
   /** Dispatches the command for a candidate color. */
-  onCommit: (color: string) => CommandResult;
+  onCommit: (color: string) => FieldCommitResult;
 }
 
 const PICKER_FALLBACK = "#000000";

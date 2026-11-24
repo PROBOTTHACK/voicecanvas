@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import { lineEndpoints } from "../../document/shapeGeometry";
-import type { CanvasDocument, CanvasObject, LineObject } from "../../../types/document";
+import type { CanvasDocument, CanvasObject, LineObject, PathObject } from "../../../types/document";
 import { executeCommand } from "../engine";
 import { publicRegistry } from "../registry";
 import type { EngineContext } from "../types";
@@ -157,7 +157,7 @@ describe("existing commands on the new shapes", () => {
     expect(get(thick.document, "obj-4")).toMatchObject({ strokeWidth: 12, height: 12, strokeStyle: "dashed" });
     expect(run(doc, "object.change_stroke", { objectIds: ["obj-4"], stroke: null }).result).toMatchObject({ status: "rejected", message: "A line always has a stroke; delete the line instead." });
     expect(run(doc, "object.change_stroke", { objectIds: ["obj-4"], strokeWidth: 0 }).result).toMatchObject({ status: "rejected", message: "A line's stroke width must be at least 1 px." });
-    expect(run(doc, "object.change_fill", { objectIds: ["obj-4"], fill: "#FF0000" }).result).toMatchObject({ status: "rejected", message: "A line has no fill; change its stroke color instead." });
+    expect(run(doc, "object.change_fill", { objectIds: ["obj-4"], fill: "#FF0000" }).result).toMatchObject({ status: "rejected", message: "Lines and drawings have no fill; change their stroke color instead." });
   });
 
   it("align and distribute include the new shapes (visual bounds)", () => {
@@ -170,5 +170,73 @@ describe("existing commands on the new shapes", () => {
 
   it("corner radius stays rectangle-only", () => {
     expect(run(scene(), "object.change_corner_radius", { objectIds: ["obj-1"], cornerRadius: 5 }).result.status).toBe("rejected");
+  });
+});
+
+describe("shape.create: path (freehand drawing)", () => {
+  const stroke = [
+    [100, 200],
+    [140, 210], // on the segment to (300, 250): dropped
+    [180, 220], // likewise
+    [300, 250],
+    [200, 400],
+  ];
+
+  it("simplifies, boxes and stores the points relative to the box", () => {
+    const outcome = create({ shape: "path", vertices: stroke, stroke: "#2563eb", strokeWidth: 3 });
+    expect(outcome.result.status).toBe("success");
+    expect(only(outcome.document)).toMatchObject({
+      type: "path",
+      x: 100,
+      y: 200,
+      width: 200,
+      height: 200,
+      rotation: 0,
+      fill: "transparent",
+      stroke: "#2563EB",
+      strokeWidth: 3,
+      vertices: [
+        [0, 0],
+        [1, 0.25],
+        [0.5, 1],
+      ],
+    });
+  });
+
+  it("defaults: dark 4 px stroke; dashed kept", () => {
+    expect(only(create({ shape: "path", vertices: stroke }).document)).toMatchObject({ stroke: "#111111", strokeWidth: 4 });
+    expect(only(create({ shape: "path", vertices: stroke, strokeStyle: "dashed" }).document)).toMatchObject({ strokeStyle: "dashed" });
+  });
+
+  it.each([
+    [{ shape: "path" }, "A drawing needs its drawn points."],
+    [{ shape: "path", vertices: [[1, 2]] }, "A drawing needs at least two points."],
+    [{ shape: "path", vertices: "1,2 3,4" }, "A drawing needs at least two points."],
+    [{ shape: "path", vertices: [[1, 2], [3]] }, "Each drawn point must be an [x, y] pair."],
+    [{ shape: "path", vertices: [[1, 2], [3, Number.NaN]] }, "A drawn point's y must be a number."],
+    [{ shape: "path", vertices: Array.from({ length: 5001 }, (_, i) => [i, 0]) }, "A drawing can't have more than 5000 points."],
+    [{ shape: "path", vertices: stroke, x: 5 }, "A drawing is set by its drawn points."],
+    [{ shape: "path", vertices: stroke, fill: "#FF0000" }, "A drawing has no fill; set its stroke color instead."],
+    [{ shape: "path", vertices: stroke, strokeWidth: 0 }, "The drawing's stroke width must be at least 1 px."],
+    [{ shape: "rectangle", vertices: stroke }, "Only drawings are set by drawn points."],
+  ])("%j -> %s", (parameters, message) => {
+    expect(create(parameters).result).toMatchObject({ status: "rejected", message });
+  });
+
+  it("stroke can't be removed, no fill; resize stretches; stroke width doesn't change the box", () => {
+    const doc = create({ shape: "path", vertices: stroke }).document;
+    const vertices = (only(doc) as PathObject).vertices;
+    expect(run(doc, "object.change_stroke", { objectIds: ["obj-1"], stroke: null }).result).toMatchObject({
+      status: "rejected",
+      message: "A drawing always has a stroke; delete the drawing instead.",
+    });
+    expect(run(doc, "object.change_fill", { objectIds: ["obj-1"], fill: "#FF0000" }).result).toMatchObject({
+      status: "rejected",
+      message: "Lines and drawings have no fill; change their stroke color instead.",
+    });
+    const resized = run(doc, "object.resize", { objectId: "obj-1", x: 100, y: 200, width: 400, height: 100 });
+    expect(only(resized.document)).toMatchObject({ width: 400, height: 100, vertices });
+    const widened = run(doc, "object.change_stroke", { objectIds: ["obj-1"], strokeWidth: 9 });
+    expect(only(widened.document)).toMatchObject({ strokeWidth: 9, height: 200 });
   });
 });

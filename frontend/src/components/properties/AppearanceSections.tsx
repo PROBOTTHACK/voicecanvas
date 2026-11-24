@@ -31,8 +31,8 @@ export function StrokeSection({ shapes }: { shapes: CanvasObject[] }) {
   const ids = shapes.map((shape) => shape.id);
   const subject = ids.join(",");
   const stroked = shapes.filter((shape) => shape.stroke !== undefined);
-  // A line's stroke is the line itself: it can't be removed.
-  const removable = shapes.every((shape) => shape.type !== "line");
+  // A line's or drawing's stroke is the object itself: it can't be removed.
+  const removable = shapes.every((shape) => shape.type !== "line" && shape.type !== "path");
 
   if (stroked.length === 0) {
     return (

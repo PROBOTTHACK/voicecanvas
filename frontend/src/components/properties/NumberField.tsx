@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from "react";
-import type { CommandResult } from "../../features/commands/types";
+import type { FieldCommitResult } from "./useDraftField";
 import { formatNumber, parseNumber } from "../../utils/numberInput";
 import { useDraftField } from "./useDraftField";
 
@@ -12,7 +12,7 @@ export interface NumberFieldProps {
   /** Current value, or null when the subject has mixed values ("Mixed"). */
   value: number | null;
   /** Dispatches the command for a candidate value. */
-  onCommit: (value: number) => CommandResult;
+  onCommit: (value: number) => FieldCommitResult;
   /** Arrow Up/Down step (Shift = x10). */
   step?: number;
   /** Decimal places shown and stepped to. */

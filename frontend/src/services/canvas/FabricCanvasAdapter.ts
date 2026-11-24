@@ -75,6 +75,8 @@ export interface RenderedGeometry {
   skewY: number;
   flipX: boolean;
   flipY: boolean;
+  /** Rendered fill (Fabric's value as set from the model). */
+  fill: string;
   /** Visible handles when the object has controls. */
   controls: string[];
   /** Handle positions in canvas-element CSS px (zoom applied), when computed. */
@@ -508,6 +510,7 @@ export class FabricCanvasAdapter {
         skewY: fabricObject.skewY,
         flipX: fabricObject.flipX,
         flipY: fabricObject.flipY,
+        fill: String(fabricObject.fill),
         controls,
         controlPoints,
       };

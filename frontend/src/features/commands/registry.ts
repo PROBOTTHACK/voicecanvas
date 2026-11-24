@@ -1,4 +1,5 @@
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
+import { objectChangeFillHandler } from "./handlers/objectChangeFill";
 import { objectDeleteHandler } from "./handlers/objectDelete";
 import { objectMoveHandler } from "./handlers/objectMove";
 import { objectResizeHandler } from "./handlers/objectResize";
@@ -21,6 +22,7 @@ export const publicRegistry = {
   "object.resize": objectResizeHandler,
   "object.rotate": objectRotateHandler,
   "object.delete": objectDeleteHandler,
+  "object.change_fill": objectChangeFillHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

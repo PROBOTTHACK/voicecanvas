@@ -557,3 +557,65 @@ describe("object.delete via dispatcher", () => {
     expect(state().document.objects).toHaveLength(0);
   });
 });
+
+describe("object.change_fill via dispatcher", () => {
+  const recolor = (objectIds: string[], fill: string, origin: "canvas" | "ui" | "voice" = "ui") =>
+    dispatchCommand({ command: { operation: "object.change_fill", parameters: { objectIds, fill } }, origin });
+
+  it("one entry; selection unchanged; undo/redo restore the exact documents", () => {
+    const a = createRect().targetIds[0];
+    const b = createText("Fill me").targetIds[0];
+    useEditorStore.setState({ selectedObjectIds: [a, b] });
+    const before = state();
+
+    expect(recolor([a, b], "#ff0000")).toMatchObject({ status: "success", operation: "object.change_fill", targetIds: [a, b] });
+    expect(state().document.objects.map((o) => o.fill)).toEqual(["#FF0000", "#FF0000"]);
+    expect(state().selectedObjectIds).toEqual([a, b]);
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+    expect(state().history.past.at(-1)).toMatchObject({ selectionBefore: [a, b], selectionAfter: [a, b] });
+    expect(textHeight()).toBe(before.document.objects[1].height); // fill never changes text layout
+    const recolored = state().document;
+
+    undo();
+    expect(state().document).toBe(before.document);
+    expect(state().selectedObjectIds).toEqual([a, b]);
+    redo();
+    expect(state().document).toBe(recolored);
+    expect(state().history.past).toHaveLength(before.history.past.length + 1);
+  });
+
+  it("recolors a locked object", () => {
+    const a = createRect().targetIds[0];
+    useEditorStore.setState({
+      document: { ...state().document, objects: state().document.objects.map((o) => ({ ...o, locked: true })) },
+    });
+    expect(recolor([a], "#00FF00")).toMatchObject({ status: "success" });
+    expect(state().document.objects[0]).toMatchObject({ fill: "#00FF00", locked: true });
+  });
+
+  it("rejected and same-color requests change nothing (no entry, no revision)", () => {
+    const a = createRect().targetIds[0];
+    recolor([a], "#123456");
+    const before = state();
+    expect(recolor([a], "#123456")).toMatchObject({ status: "skipped" });
+    expect(recolor([a], "blue")).toMatchObject({ status: "rejected" });
+    expect(recolor(["missing"], "#FFFFFF")).toMatchObject({ status: "rejected" });
+    expect(state().document).toBe(before.document);
+    expect(state().history).toBe(before.history);
+    expect(state().documentRevision).toBe(before.documentRevision);
+  });
+
+  it("keeps lastCreatedObjectId", () => {
+    const a = createRect().targetIds[0];
+    recolor([a], "#FF0000");
+    expect(state().lastCreatedObjectId).toBe(a);
+  });
+
+  it("only the UI may recolor (not canvas gestures, not voice yet)", () => {
+    const a = createRect().targetIds[0];
+    const fillBefore = state().document.objects[0].fill;
+    expect(recolor([a], "#FF0000", "canvas")).toMatchObject({ status: "rejected" });
+    expect(recolor([a], "#FF0000", "voice")).toMatchObject({ status: "rejected" });
+    expect(state().document.objects[0].fill).toBe(fillBefore);
+  });
+});

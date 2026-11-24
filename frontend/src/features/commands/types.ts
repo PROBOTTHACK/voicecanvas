@@ -83,7 +83,15 @@ export interface ObjectDeleteParams {
   objectIds: string[];
 }
 
+export interface ObjectChangeFillParams {
+  /** Objects to recolor together (one atomic, undoable step). */
+  objectIds: string[];
+  /** Hex color (#RGB or #RRGGBB); stored as uppercase #RRGGBB. */
+  fill: string;
+}
+
 export type ObjectDeleteCommand = { operation: "object.delete"; parameters: ObjectDeleteParams };
+export type ObjectChangeFillCommand = { operation: "object.change_fill"; parameters: ObjectChangeFillParams };
 export type ObjectResizeCommand = { operation: "object.resize"; parameters: ObjectResizeParams };
 export type ObjectRotateCommand = { operation: "object.rotate"; parameters: ObjectRotateParams };
 
@@ -94,7 +102,8 @@ export type PublicCommand =
   | ObjectMoveCommand
   | ObjectResizeCommand
   | ObjectRotateCommand
-  | ObjectDeleteCommand;
+  | ObjectDeleteCommand
+  | ObjectChangeFillCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

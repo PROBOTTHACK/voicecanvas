@@ -2,7 +2,8 @@ import { ActiveSelection, cache, Rect, Textbox, type FabricObject, type TOriginX
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
-import { moveDelta, resizedShapeBox, resizedTextBox, type AnchorSide } from "./gestures";
+import { canStretch } from "../../features/document/multiTransform";
+import { moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, type AnchorSide, type SelectionPose } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { PageCanvas } from "./pageCanvas";
 import { DRAWING_HIT_TOLERANCE, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
@@ -46,16 +47,19 @@ export interface FabricCanvasAdapterOptions {
   onGestureCommitted?: (command: PublicCommand) => CommandStatus;
 }
 
-/** Multi-selection: movable and deletable; not resized or rotated as a group (planned with groups). */
-const groupSelectionProps = (lockMovement: boolean) =>
+/**
+ * Multi-selection: moved, resized and rotated as one (`selection.scale` /
+ * `selection.rotate`); everything locked when any member is locked.
+ */
+const groupSelectionProps = (locked: boolean) =>
   ({
     ...INTERACTION_PROPS,
-    hasControls: false,
-    lockScalingX: true,
-    lockScalingY: true,
-    lockRotation: true,
-    lockMovementX: lockMovement,
-    lockMovementY: lockMovement,
+    hasControls: !locked,
+    lockScalingX: locked,
+    lockScalingY: locked,
+    lockRotation: locked,
+    lockMovementX: locked,
+    lockMovementY: locked,
   }) as const;
 
 /** The original state Fabric records for a transform (`transform.original`). */
@@ -130,6 +134,8 @@ interface Gesture {
   /** History head when the gesture started; a different head at commit = stale. */
   startHead: string | null;
   cancelled: boolean;
+  /** The target's pose when the gesture started (multi-selection scale/rotate). */
+  start: SelectionPose & { angle: number };
 }
 
 /**
@@ -341,7 +347,7 @@ export class FabricCanvasAdapter {
         this.canvas.setActiveObject(objects[0]);
       } else if (objects.length > 1) {
         const group = new ActiveSelection(objects, { canvas: this.canvas });
-        group.set(groupSelectionProps(this.anyLocked(wanted)));
+        this.configureGroupSelection(group, wanted);
         this.canvas.setActiveObject(group);
       }
     } finally {
@@ -351,11 +357,52 @@ export class FabricCanvasAdapter {
   }
 
   private readonly handleFabricSelection = (): void => {
+    this.restoreModelPoses();
     const active = this.canvas.getActiveObject();
-    if (active instanceof ActiveSelection) active.set(groupSelectionProps(this.anyLocked(this.activeObjectIds())));
+    if (active instanceof ActiveSelection) this.configureGroupSelection(active, this.activeObjectIds());
     if (this.applyingModel || this.disposed) return;
     this.options.onSelectionChanged?.(this.activeObjectIds());
   };
+
+  /**
+   * Multi-selection handles: all of them, except the edge (stretch) handles
+   * when a member is rotated at an angle, since stretching it would skew it
+   * (the model has no skew; corners scale proportionally).
+   */
+  private configureGroupSelection(group: ActiveSelection, ids: readonly string[]): void {
+    group.set(groupSelectionProps(this.anyLocked(ids)));
+    const stretchable = canStretch(ids.map((id) => this.modelById.get(id)).filter((model) => model !== undefined));
+    group.setControlsVisibility({ ml: stretchable, mr: stretchable, mt: stretchable, mb: stretchable });
+  }
+
+  /**
+   * Objects entering or leaving a multi-selection get their transform from a
+   * matrix decomposition, which can express a mirrored object differently:
+   * flipped horizontally at θ comes back as flipped vertically at θ + 180°
+   * (the same pose), plus float noise on the angle. Later gestures read these
+   * values (a rotate commits Fabric's angle), so after every selection change
+   * the model's own flips and angle are put back. Outside a gesture a
+   * multi-selection is never rotated or scaled, so its members' relative
+   * angle equals their absolute angle and the pose is unchanged.
+   */
+  private restoreModelPoses(): void {
+    if (this.disposed || this.gesture) return;
+    for (const [id, fabricObject] of this.fabricById) {
+      const model = this.modelById.get(id);
+      if (!model) continue;
+      const flipX = model.flipX === true;
+      const flipY = model.flipY === true;
+      if (fabricObject.flipX === flipX && fabricObject.flipY === flipY && fabricObject.angle === model.rotation) continue;
+      fabricObject.set({ flipX, flipY, angle: model.rotation });
+      fabricObject.setCoords();
+    }
+  }
+
+  /** True when a multi-selection may only scale proportionally (a member is rotated at an angle). */
+  private proportionalOnly(target: FabricObject): boolean {
+    if (!(target instanceof ActiveSelection)) return false;
+    return !canStretch(this.idsOfTarget(target).map((id) => this.modelById.get(id)).filter((model) => model !== undefined));
+  }
 
   private anyLocked(ids: readonly string[]): boolean {
     return ids.some((id) => this.modelById.get(id)?.locked === true);
@@ -385,7 +432,11 @@ export class FabricCanvasAdapter {
       ids: this.idsOfTarget(target),
       startHead: this.current?.basis.sourceOperationId ?? null,
       cancelled: false,
+      start: { center: target.getCenterPoint(), scaleX: target.scaleX, scaleY: target.scaleY, angle: target.angle },
     };
+    // Shift toggles proportional corner scaling, except for a selection with
+    // an object rotated at an angle, which may only scale proportionally.
+    this.canvas.uniScaleKey = this.proportionalOnly(target) ? null : "shiftKey";
   }
 
   /**
@@ -435,7 +486,8 @@ export class FabricCanvasAdapter {
       const { dx, dy } = moveDelta(target, original);
       return { operation: "object.move", parameters: { objectIds: gesture.ids, dx, dy } };
     }
-    if (gesture.ids.length !== 1 || target instanceof ActiveSelection) return null;
+    if (target instanceof ActiveSelection) return this.selectionCommandForGesture(gesture, target, action);
+    if (gesture.ids.length !== 1) return null;
     const objectId = gesture.ids[0];
     const center = target.getCenterPoint();
     switch (action) {
@@ -468,6 +520,27 @@ export class FabricCanvasAdapter {
         const start = lineEndPoint(target, "start");
         const end = lineEndPoint(target, "end");
         return { operation: "line.set_endpoints", parameters: { objectId, x1: start.x, y1: start.y, x2: end.x, y2: end.y } };
+      }
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * A multi-selection scale or rotation: the engine recomputes every member
+   * from the selection's change (factors + fixed point, or angle + pivot).
+   */
+  private selectionCommandForGesture(gesture: Gesture, target: ActiveSelection, action: string | undefined): PublicCommand | null {
+    switch (action) {
+      case "scale":
+      case "scaleX":
+      case "scaleY": {
+        const end = { center: target.getCenterPoint(), scaleX: target.scaleX, scaleY: target.scaleY };
+        return { operation: "selection.scale", parameters: { objectIds: gesture.ids, ...selectionScaleOf(gesture.start, end) } };
+      }
+      case "rotate": {
+        const pivot = target.getCenterPoint(); // Fabric rotates a selection about its center
+        return { operation: "selection.rotate", parameters: { objectIds: gesture.ids, angle: target.angle - gesture.start.angle, cx: pivot.x, cy: pivot.y } };
       }
       default:
         return null;
@@ -780,6 +853,17 @@ export class FabricCanvasAdapter {
     const active = this.canvas.getActiveObject();
     if (!active || !active.hasControls) return [];
     return Object.keys(active.controls).filter((key) => active.isControlVisible(key));
+  }
+
+  /** Positions of the active object's or multi-selection's visible handles, canvas-element CSS px (diagnostics). */
+  activeControlPoints(): Record<string, { x: number; y: number }> {
+    const active = this.canvas.getActiveObject();
+    const points: Record<string, { x: number; y: number }> = {};
+    for (const key of this.activeControls()) {
+      const point = active?.oCoords?.[key];
+      if (point) points[key] = { x: point.x, y: point.y };
+    }
+    return points;
   }
 
   /** Rendered geometry, transform and handles of every object (diagnostics/verification). */

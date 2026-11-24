@@ -1,4 +1,6 @@
+import { unionBounds, visualBounds } from "../document/arrange";
 import { DEFAULT_STROKE } from "../document/defaults";
+import { canStretch } from "../document/multiTransform";
 import { useEditorStore } from "../../store/editorStore";
 import type { CanvasObject, StrokeStyle } from "../../types/document";
 import { dispatchCommand } from "./dispatch";
@@ -53,8 +55,44 @@ export const setOpacityPercent = (objectIds: readonly string[], percent: number)
 export const setCornerRadius = (objectIds: readonly string[], cornerRadius: number) =>
   run({ operation: "object.change_corner_radius", parameters: { objectIds: [...objectIds], cornerRadius } });
 
+/** One object flips in place; several are mirrored as one across their combined center. */
 export const flipObjects = (objectIds: readonly string[], axis: "horizontal" | "vertical") =>
-  run({ operation: "object.flip", parameters: { objectIds: [...objectIds], axis } });
+  run(
+    objectIds.length > 1
+      ? { operation: "selection.flip", parameters: { objectIds: [...objectIds], axis } }
+      : { operation: "object.flip", parameters: { objectIds: [...objectIds], axis } },
+  );
+
+/** The combined visual (rotated) bounding box of several objects. */
+export function selectionBox(objects: readonly CanvasObject[]): { x: number; y: number; width: number; height: number } {
+  const b = unionBounds(objects.map(visualBounds));
+  return { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
+}
+
+const currentAll = (objectIds: readonly string[]) => useEditorStore.getState().document.objects.filter((object) => objectIds.includes(object.id));
+
+/** Moves several objects so their combined box's top-left lands at (x, y). */
+export function setSelectionPosition(objectIds: readonly string[], target: { x?: number; y?: number }): CommandResult {
+  const box = selectionBox(currentAll(objectIds));
+  return run({ operation: "object.move", parameters: { objectIds: [...objectIds], dx: (target.x ?? box.x) - box.x, dy: (target.y ?? box.y) - box.y } });
+}
+
+/**
+ * Scales several objects so their combined box gets the given size, top-left
+ * fixed. When an object is rotated at an angle (no one-way stretch possible),
+ * setting one side scales proportionally.
+ */
+export function setSelectionSize(objectIds: readonly string[], target: { width?: number; height?: number }): CommandResult {
+  const objects = currentAll(objectIds);
+  const box = selectionBox(objects);
+  let sx = target.width !== undefined ? target.width / box.width : 1;
+  let sy = target.height !== undefined ? target.height / box.height : 1;
+  if (!canStretch(objects)) {
+    if (target.width === undefined) sx = sy;
+    else sy = sx;
+  }
+  return run({ operation: "selection.scale", parameters: { objectIds: [...objectIds], sx, sy, originX: box.x, originY: box.y } });
+}
 
 /** Stroke changes; `stroke: null` removes it. */
 export const changeStroke = (objectIds: readonly string[], change: { stroke?: string | null; strokeWidth?: number; strokeStyle?: StrokeStyle }) =>

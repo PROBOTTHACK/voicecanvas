@@ -126,3 +126,25 @@ export function resizedTextBox(state: ResizedTextState, anchor: AnchorSide): { x
   }
   return { ...topLeft(center, width, state.height), width };
 }
+
+export interface SelectionPose {
+  /** Center of the selection box (document px). */
+  center: { x: number; y: number };
+  scaleX: number;
+  scaleY: number;
+}
+
+/**
+ * A multi-selection scale gesture as `selection.scale` parameters: the scale
+ * factors and the point that stayed fixed. Fabric scales the selection about
+ * the handle opposite the dragged one; rather than depending on which origin
+ * it used, the fixed point is solved from the start and end poses (per axis:
+ * end = s * start + t, fixed = t / (1 - s)). On an axis that didn't scale any
+ * point is fixed, so the start center is used.
+ */
+export function selectionScaleOf(start: SelectionPose, end: SelectionPose): { sx: number; sy: number; originX: number; originY: number } {
+  const sx = end.scaleX / start.scaleX;
+  const sy = end.scaleY / start.scaleY;
+  const fixed = (s: number, from: number, to: number) => (Math.abs(1 - s) < 1e-9 ? from : (to - s * from) / (1 - s));
+  return { sx, sy, originX: fixed(sx, start.center.x, end.center.x), originY: fixed(sy, start.center.y, end.center.y) };
+}

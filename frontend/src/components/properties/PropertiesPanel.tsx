@@ -5,7 +5,7 @@ import { objectTypeLabel } from "../../features/document/objectLabel";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
-import { setObjectPosition, setObjectRotation, setObjectSize } from "../../features/commands/objectActions";
+import { selectionBox, setObjectPosition, setObjectRotation, setObjectSize, setSelectionPosition, setSelectionSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
 import { ArrangeSection } from "./ArrangeSection";
 import { ShapeSection } from "./ShapeSection";
@@ -55,9 +55,7 @@ export function PropertiesPanel() {
       {selected.length === 1 ? (
         <ObjectProperties object={selected[0]} />
       ) : (
-        <PanelSection title="Selection">
-          <p className="text-sm text-muted">{selected.length} objects selected</p>
-        </PanelSection>
+        <SelectionProperties objects={selected} />
       )}
       {texts.length > 0 && <TextSection texts={texts} />}
       {shapeParams.length > 0 && <ShapeSection shapes={shapeParams} />}
@@ -133,6 +131,29 @@ function ObjectProperties({ object }: { object: CanvasObject }) {
           <NumberField id="geometry-h" label="H" value={object.height} onCommit={(height) => setObjectSize(id, { height })} {...common} />
         )}
         <NumberField id="geometry-rotation" label="Rotation" unit="°" value={object.rotation} onCommit={(rotation) => setObjectRotation(id, rotation)} {...common} />
+      </div>
+    </PanelSection>
+  );
+}
+
+/**
+ * Several objects: position and size of their combined (rotated) bounding
+ * box. Size scales them all with the box's top-left fixed; proportional only
+ * when one of them is rotated at an angle.
+ */
+function SelectionProperties({ objects }: { objects: CanvasObject[] }) {
+  const ids = objects.map((object) => object.id);
+  const box = selectionBox(objects);
+  const locked = objects.some((object) => object.locked);
+  const common = { subject: ids.join(","), decimals: 2, disabled: locked, disabledReason: "One of these objects is locked, so they can't be moved or resized." };
+  return (
+    <PanelSection title="Selection">
+      <p className="mb-2 text-sm text-muted">{objects.length} objects selected</p>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField id="selection-x" label="X" value={box.x} onCommit={(x) => setSelectionPosition(ids, { x })} {...common} />
+        <NumberField id="selection-y" label="Y" value={box.y} onCommit={(y) => setSelectionPosition(ids, { y })} {...common} />
+        <NumberField id="selection-w" label="W" value={box.width} onCommit={(width) => setSelectionSize(ids, { width })} {...common} />
+        <NumberField id="selection-h" label="H" value={box.height} onCommit={(height) => setSelectionSize(ids, { height })} {...common} />
       </div>
     </PanelSection>
   );

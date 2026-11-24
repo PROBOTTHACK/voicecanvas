@@ -19,7 +19,7 @@ export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
 export const ORIGIN_PERMISSIONS: Readonly<Record<CommandOrigin, readonly PublicOperation[]>> = {
   ui: PUBLIC_OPERATIONS,
   voice: AI_OPERATION_ALLOWLIST,
-  canvas: ["object.move", "object.resize", "object.rotate", "line.set_endpoints", "text.update", "object.delete"],
+  canvas: ["object.move", "object.resize", "object.rotate", "line.set_endpoints", "selection.scale", "selection.rotate", "text.update", "object.delete"],
 };
 
 const ORIGIN_LABELS: Record<CommandOrigin, string> = {

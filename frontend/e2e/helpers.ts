@@ -172,6 +172,15 @@ export const handleClient = (s: Snap, id: string, key: string): ClientPoint => {
   return [Math.round(s.canvasLeft + p.x), Math.round(s.canvasTop + p.y)];
 };
 
+/** Client coords of a handle of the active object or multi-selection. */
+export async function activeHandleClient(page: Page, key: string): Promise<ClientPoint> {
+  return page.evaluate((key) => {
+    const p = window.__voicecanvasDebug__!.activeControlPoints()[key];
+    const canvas = document.querySelector("canvas.upper-canvas")!.getBoundingClientRect();
+    return [Math.round(canvas.left + p.x), Math.round(canvas.top + p.y)] as [number, number];
+  }, key);
+}
+
 /** RGBA of the lower (render) canvas at a document point. */
 export async function pixel(page: Page, x: number, y: number): Promise<number[]> {
   return page.evaluate(

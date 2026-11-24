@@ -206,6 +206,31 @@ export interface LineSetEndpointsParams {
   y2: number;
 }
 
+/** Scale several objects as one about a fixed point (document px); factors > 0. */
+export interface SelectionScaleParams {
+  objectIds: string[];
+  sx: number;
+  /** Defaults to `sx` (proportional). */
+  sy?: number;
+  originX: number;
+  originY: number;
+}
+/** Rotate several objects as one by `angle` degrees clockwise about (cx, cy), by default their combined center. */
+export interface SelectionRotateParams {
+  objectIds: string[];
+  angle: number;
+  cx?: number;
+  cy?: number;
+}
+/** Mirror several objects as one across their combined center. */
+export interface SelectionFlipParams {
+  objectIds: string[];
+  axis: "horizontal" | "vertical";
+}
+
+export type SelectionScaleCommand = { operation: "selection.scale"; parameters: SelectionScaleParams };
+export type SelectionRotateCommand = { operation: "selection.rotate"; parameters: SelectionRotateParams };
+export type SelectionFlipCommand = { operation: "selection.flip"; parameters: SelectionFlipParams };
 export type ShapeUpdateCommand = { operation: "shape.update"; parameters: ShapeUpdateParams };
 export type LineSetEndpointsCommand = { operation: "line.set_endpoints"; parameters: LineSetEndpointsParams };
 export type TextChangeFormatCommand = { operation: "text.change_format"; parameters: TextChangeFormatParams };
@@ -237,7 +262,10 @@ export type PublicCommand =
   | LayoutAlignCommand
   | LayoutDistributeCommand
   | ShapeUpdateCommand
-  | LineSetEndpointsCommand;
+  | LineSetEndpointsCommand
+  | SelectionScaleCommand
+  | SelectionRotateCommand
+  | SelectionFlipCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

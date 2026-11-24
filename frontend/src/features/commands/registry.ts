@@ -1,3 +1,4 @@
+import { selectionFlipHandler, selectionRotateHandler, selectionScaleHandler } from "./handlers/selectionTransform";
 import {
   layerBringToFrontHandler,
   layerMoveBackwardHandler,
@@ -60,6 +61,9 @@ export const publicRegistry = {
   "layout.distribute": layoutDistributeHandler,
   "shape.update": shapeUpdateHandler,
   "line.set_endpoints": lineSetEndpointsHandler,
+  "selection.scale": selectionScaleHandler,
+  "selection.rotate": selectionRotateHandler,
+  "selection.flip": selectionFlipHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

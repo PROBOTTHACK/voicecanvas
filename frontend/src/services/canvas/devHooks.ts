@@ -13,6 +13,7 @@ export interface VoiceCanvasDebugHook {
   timeRender(): number;
   renderedGeometry(): RenderedGeometry[];
   activeControls(): string[];
+  activeControlPoints(): Record<string, { x: number; y: number }>;
 }
 
 declare global {
@@ -34,6 +35,7 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     timeRender: () => adapter.timeRender(),
     renderedGeometry: () => adapter.renderedGeometry(),
     activeControls: () => adapter.activeControls(),
+    activeControlPoints: () => adapter.activeControlPoints(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

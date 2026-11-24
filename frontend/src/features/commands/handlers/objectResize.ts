@@ -5,7 +5,7 @@ import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkNumber, LIMITS, POSITION_RULE } from "../validation";
 
 /** Noun used in messages ("The rectangle's width ..."); matches shape.create/text.create wording. */
-const NOUNS: Record<CanvasObjectType, string> = {
+export const NOUNS: Record<CanvasObjectType, string> = {
   rectangle: "rectangle",
   circle: "circle",
   triangle: "triangle",

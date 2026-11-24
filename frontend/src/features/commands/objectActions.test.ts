@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createInitialEditorState, useEditorStore } from "../../store/editorStore";
 import type { RectangleObject, TextObject } from "../../types/document";
 import { dispatchCommand } from "./dispatch";
-import { positionCommand, setObjectPosition, setObjectSize, setOpacityPercent, sizeCommand } from "./objectActions";
+import { flipObjects, positionCommand, selectionBox, setObjectPosition, setObjectSize, setOpacityPercent, setSelectionPosition, setSelectionSize, sizeCommand } from "./objectActions";
 
 const rect: RectangleObject = {
   id: "r",
@@ -59,5 +59,41 @@ describe("panel actions dispatch against the current store state", () => {
   it("a missing object is rejected by the engine (no fabricated result)", () => {
     expect(setObjectPosition("missing", { x: 1 })).toMatchObject({ status: "rejected", message: "I couldn't find that object. Select it again." });
     expect(setObjectSize("missing", { width: 1 })).toMatchObject({ status: "rejected", message: "I couldn't find that object. Select it again." });
+  });
+});
+
+describe("several objects: combined box fields and flip", () => {
+  beforeEach(() => useEditorStore.setState(createInitialEditorState(), true));
+  const create = (x: number, y: number, width: number, height: number) =>
+    dispatchCommand({ command: { operation: "shape.create", parameters: { shape: "rectangle", x, y, width, height } }, origin: "ui" }).targetIds[0];
+  const objects = (ids: string[]) => useEditorStore.getState().document.objects.filter((o) => ids.includes(o.id));
+  const last = () => useEditorStore.getState().history.past.at(-1)?.operation;
+
+  it("X/Y move the combined box; W/H scale it with its top-left fixed", () => {
+    const ids = [create(100, 100, 200, 100), create(400, 300, 100, 100)];
+    expect(selectionBox(objects(ids))).toEqual({ x: 100, y: 100, width: 400, height: 300 });
+    expect(setSelectionPosition(ids, { x: 50 }).status).toBe("success");
+    expect(last()).toBe("object.move");
+    expect(selectionBox(objects(ids))).toMatchObject({ x: 50, y: 100 });
+    expect(setSelectionSize(ids, { width: 800 }).status).toBe("success");
+    expect(last()).toBe("selection.scale");
+    expect(selectionBox(objects(ids))).toEqual({ x: 50, y: 100, width: 800, height: 300 }); // stretched
+  });
+
+  it("with an object rotated at an angle, one side scales proportionally", () => {
+    const ids = [create(100, 100, 200, 100), create(400, 300, 100, 100)];
+    dispatchCommand({ command: { operation: "object.rotate", parameters: { objectId: ids[1], rotation: 45 } }, origin: "ui" });
+    const before = selectionBox(objects(ids));
+    expect(setSelectionSize(ids, { width: before.width * 2 }).status).toBe("success");
+    const after = selectionBox(objects(ids));
+    expect(after.height / before.height).toBeCloseTo(2, 2);
+  });
+
+  it("flip: one object in place, several mirrored as one", () => {
+    const one = create(100, 100, 200, 100);
+    flipObjects([one], "horizontal");
+    expect(last()).toBe("object.flip");
+    flipObjects([one, create(400, 300, 100, 100)], "vertical");
+    expect(last()).toBe("selection.flip");
   });
 });

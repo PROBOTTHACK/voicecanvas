@@ -55,6 +55,9 @@ describe("registries and permissions", () => {
       "object.rotate",
       "object.set_locked",
       "object.set_visible",
+      "selection.flip",
+      "selection.rotate",
+      "selection.scale",
       "shape.create",
       "shape.update",
       "text.change_format",
@@ -70,6 +73,15 @@ describe("registries and permissions", () => {
   });
 
   it("the canvas may only send what its gestures and text editing produce", () => {
-    expect(ORIGIN_PERMISSIONS.canvas).toEqual(["object.move", "object.resize", "object.rotate", "line.set_endpoints", "text.update", "object.delete"]);
+    expect(ORIGIN_PERMISSIONS.canvas).toEqual([
+      "object.move",
+      "object.resize",
+      "object.rotate",
+      "line.set_endpoints",
+      "selection.scale",
+      "selection.rotate",
+      "text.update",
+      "object.delete",
+    ]);
   });
 });

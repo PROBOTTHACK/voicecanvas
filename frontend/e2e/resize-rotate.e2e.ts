@@ -68,8 +68,9 @@ async function suite(page: Page, tag: string, viewport: { width: number; height:
   await clickDoc(page, ...center(s.objects[C]), ["Shift"]);
   s = await snap(page);
   check(
-    `${tag}: multi-selection has no handles (no group resize/rotate)`,
-    eq(s.active, [R, C]) && s.activeControls.length === 0,
+    // EX-8a: a multi-selection resizes and rotates as one (multi-transform.e2e.ts covers the gestures).
+    `${tag}: multi-selection shows exactly the 8 resize handles + rotation`,
+    eq(s.active, [R, C]) && eq([...s.activeControls].sort(), ["bl", "br", "mb", "ml", "mr", "mt", "mtr", "tl", "tr"]),
     `active ${s.active.length}, controls ${s.activeControls.join(",")}`,
   );
 

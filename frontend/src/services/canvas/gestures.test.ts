@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grabOffset, handleOrigin, moveDelta, resizedShapeBox, resizedTextBox, withoutGrabOffset } from "./gestures";
+import { grabOffset, handleOrigin, moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, withoutGrabOffset } from "./gestures";
 
 describe("grab offset (resize handles)", () => {
   it("maps normalized control positions to numeric Fabric origins", () => {
@@ -150,5 +150,30 @@ describe("resizedTextBox", () => {
     const result = resizedTextBox({ center: { x: 5, y: 20 }, width: 10, height: 40, angle: 90 }, "left");
     expect(result.width).toBe(20);
     expectPoint(worldPoint({ ...result, height: 40 }, 90, -0.5, -0.5), anchorTop);
+  });
+});
+
+describe("selectionScaleOf (multi-selection scale gesture)", () => {
+  const start = { center: { x: 300, y: 250 }, scaleX: 1, scaleY: 1 };
+
+  it("corner drag: factors and the opposite corner as the fixed point", () => {
+    // box 100..500 x 100..400 scaled 1.5x about its top-left (100, 100)
+    const end = { center: { x: 100 + 1.5 * 200, y: 100 + 1.5 * 150 }, scaleX: 1.5, scaleY: 1.5 };
+    const result = selectionScaleOf(start, end);
+    expect(result.sx).toBe(1.5);
+    expect(result.sy).toBe(1.5);
+    expect(result.originX).toBeCloseTo(100, 9);
+    expect(result.originY).toBeCloseTo(100, 9);
+  });
+
+  it("edge drag: the unscaled axis keeps the start center", () => {
+    // right edge: scaled 2x about the left edge x = 100
+    const result = selectionScaleOf(start, { center: { x: 500, y: 250 }, scaleX: 2, scaleY: 1 });
+    expect(result).toMatchObject({ sx: 2, sy: 1, originY: 250 });
+    expect(result.originX).toBeCloseTo(100, 9);
+  });
+
+  it("relative to the start scale", () => {
+    expect(selectionScaleOf({ ...start, scaleX: 2, scaleY: 2 }, { center: { x: 300, y: 250 }, scaleX: 3, scaleY: 3 })).toMatchObject({ sx: 1.5, sy: 1.5 });
   });
 });

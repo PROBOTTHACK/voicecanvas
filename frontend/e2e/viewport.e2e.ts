@@ -15,6 +15,7 @@ import {
   near,
   nearPt,
   oneEntry,
+  pageBox,
   renderedOk,
   select,
   setupScene,
@@ -45,10 +46,10 @@ test("resizing the window re-fits the canvas without touching the document", asy
     await page.setViewportSize(viewport);
     await sleep(400);
     let s = await snap(page);
-    const box = (await page.locator("canvas.lower-canvas").boundingBox())!;
+    const box = pageBox(s); // the page's rectangle on screen
 
     check(`${tag}: canvas re-fitted (new zoom)`, !near(s.scale, previousScale, 1e-3), `${f2(previousScale)} -> ${f2(s.scale)}`);
-    check(`${tag}: canvas stays square and inside the window`, near(box.width, box.height, 1) && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, JSON.stringify(box));
+    check(`${tag}: page stays square and inside the window`, near(box.width, box.height, 1) && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height, JSON.stringify(box));
     check(`${tag}: no history entry, no revision change, document unchanged`, s.past === before.past && s.revision === before.revision && eq(s.objects, before.objects));
     check(`${tag}: selection kept (store and Fabric)`, eq(s.selected, [R]) && eq(s.active, [R]));
     check(`${tag}: every object rendered = model`, [R, C, T, T2].every((id) => renderedOk(s, id)));

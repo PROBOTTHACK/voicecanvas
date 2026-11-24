@@ -56,6 +56,29 @@ describe("editorShortcutFor", () => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 
+  it("Ctrl/Cmd + = / − zoom (also while typing: they never type anything)", () => {
+    expect(editorShortcutFor(key("=", { ctrlKey: true }))).toBe("zoom-in");
+    expect(editorShortcutFor(key("+", { metaKey: true, shiftKey: true }))).toBe("zoom-in");
+    expect(editorShortcutFor(key("-", { ctrlKey: true }))).toBe("zoom-out");
+    expect(editorShortcutFor(key("=", { ctrlKey: true, target: { tagName: "INPUT" } as unknown as EventTarget }))).toBe("zoom-in");
+    expect(editorShortcutFor(key("=", { ctrlKey: true, altKey: true }))).toBeNull();
+  });
+
+  it("Shift+1 fits, Shift+0 is 100% (physical keys)", () => {
+    expect(editorShortcutFor(key("!", { shiftKey: true, code: "Digit1" }))).toBe("zoom-fit");
+    expect(editorShortcutFor(key(")", { shiftKey: true, code: "Digit0" }))).toBe("zoom-100");
+  });
+
+  it.each([
+    ["1 without Shift", key("1", { code: "Digit1" })],
+    ["Shift+1 in an input (types '!')", key("!", { shiftKey: true, code: "Digit1", target: { tagName: "INPUT" } as unknown as EventTarget })],
+    ["Shift+1 while editing text on the canvas", key("!", { shiftKey: true, code: "Digit1", target: { tagName: "TEXTAREA" } as unknown as EventTarget })],
+    ["Ctrl+Shift+1", key("!", { shiftKey: true, ctrlKey: true, code: "Digit1" })],
+    ["Shift+1 during IME", key("!", { shiftKey: true, code: "Digit1", isComposing: true })],
+  ])("no zoom shortcut for %s", (_name, event) => {
+    expect(editorShortcutFor(event)).toBeNull();
+  });
+
   it("Delete and Backspace delete the selection", () => {
     expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
     expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");

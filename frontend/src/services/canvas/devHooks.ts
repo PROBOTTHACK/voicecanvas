@@ -1,4 +1,4 @@
-import type { FabricCanvasAdapter, RenderedGeometry } from "./FabricCanvasAdapter";
+import type { CanvasViewport, FabricCanvasAdapter, RenderedGeometry } from "./FabricCanvasAdapter";
 
 /** Read-only diagnostics exposed in development builds only (stripped from production). */
 export interface VoiceCanvasDebugHook {
@@ -7,6 +7,10 @@ export interface VoiceCanvasDebugHook {
   activeObjectIds(): string[];
   gestureActive(): boolean;
   editingObjectId(): string | null;
+  /** Element size and view (client = doc * zoom + pan, canvas-element CSS px). */
+  view(): CanvasViewport;
+  /** Milliseconds for one synchronous full render. */
+  timeRender(): number;
   renderedGeometry(): RenderedGeometry[];
   activeControls(): string[];
 }
@@ -26,6 +30,8 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     activeObjectIds: () => adapter.activeObjectIds(),
     gestureActive: () => adapter.isGestureActive(),
     editingObjectId: () => adapter.editingObjectId(),
+    view: () => adapter.renderedView(),
+    timeRender: () => adapter.timeRender(),
     renderedGeometry: () => adapter.renderedGeometry(),
     activeControls: () => adapter.activeControls(),
   };

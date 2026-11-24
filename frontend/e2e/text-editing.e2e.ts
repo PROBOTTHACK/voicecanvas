@@ -8,10 +8,12 @@
 import { test, type Page } from "@playwright/test";
 import {
   allIdentity,
+  applyView,
   center,
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   f2,
   mouseDrag,
@@ -27,6 +29,13 @@ import {
   trackConsole,
   type Snap,
 } from "./helpers.ts";
+
+interface ZoomedView {
+  zoom: number;
+  dx: number;
+  dy: number;
+}
+const ZOOM_C: ZoomedView = { zoom: 1.75, dx: -40.5, dy: 17.25 };
 
 const editingId = (page: Page) => page.evaluate(() => window.__voicecanvasDebug__!.editingObjectId());
 
@@ -68,9 +77,10 @@ async function setLocked(page: Page, id: string, locked: boolean) {
 
 const SETTLE = 900; // text measurement after a commit
 
-async function editingSuite(page: Page, tag: string, viewport: { width: number; height: number }) {
+async function editingSuite(page: Page, tag: string, viewport: { width: number; height: number }, view?: ZoomedView) {
   await page.setViewportSize(viewport);
   const { R, T, T2 } = await setupScene(page);
+  if (view) await applyView(page, view.zoom, view.dx, view.dy);
   const original = await texts(page);
   let before: Snap;
   let s: Snap;
@@ -111,7 +121,7 @@ async function editingSuite(page: Page, tag: string, viewport: { width: number; 
   );
   s = await snap(page);
   check(`${tag}: still no entry while typing`, s.past === before.past && s.revision === before.revision);
-  await clickDoc(page, 1070, 1070); // click empty canvas: commits and deselects
+  await clickEmpty(page); // click empty canvas: commits and deselects
   await sleep(SETTLE);
   s = await snap(page);
   oneEntry(`${tag}: click outside commits (one entry, height amended into it)`, before, s, "text.update");
@@ -328,5 +338,7 @@ test("on-canvas text editing: one entry per session, model untouched while typin
   const log = trackConsole(page);
   await editingSuite(page, "zoom A", { width: 1440, height: 900 });
   await editingSuite(page, "zoom B", { width: 1100, height: 700 });
+  // Zoomed in (175%) with a fractional pan: a large window so the whole page stays in view.
+  await editingSuite(page, "zoom C (175%, panned)", { width: 2560, height: 2000 }, ZOOM_C);
   checkConsoleClean(log);
 });

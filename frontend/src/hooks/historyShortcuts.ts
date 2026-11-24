@@ -9,6 +9,8 @@ export type HistoryShortcut = "undo" | "redo";
 /** Minimal shape of a keyboard event this module reads (keeps the matcher pure/testable). */
 export interface ShortcutKeyEvent {
   key: string;
+  /** Physical key ("Digit1"), for shortcuts whose typed character depends on Shift/layout. */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;

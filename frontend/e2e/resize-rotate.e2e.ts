@@ -6,10 +6,12 @@
 import { test, type Page } from "@playwright/test";
 import {
   allIdentity,
+  applyView,
   center,
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   f2,
   handleClient,
@@ -35,9 +37,17 @@ import {
   type ClientPoint,
 } from "./helpers.ts";
 
-async function suite(page: Page, tag: string, viewport: { width: number; height: number }) {
+interface ZoomedView {
+  zoom: number;
+  dx: number;
+  dy: number;
+}
+const ZOOM_C: ZoomedView = { zoom: 1.75, dx: -40.5, dy: 17.25 };
+
+async function suite(page: Page, tag: string, viewport: { width: number; height: number }, view?: ZoomedView) {
   await page.setViewportSize(viewport);
   const { R, C, T, T2 } = await setupScene(page);
+  if (view) await applyView(page, view.zoom, view.dx, view.dy);
   let s0 = await snap(page);
   check(`${tag}: zoom`, true, `scale ${s0.scale.toFixed(3)}`);
   const z = s0.scale;
@@ -171,7 +181,7 @@ async function suite(page: Page, tag: string, viewport: { width: number; height:
 
     // Undo/redo of the rotated resize
     const after = s.objects[R];
-    await clickDoc(page, 1070, 1070); // deselect, to prove selection is restored
+    await clickEmpty(page); // deselect, to prove selection is restored
     await page.keyboard.press("Control+z");
     await sleep(150);
     s = await snap(page);
@@ -320,7 +330,7 @@ async function suite(page: Page, tag: string, viewport: { width: number; height:
     await sleep(600);
     check(`${tag}: text: revision stable after settle`, (await snap(page)).revision === rev);
 
-    await clickDoc(page, 1070, 1070);
+    await clickEmpty(page);
     await page.keyboard.press("Control+z");
     await sleep(600);
     s = await snap(page);
@@ -482,5 +492,7 @@ test("resize and rotate: anchors, text width + measured height, no-ops, Escape, 
   const log = trackConsole(page);
   await suite(page, "zoom A", { width: 1440, height: 900 });
   await suite(page, "zoom B", { width: 1100, height: 700 });
+  // Zoomed in (175%) with a fractional pan: a large window so the whole page stays in view.
+  await suite(page, "zoom C (175%, panned)", { width: 2560, height: 2000 }, ZOOM_C);
   checkConsoleClean(log);
 });

@@ -2,10 +2,18 @@ import { useEffect } from "react";
 import { deleteSelection } from "../features/commands/deleteSelection";
 import { toggleSelectedTextFormat, type TextFormatShortcut } from "../features/commands/textFormatActions";
 import { clearSelection } from "../features/selection/selection";
+import { fitToScreen, zoomStep, zoomToActualSize } from "../features/viewport/navigation";
 import { isEditableTarget } from "./editableTarget";
 import type { ShortcutKeyEvent } from "./historyShortcuts";
 
-export type EditorShortcut = "clear-selection" | "delete-selection" | `text-${TextFormatShortcut}`;
+export type EditorShortcut =
+  | "clear-selection"
+  | "delete-selection"
+  | `text-${TextFormatShortcut}`
+  | "zoom-in"
+  | "zoom-out"
+  | "zoom-fit"
+  | "zoom-100";
 
 const FORMAT_KEYS: Record<string, TextFormatShortcut> = { b: "bold", i: "italic", u: "underline" };
 const FORMAT_OF_SHORTCUT: Partial<Record<EditorShortcut, TextFormatShortcut>> = {
@@ -14,11 +22,21 @@ const FORMAT_OF_SHORTCUT: Partial<Record<EditorShortcut, TextFormatShortcut>> = 
   "text-underline": "underline",
 };
 
+const ZOOM_ACTIONS = {
+  "zoom-in": () => zoomStep(1),
+  "zoom-out": () => zoomStep(-1),
+  "zoom-fit": fitToScreen,
+  "zoom-100": zoomToActualSize,
+} as const;
+
 /**
  * Maps a keydown to a non-history editor shortcut, or null.
  * - Escape           -> clear selection
  * - Delete/Backspace -> delete the selected objects
  * - Ctrl/Cmd+B, I, U -> toggle bold, italic, underline of the selected text
+ * - Ctrl/Cmd + = / − -> zoom in / out (instead of the browser's page zoom;
+ *                       also while typing, since they never type anything)
+ * - Shift+1 / Shift+0 -> zoom to fit / 100% (physical keys, any layout)
  * Ignored: other modifier combos, text-entry/contenteditable targets (so keys
  * keep editing text fields, including on-canvas text editing), IME
  * composition, and events another control already handled (e.g. a canvas
@@ -26,7 +44,15 @@ const FORMAT_OF_SHORTCUT: Partial<Record<EditorShortcut, TextFormatShortcut>> = 
  */
 export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | null {
   if (event.defaultPrevented || event.isComposing) return null;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    if (event.key === "=" || event.key === "+") return "zoom-in";
+    if (event.key === "-" || event.key === "_") return "zoom-out";
+  }
   if (isEditableTarget(event.target)) return null;
+  if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.code === "Digit1") return "zoom-fit";
+    if (event.code === "Digit0") return "zoom-100";
+  }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
     const format = FORMAT_KEYS[event.key.toLowerCase()];
     return format ? `text-${format}` : null;
@@ -45,6 +71,11 @@ export function useEditorShortcuts(): void {
       if (shortcut === "clear-selection") clearSelection();
       if (shortcut === "delete-selection" && deleteSelection() !== null) event.preventDefault();
       // Only when text is selected; otherwise the browser keeps its default for the key.
+      if (shortcut !== null && shortcut in ZOOM_ACTIONS) {
+        event.preventDefault(); // never the browser's page zoom / typed character
+        ZOOM_ACTIONS[shortcut as keyof typeof ZOOM_ACTIONS]();
+        return;
+      }
       const format = shortcut === null ? undefined : FORMAT_OF_SHORTCUT[shortcut];
       if (format && toggleSelectedTextFormat(format) !== null) event.preventDefault();
     };

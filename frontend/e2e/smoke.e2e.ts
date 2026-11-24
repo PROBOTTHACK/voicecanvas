@@ -11,12 +11,14 @@ import {
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   handleClient,
   mouseDrag,
   near,
   oneEntry,
   openEditor,
+  pageBox,
   pixel,
   renderedOk,
   sleep,
@@ -48,8 +50,14 @@ test("smoke: create, select, recolor, move, resize, undo through the real UI", a
   });
   check("document is 1080x1080 and empty", doc.width === 1080 && doc.height === 1080 && doc.objects === 0, JSON.stringify(doc));
   check("workspace regions render", (await page.getByRole("toolbar", { name: "Tools" }).count()) === 1 && (await page.locator('aside[aria-label="Properties"]').count()) === 1 && (await page.locator("[aria-label='Layers']").count()) === 1);
-  const canvasBox = await page.locator("canvas.lower-canvas").boundingBox();
-  check("canvas element is square (1080x1080 scaled to fit)", canvasBox !== null && near(canvasBox.width, canvasBox.height, 1), JSON.stringify(canvasBox));
+  // The canvas fills the workspace; the 1080x1080 page is drawn inside it, fitted.
+  const pageRect = pageBox(s);
+  const workspace = (await page.locator("main[aria-label='Canvas workspace']").boundingBox())!;
+  check(
+    "page is square (1080x1080 scaled to fit) and inside the workspace",
+    near(pageRect.width, pageRect.height, 1) && pageRect.x >= workspace.x && pageRect.y >= workspace.y && pageRect.x + pageRect.width <= workspace.x + workspace.width && pageRect.y + pageRect.height <= workspace.y + workspace.height,
+    JSON.stringify(pageRect),
+  );
 
   // 1. Create a rectangle with the toolbar
   let before = s;
@@ -126,7 +134,7 @@ test("smoke: create, select, recolor, move, resize, undo through the real UI", a
   check("Layers lists all three", layerRows === 3);
 
   // Background is changeable (nothing selected -> Document panel)
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   before = await snap(page);
   const bgHex = page.locator("#background-hex");
   await bgHex.click();

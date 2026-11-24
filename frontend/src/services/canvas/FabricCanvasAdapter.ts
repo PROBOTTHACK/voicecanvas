@@ -1,11 +1,20 @@
-import { ActiveSelection, cache, Canvas, Rect, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
+import { ActiveSelection, cache, Rect, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
 import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
-import type { Viewport } from "../../utils/viewport";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
 import { moveDelta, resizedShapeBox, resizedTextBox, type AnchorSide } from "./gestures";
 import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
+import { PageCanvas } from "./pageCanvas";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
+
+/** The canvas element's size and the view (client = doc * zoom + pan), in CSS px. */
+export interface CanvasViewport {
+  width: number;
+  height: number;
+  zoom: number;
+  panX: number;
+  panY: number;
+}
 
 /** Which store state a reconcile rendered; measurements are tagged with it. */
 export interface RenderBasis {
@@ -164,7 +173,7 @@ const isText = (object: CanvasObject): object is TextObject => object.type === "
  */
 export class FabricCanvasAdapter {
   private readonly root: HTMLDivElement;
-  private readonly canvas: Canvas;
+  private readonly canvas: PageCanvas;
   private readonly options: FabricCanvasAdapterOptions;
   private readonly fabricById = new Map<string, FabricObject>();
   private readonly modelById = new Map<string, CanvasObject>();
@@ -173,7 +182,7 @@ export class FabricCanvasAdapter {
   private current: RenderSnapshot | null = null;
   private measurementGeneration = 0;
   private fontsChanged = false;
-  private viewport: Viewport | null = null;
+  private viewport: CanvasViewport | null = null;
   private dprQuery: MediaQueryList | null = null;
   private applyingModel = false;
   private disposed = false;
@@ -190,7 +199,7 @@ export class FabricCanvasAdapter {
     this.root.appendChild(element);
     host.appendChild(this.root);
 
-    this.canvas = new Canvas(element, {
+    this.canvas = new PageCanvas(element, {
       selection: true, // marquee + Shift+click (selectionKey) multi-selection
       selectionColor: "rgba(99, 102, 241, 0.08)",
       selectionBorderColor: SELECTION_ACCENT,
@@ -248,7 +257,7 @@ export class FabricCanvasAdapter {
     });
     this.applyingModel = true;
     try {
-      this.canvas.backgroundColor = doc.background;
+      this.canvas.page = { width: doc.width, height: doc.height, color: doc.background };
 
       const present = new Set<string>();
       for (const object of doc.objects) {
@@ -507,6 +516,34 @@ export class FabricCanvasAdapter {
   // -------------------------------------------------------------------------
   // On-canvas text editing (canvas -> model): one command per editing session
   // -------------------------------------------------------------------------
+
+  /**
+   * Pan mode (Space held, or a pan drag in progress): Fabric finds no targets,
+   * so nothing can be hovered, selected, moved or transformed, and the cursor
+   * shows a hand. The pan itself is driven from outside (`useCanvasNavigation`).
+   */
+  setPanMode(mode: "off" | "ready" | "dragging"): void {
+    if (this.disposed) return;
+    const active = mode !== "off";
+    this.canvas.skipTargetFind = active;
+    this.canvas.selection = !active;
+    const cursor = mode === "dragging" ? "grabbing" : mode === "ready" ? "grab" : "default";
+    this.canvas.defaultCursor = cursor;
+    this.canvas.setCursor(cursor);
+  }
+
+  /** Milliseconds for one synchronous full render (diagnostics: performance at high zoom/DPI). */
+  timeRender(): number {
+    const start = performance.now();
+    this.canvas.renderAll();
+    return performance.now() - start;
+  }
+
+  /** The applied view: Fabric's viewport transform and the element size (diagnostics/verification). */
+  renderedView(): CanvasViewport {
+    const [zoom, , , , panX, panY] = this.canvas.viewportTransform;
+    return { width: this.canvas.getWidth(), height: this.canvas.getHeight(), zoom, panX, panY };
+  }
 
   /** ID of the text being edited on the canvas, if any (diagnostics/verification). */
   editingObjectId(): string | null {
@@ -825,13 +862,17 @@ export class FabricCanvasAdapter {
 
   /**
    * Sizes the canvas element (CSS px; Fabric multiplies the backstore by the
-   * device pixel ratio) and sets zoom via the viewport transform only.
+   * device pixel ratio) to the workspace and sets zoom and pan via the
+   * viewport transform only (document coordinates are never scaled).
    */
-  setViewport(viewport: Viewport): void {
-    if (this.disposed || viewport.width <= 0 || viewport.height <= 0) return;
+  setViewport(viewport: CanvasViewport): void {
+    if (this.disposed || viewport.width <= 0 || viewport.height <= 0 || viewport.zoom <= 0) return;
+    const previous = this.viewport;
     this.viewport = viewport;
-    this.canvas.setDimensions({ width: viewport.width, height: viewport.height });
-    this.canvas.setViewportTransform([viewport.scale, 0, 0, viewport.scale, 0, 0]);
+    if (!previous || previous.width !== viewport.width || previous.height !== viewport.height) {
+      this.canvas.setDimensions({ width: viewport.width, height: viewport.height });
+    }
+    this.canvas.setViewportTransform([viewport.zoom, 0, 0, viewport.zoom, viewport.panX, viewport.panY]);
     this.canvas.requestRenderAll();
   }
 
@@ -865,7 +906,11 @@ export class FabricCanvasAdapter {
 
   private readonly handleDevicePixelRatioChange = (): void => {
     if (this.disposed) return;
-    if (this.viewport) this.setViewport(this.viewport);
+    if (this.viewport) {
+      // Same CSS size, new density: setDimensions re-reads devicePixelRatio for the backing store.
+      this.canvas.setDimensions({ width: this.viewport.width, height: this.viewport.height });
+      this.canvas.requestRenderAll();
+    }
     this.watchDevicePixelRatio();
   };
 }

@@ -6,6 +6,7 @@
 import { test, type Page } from "@playwright/test";
 import {
   allIdentity,
+  applyView,
   check,
   checkConsoleClean,
   eq,
@@ -28,6 +29,13 @@ import {
   type Pt,
   type Snap,
 } from "./helpers.ts";
+
+interface ZoomedView {
+  zoom: number;
+  dx: number;
+  dy: number;
+}
+const ZOOM_C: ZoomedView = { zoom: 1.75, dx: -40.5, dy: 17.25 };
 
 /** Exact (unrounded) client position of a handle. */
 const exactHandle = (s: Snap, id: string, key: string): Pt => {
@@ -72,9 +80,10 @@ async function setupGrabScene(page: Page) {
   return ids;
 }
 
-async function grabSuite(page: Page, tag: string, viewport: { width: number; height: number }) {
+async function grabSuite(page: Page, tag: string, viewport: { width: number; height: number }, view?: ZoomedView) {
   await page.setViewportSize(viewport);
   const { R, C, RR, T, TR } = await setupGrabScene(page);
+  if (view) await applyView(page, view.zoom, view.dx, view.dy);
   const s0 = await snap(page);
   const z = s0.scale;
   check(`${tag}: zoom`, true, `scale ${z.toFixed(3)}`);
@@ -261,5 +270,7 @@ test("resize grabbed off the handle centre keeps the pointer offset", async ({ p
   const log = trackConsole(page);
   await grabSuite(page, "zoom A", { width: 1440, height: 900 });
   await grabSuite(page, "zoom B", { width: 1100, height: 700 });
+  // Zoomed in (175%) with a fractional pan: a large window so the whole page stays in view.
+  await grabSuite(page, "zoom C (175%, panned)", { width: 2560, height: 2000 }, ZOOM_C);
   checkConsoleClean(log);
 });

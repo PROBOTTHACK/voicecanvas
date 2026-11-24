@@ -49,7 +49,7 @@ async function snap(page: Page): Promise<SelectionSnap> {
       upperInk: ink,
       accentPx: accent,
       textareas: document.querySelectorAll("textarea").length,
-      scale: lower.getBoundingClientRect().width / 1080,
+      scale: window.__voicecanvasDebug__!.view().zoom,
     };
   });
 }
@@ -59,8 +59,8 @@ async function toScreen(page: Page, x: number, y: number): Promise<[number, numb
   return page.evaluate(
     ([dx, dy]) => {
       const r = document.querySelector("canvas.upper-canvas")!.getBoundingClientRect();
-      const k = r.width / 1080;
-      return [r.left + dx * k, r.top + dy * k] as [number, number];
+      const { zoom: k, panX, panY } = window.__voicecanvasDebug__!.view();
+      return [r.left + panX + dx * k, r.top + panY + dy * k] as [number, number];
     },
     [x, y] as const,
   );

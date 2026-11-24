@@ -35,12 +35,13 @@ npm run lint        # oxlint
 | `delete.e2e.ts` | Delete/Backspace and the Properties button; text fields; mid-drag; pending text measurement |
 | `fill.e2e.ts` | Fill color (hex, picker, multi-selection, Mixed, locked objects); edits stay on the objects selected when typing started; background field |
 | `viewport.e2e.ts` | Window resizing re-fits the canvas without touching the document |
+| `navigation.e2e.ts` | Zoom and pan: Ctrl+wheel keeps the document point under the pointer exactly; buttons and shortcuts; wheel/Shift+wheel pan and the page-in-view limit; Space-drag and middle-drag never select/move/resize; pan cancel on blur and on release outside; shortcuts and Space don't interfere with typing; page drawing and clipping (pixels); drag, resize and caret placement at 175% panned; window resize in fit and manual mode; 2× DPI backing store and render time |
 | `appearance.e2e.ts` | Geometry fields, opacity, corner radius, stroke (add/remove, color, width, dashed/dotted), flip, Rounded rectangle tool, locking rule; dragging, resizing (opposite corner fixed, off-centre no-op) and rotating flipped objects; flipped text width |
 | `fonts.e2e.ts` | Every bundled font: chosen from the panel, its own face loads (no request to Google's font servers), rendered and re-measured; weight/italic fallbacks when switching fonts; the panel offers only what a font has |
 | `text-format.e2e.ts` | Every Typography control and Ctrl/Cmd+B/I/U: one entry each, Fabric renders the model's formatting, layout changes re-measured into the same entry; number-field editing; multi-selection, mixed text+shape, locked text; editing then formatting |
 | `text-editing.e2e.ts` | On-canvas text editing: double-click/Enter, typing and range replacement, new lines, one entry per session, emptied text deleted, locked/multi-selection, external changes cancel the session |
 
-Each spec runs its scenario at two zoom levels (window sizes), reports every named check individually (soft assertions) and fails on any console error or warning. Scenes are set up through the command dispatcher; tests only read the store and the debug hook. The one exception is marked in `fill.e2e.ts`: it locks an object directly because there is no lock command yet.
+Each spec runs its scenario at two zoom levels (window sizes) — `resize-rotate`, `resize-grab-offset` and `text-editing` also at 175% with a fractional pan — reports every named check individually (soft assertions) and fails on any console error or warning. Scenes are set up through the command dispatcher; tests only read the store and the debug hook. The one exception is marked in `fill.e2e.ts`: it locks an object directly because there is no lock command yet.
 
 ## Rule
 Never claim code is tested unless tests were actually run.

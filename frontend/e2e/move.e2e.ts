@@ -44,7 +44,7 @@ async function snap(page: Page): Promise<MoveSnap> {
       order: s.document.objects.map((o) => o.id),
       objects: Object.fromEntries(s.document.objects.map((o) => [o.id, { type: o.type, x: o.x, y: o.y, w: o.width, h: o.height, r: o.rotation }])),
       textMetrics: metrics,
-      scale: document.querySelector("canvas.lower-canvas")!.getBoundingClientRect().width / 1080,
+      scale: window.__voicecanvasDebug__!.view().zoom,
     };
   });
 }
@@ -54,8 +54,8 @@ async function toScreen(page: Page, x: number, y: number): Promise<[number, numb
   return page.evaluate(
     ([dx, dy]) => {
       const r = document.querySelector("canvas.upper-canvas")!.getBoundingClientRect();
-      const k = r.width / 1080;
-      return [Math.round(r.left + dx * k), Math.round(r.top + dy * k)] as [number, number];
+      const { zoom: k, panX, panY } = window.__voicecanvasDebug__!.view();
+      return [Math.round(r.left + panX + dx * k), Math.round(r.top + panY + dy * k)] as [number, number];
     },
     [x, y] as const,
   );

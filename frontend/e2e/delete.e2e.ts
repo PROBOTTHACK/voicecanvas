@@ -10,6 +10,7 @@ import {
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   mouseDrag,
   noEntry,
@@ -142,7 +143,7 @@ async function deleteSuite(page: Page, tag: string, viewport: { width: number; h
   await sleep(300);
 
   // 6. Backspace while typing in a text field never deletes (nothing selected -> Document panel)
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   before = await snap(page);
   const hex = page.locator("#background-hex");
   await hex.click();
@@ -214,7 +215,7 @@ async function deleteSuite(page: Page, tag: string, viewport: { width: number; h
   }
 
   // 9. Nothing selected: Delete does nothing
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   before = await snap(page);
   await page.keyboard.press("Delete");
   await sleep(150);

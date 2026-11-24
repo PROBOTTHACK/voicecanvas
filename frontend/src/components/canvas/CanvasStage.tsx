@@ -10,23 +10,24 @@ import {
 } from "../../services/canvas/canvasStoreBridge";
 import { exposeAdapterInDev } from "../../services/canvas/devHooks";
 import { FabricCanvasAdapter } from "../../services/canvas/FabricCanvasAdapter";
-import { selectDocument, useEditorStore } from "../../store/editorStore";
-import { computeViewport, zoomPercent } from "../../utils/viewport";
-
-const STAGE_PADDING = 48;
+import { setContainerSize } from "../../features/viewport/navigation";
+import { useEditorStore } from "../../store/editorStore";
+import { useViewportStore } from "../../store/viewportStore";
+import { useCanvasNavigation } from "../../hooks/canvasNavigation";
+import { ZoomControls } from "./ZoomControls";
 
 /**
  * Central workspace. Owns the Fabric adapter's lifecycle only; all rendering
- * logic lives in the adapter. One `viewport.scale` drives both the Fabric
- * zoom and the zoom label.
+ * logic lives in the adapter. The canvas fills the workspace; the page is
+ * drawn inside it at the view from the viewport store (`features/viewport`),
+ * which also drives the zoom controls. Wheel/Space/middle-button navigation:
+ * `useCanvasNavigation`.
  */
 export function CanvasStage() {
-  const document = useEditorStore(selectDocument);
   const { ref, size } = useElementSize<HTMLDivElement>();
   const hostRef = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<FabricCanvasAdapter | null>(null);
-  const viewport = computeViewport(size, document, STAGE_PADDING);
-  const { scale, width, height } = viewport;
+  useCanvasNavigation({ workspace: ref, host: hostRef, adapter: adapterRef });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -55,25 +56,29 @@ export function CanvasStage() {
     };
   }, []);
 
+  // Workspace size -> viewport store (fit mode re-fits; manual keeps zoom and center).
+  useEffect(() => setContainerSize(size), [size]);
+
+  // View -> adapter (zoom and pan via the viewport transform only).
   useEffect(() => {
-    adapterRef.current?.setViewport({ scale, width, height });
-  }, [scale, width, height]);
+    const apply = () => {
+      const { container, view } = useViewportStore.getState();
+      if (view) adapterRef.current?.setViewport({ ...container, ...view });
+    };
+    apply();
+    return useViewportStore.subscribe(apply);
+  }, []);
 
   return (
     <main
       ref={ref}
-      className="relative flex min-h-0 min-w-0 items-center justify-center overflow-hidden bg-app bg-[radial-gradient(circle,#262626_1px,transparent_1px)] bg-size-[24px_24px]"
+      className="relative min-h-0 min-w-0 overflow-hidden bg-app bg-[radial-gradient(circle,#262626_1px,transparent_1px)] bg-size-[24px_24px]"
       aria-label="Canvas workspace"
     >
-      <div
-        ref={hostRef}
-        className={`shrink-0 overflow-hidden ${width > 0 ? "shadow-[0_8px_40px_rgb(0_0_0/0.5)]" : ""}`}
-        style={{ width, height }}
-      />
+      {/* The canvas fills the workspace; the page and its shadow are drawn by the adapter. */}
+      <div ref={hostRef} className="absolute inset-0 overflow-hidden" />
 
-      <div className="absolute right-4 bottom-4 rounded-md border border-line bg-panel px-2 py-1 text-xs tabular-nums text-muted">
-        {zoomPercent(viewport)}%
-      </div>
+      <ZoomControls />
     </main>
   );
 }

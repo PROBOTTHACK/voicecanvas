@@ -11,6 +11,7 @@ import {
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   mouseDrag,
   noEntry,
@@ -263,7 +264,7 @@ async function fillSuite(page: Page, tag: string, viewport: { width: number; hei
   before = await snap(page);
   fb = await fills(page);
   await typeHex(page, "#0f0f0f", { enter: false });
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   await sleep(150);
   s = await snap(page);
   f = await fills(page);
@@ -323,7 +324,7 @@ async function fillSuite(page: Page, tag: string, viewport: { width: number; hei
   check(`${tag}: undo 2: original color`, f.model[C] === baseFills.model[C] && fillsAgree(f) && eq(s.objects, base.objects));
 
   // 11. Background field (shared ColorField) still works; Escape reverts
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   before = await snap(page);
   await typeHex(page, "#eeeeee", { selector: "#background-hex" });
   s = await snap(page);

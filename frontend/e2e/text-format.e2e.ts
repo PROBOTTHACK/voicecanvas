@@ -10,6 +10,7 @@ import {
   check,
   checkConsoleClean,
   clickDoc,
+  clickEmpty,
   eq,
   f2,
   near,
@@ -211,7 +212,7 @@ async function formatSuite(page: Page, tag: string, viewport: { width: number; h
   check(`${tag}: invalid edits and Backspace: no entries, object kept, error cleared`, s.past === before.past && s.order.includes(T) && (await page.locator("#text-size-error").count()) === 0);
 
   // Keyboard shortcuts on the selected text
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   await select(page, T);
   await step("Ctrl+B", () => page.keyboard.press("Control+b"), (x) => x.fontWeight === "700");
   await step("Ctrl+I (italic off)", () => page.keyboard.press("Control+i"), (x) => x.fontStyle === "normal");

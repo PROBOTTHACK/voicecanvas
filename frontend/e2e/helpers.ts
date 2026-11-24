@@ -108,10 +108,14 @@ export interface Snap {
   order: string[];
   objects: Record<string, Box>;
   geometry: Record<string, RenderedGeometry>;
-  /** Canvas element CSS px per document px. */
+  /** CSS px per document px (the view's zoom). */
   scale: number;
+  /** Client position of the canvas element (Fabric's handle coordinates are relative to it). */
   canvasLeft: number;
   canvasTop: number;
+  /** Client position of the document origin (page top-left): canvas element + pan. */
+  pageLeft: number;
+  pageTop: number;
 }
 
 /** READ-ONLY snapshot: store state + adapter diagnostics. */
@@ -121,6 +125,7 @@ export async function snap(page: Page): Promise<Snap> {
     const s = useEditorStore.getState();
     const hook = window.__voicecanvasDebug__!;
     const upper = document.querySelector("canvas.upper-canvas")!.getBoundingClientRect();
+    const view = hook.view();
     return {
       revision: s.documentRevision,
       past: s.history.past.length,
@@ -148,15 +153,19 @@ export async function snap(page: Page): Promise<Snap> {
         ]),
       ),
       geometry: Object.fromEntries(hook.renderedGeometry().map((g) => [g.id, g])),
-      scale: document.querySelector("canvas.lower-canvas")!.getBoundingClientRect().width / 1080,
+      scale: view.zoom,
       canvasLeft: upper.left,
       canvasTop: upper.top,
+      pageLeft: upper.left + view.panX,
+      pageTop: upper.top + view.panY,
     };
   });
 }
 
-export const toClient = (s: Snap, x: number, y: number): ClientPoint => [Math.round(s.canvasLeft + x * s.scale), Math.round(s.canvasTop + y * s.scale)];
-export const toDoc = (s: Snap, cx: number, cy: number): Pt => ({ x: (cx - s.canvasLeft) / s.scale, y: (cy - s.canvasTop) / s.scale });
+export const toClient = (s: Snap, x: number, y: number): ClientPoint => [Math.round(s.pageLeft + x * s.scale), Math.round(s.pageTop + y * s.scale)];
+export const toDoc = (s: Snap, cx: number, cy: number): Pt => ({ x: (cx - s.pageLeft) / s.scale, y: (cy - s.pageTop) / s.scale });
+/** The page's rectangle on screen (client CSS px). */
+export const pageBox = (s: Snap, doc = { width: 1080, height: 1080 }) => ({ x: s.pageLeft, y: s.pageTop, width: doc.width * s.scale, height: doc.height * s.scale });
 /** Client coords of a handle (Fabric oCoords are canvas-element CSS px). */
 export const handleClient = (s: Snap, id: string, key: string): ClientPoint => {
   const p = s.geometry[id].controlPoints[key];
@@ -168,8 +177,9 @@ export async function pixel(page: Page, x: number, y: number): Promise<number[]>
   return page.evaluate(
     ([dx, dy]) => {
       const c = document.querySelector<HTMLCanvasElement>("canvas.lower-canvas")!;
-      const k = (c.getBoundingClientRect().width / 1080) * window.devicePixelRatio;
-      return [...c.getContext("2d")!.getImageData(Math.round(dx * k), Math.round(dy * k), 1, 1).data];
+      const { zoom, panX, panY } = window.__voicecanvasDebug__!.view();
+      const dpr = window.devicePixelRatio;
+      return [...c.getContext("2d")!.getImageData(Math.round((panX + dx * zoom) * dpr), Math.round((panY + dy * zoom) * dpr), 1, 1).data];
     },
     [x, y] as const,
   );
@@ -211,9 +221,18 @@ export async function clickDoc(page: Page, x: number, y: number, modifiers: Modi
   await sleep(80);
 }
 
+/**
+ * Clicks an empty spot of the page (its top-right corner): clears the
+ * selection and blurs any focused field. Never under an overlay, at any zoom
+ * (the zoom controls sit at the workspace's bottom-right).
+ */
+export async function clickEmpty(page: Page): Promise<void> {
+  await clickDoc(page, 1070, 10);
+}
+
 /** Clears the selection (empty corner), then clicks the object's center. */
 export async function select(page: Page, id: string): Promise<void> {
-  await clickDoc(page, 1070, 1070);
+  await clickEmpty(page);
   const s = await snap(page);
   await clickDoc(page, ...center(s.objects[id]));
 }
@@ -223,7 +242,7 @@ export async function rotateBy(page: Page, id: string, degrees: number, opts: Dr
   const s = await snap(page);
   const o = s.objects[id];
   const [cx, cy] = center(o);
-  const cClient = { x: s.canvasLeft + cx * s.scale, y: s.canvasTop + cy * s.scale };
+  const cClient = { x: s.pageLeft + cx * s.scale, y: s.pageTop + cy * s.scale };
   const from = handleClient(s, id, "mtr");
   const v = { x: from[0] - cClient.x, y: from[1] - cClient.y };
   const path: ClientPoint[] = [];
@@ -297,6 +316,25 @@ export async function openEditor(page: Page): Promise<void> {
   await page.goto("/");
   await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined);
   await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Sets a manual view through the app's own navigation actions: `zoom` about
+ * the workspace center, then a pan by (dx, dy) CSS px. View only: the document
+ * and history are untouched.
+ */
+export async function applyView(page: Page, zoom: number, dx = 0, dy = 0): Promise<void> {
+  await page.evaluate(
+    async ([zoom, dx, dy]) => {
+      const nav = await import("/src/features/viewport/navigation.ts");
+      const { useViewportStore } = await import("/src/store/viewportStore.ts");
+      const { container, view } = useViewportStore.getState();
+      nav.zoomAtPoint(zoom / view!.zoom, { x: container.width / 2, y: container.height / 2 });
+      nav.panView(dx, dy);
+    },
+    [zoom, dx, dy] as const,
+  );
+  await sleep(200);
 }
 
 export interface Scene {

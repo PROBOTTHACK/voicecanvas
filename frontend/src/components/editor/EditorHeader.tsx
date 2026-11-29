@@ -17,6 +17,7 @@ import { IconButton } from "../ui/IconButton";
 import { InlineRename } from "../ui/InlineRename";
 import { toggleExportPanel, useExportPanel } from "../../features/export/exportActions";
 import { ExportPanel } from "./ExportPanel";
+import { goHome } from "../../features/app/location";
 
 const STATUS_LABELS: Record<SaveStatus, string> = {
   saved: "Saved",
@@ -39,10 +40,16 @@ export function EditorHeader() {
   return (
     <header className="relative flex h-14 items-center justify-between border-b border-line bg-panel px-4">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold">
-          V
-        </div>
-        <span className="text-sm font-semibold tracking-tight">VoiceCanvas</span>
+        <button
+          type="button"
+          onClick={goHome}
+          aria-label="Home"
+          title="Home: all your designs"
+          className="flex items-center gap-3 rounded-md pr-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold">V</span>
+          <span className="text-sm font-semibold tracking-tight">VoiceCanvas</span>
+        </button>
         <span className="h-4 w-px bg-line" aria-hidden />
         {renaming ? (
           <InlineRename initial={document.name} label="Project name" onCommit={renameProject} onDone={() => setRenaming(false)} className="w-56" />
@@ -70,7 +77,7 @@ export function EditorHeader() {
       )}
 
       <div className="relative flex items-center gap-1">
-        <IconButton icon={FilePlus2} label="New project" onClick={() => newProject()} />
+        <IconButton icon={FilePlus2} label="New project" onClick={() => void newProject()} />
         <IconButton icon={FolderOpen} label="Open project" title="Open project (Ctrl/Cmd+O)" onClick={() => void openProject()} />
         <IconButton icon={Save} label="Save project" title="Save project (Ctrl/Cmd+S; Save As: Ctrl/Cmd+Shift+S)" onClick={() => void saveProject()} />
         <span className="mx-2 h-5 w-px bg-line" aria-hidden />

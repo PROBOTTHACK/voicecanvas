@@ -329,16 +329,18 @@ export const RECT_FILL = [99, 102, 241, 255];
  * line would change. `snapping.e2e.ts` keeps the default (on).
  */
 export async function openEditor(page: Page, { snapping = false }: { snapping?: boolean } = {}): Promise<void> {
-  await page.goto("/");
-  await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined);
+  // A full page load (not a same-document hash change) on a new empty design
+  // (`#/new`, EX-16); every other draft in this browser is deleted, so each
+  // spec starts alone.
+  await page.goto("about:blank");
+  await page.goto("/#/new");
+  await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined && window.location.hash.startsWith("#/design/"));
   await page.evaluate(() => document.fonts.ready);
-  // Every spec starts from a new empty project, even after a reload in the
-  // same test (EX-11 reopens the project autosaved in this browser).
   await page.evaluate(async () => {
-    const { newProject } = await import("/src/features/persistence/projectActions.ts");
+    const { useEditorStore } = await import("/src/store/editorStore.ts");
     const { indexedDbStorage } = await import("/src/features/persistence/storage.ts");
-    newProject({ confirm: false });
-    await indexedDbStorage.clear();
+    const current = useEditorStore.getState().document.id;
+    for (const draft of await indexedDbStorage.list()) if (draft.id !== current) await indexedDbStorage.remove(draft.id);
   });
   if (!snapping) {
     await page.evaluate(async () => (await import("/src/features/tools/tools.ts")).setSnapping(false));
@@ -365,9 +367,9 @@ export async function applyView(page: Page, zoom: number, dx = 0, dy = 0): Promi
 }
 
 /**
- * Clicks the header's New project button, accepting its "Discard unsaved
- * changes?" question, and waits until the new empty project is in place
- * (accepting the dialog is asynchronous: keys pressed before that are lost).
+ * Clicks the header's New project button and waits until the new empty
+ * design is open at its own address (New no longer asks since EX-16; a stray
+ * dialog would still be accepted).
  */
 export async function newProjectFromHeader(page: Page): Promise<void> {
   page.once("dialog", (dialog) => void dialog.accept());
@@ -375,8 +377,11 @@ export async function newProjectFromHeader(page: Page): Promise<void> {
   await page.waitForFunction(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
     const s = useEditorStore.getState();
-    return s.document.objects.length === 0 && s.history.past.length === 0;
+    return s.document.objects.length === 0 && s.history.past.length === 0 && window.location.hash === `#/design/${s.document.id}`;
   });
+  // Let the address change settle: Chrome ignores a file picker opened while
+  // that navigation is still being committed (a Ctrl+O right after New).
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50)))));
 }
 
 /** Locks or unlocks an object through the real `object.set_locked` command (one history entry). */

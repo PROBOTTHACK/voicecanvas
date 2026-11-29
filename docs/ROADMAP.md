@@ -41,7 +41,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-13 | Icon library: Lucide line icons, searchable panel, recolorable vector icons: **done** | M |
 | EX-14 | Export PNG/JPG/SVG from the Export panel (PDF needs a dependency): **done** | S–M |
 | EX-15 | Page size: presets (social, print at 96 px/in, presentation, ratios), custom size, orientation swap, "Scale content to fit": **done** | M |
-| EX-16 | Home dashboard: drafts kept in this browser (thumbnails, open, rename, duplicate, delete), create a design from a size | M |
+| EX-16 | Home dashboard: drafts kept in this browser (thumbnails, open, rename, duplicate, delete), create a design from a size: **done** | M |
 | EX-17 | Multiple pages / artboards | L |
 
 **Proposed baseline before voice:** EX-1 to EX-13 — all **done** (2026-11-29; still to be confirmed as the baseline; order agreed 2026-11-29: renaming, save/reopen, images, icons). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.

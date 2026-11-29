@@ -1,22 +1,24 @@
 import { create } from "zustand";
-import { useEditorStore, selectSaveStatus } from "../../store/editorStore";
+import { useEditorStore } from "../../store/editorStore";
 import { loadDocument, markSaved } from "../commands/dispatch";
-import { createEmptyDocument } from "../document/createDocument";
+import { goToDesign } from "../app/location";
+import { createDraft, saveDraft } from "./drafts";
 import { openFile, saveFile, type ProjectFileHandle } from "./fileAccess";
 import { parseProject, projectFileName, serializeProject } from "./projectFile";
-import type { ProjectStorage } from "./storage";
 
 /*
- * Project actions: Save / Save As / Open / New, and the browser autosave.
- * Opening and New replace the document through the dispatcher's
- * `loadDocument` (not an edit: history starts fresh). The file handle (where
- * Save writes again without asking) is UI state kept here, never in the
- * document or the autosave.
+ * Project actions: Save / Save As / Open / New. Every design is a draft in
+ * this browser (EX-16), so New and Open never discard anything: the previous
+ * design stays on Home. Opening replaces the document through the
+ * dispatcher's `loadDocument` (not an edit: history starts fresh) and keeps
+ * the file's design ID, so reopening a file updates that draft. The file
+ * handle (where Save writes again without asking) is UI state kept here for
+ * the design it was picked for, never in the document or the drafts.
  */
 
-let fileHandle: ProjectFileHandle | null = null;
+let fileHandle: { documentId: string; handle: ProjectFileHandle } | null = null;
 
-/** The last Save/Open problem, shown under the header until the next success (UI state). */
+/** The last Save/Open problem, shown under the header (and on Home) until the next success (UI state). */
 export const useProjectMessage = create<{ message: string | null }>()(() => ({ message: null }));
 const report = (result: ProjectActionResult): ProjectActionResult => {
   if (result.status === "rejected") useProjectMessage.setState({ message: result.message });
@@ -31,26 +33,17 @@ export type ProjectActionResult = { status: "success" | "cancelled" } | { status
 export interface ProjectFiles {
   save: typeof saveFile;
   open: typeof openFile;
-  confirm: (message: string) => boolean;
 }
-const browserFiles: ProjectFiles = { save: saveFile, open: openFile, confirm: (message) => window.confirm(message) };
-
-export const DISCARD_MESSAGE = "Discard unsaved changes? They're kept in this browser only until you start another project.";
-
-/** True when the current project has changes that aren't in a project file. */
-export function hasUnsavedChanges(): boolean {
-  const state = useEditorStore.getState();
-  const status = selectSaveStatus(state);
-  return status === "unsaved" || (status === "never-saved" && (state.history.past.length > 0 || state.document.objects.length > 0));
-}
+const browserFiles: ProjectFiles = { save: saveFile, open: openFile };
 
 /** Ctrl/Cmd+S (writes back to the same file when possible), Ctrl/Cmd+Shift+S (always asks). */
 export async function saveProject({ as = false }: { as?: boolean } = {}, files: ProjectFiles = browserFiles): Promise<ProjectActionResult> {
   const { document } = useEditorStore.getState();
+  const current = !as && fileHandle?.documentId === document.id ? fileHandle.handle : null;
   try {
-    const outcome = await files.save(serializeProject(document), projectFileName(document.name), as ? null : fileHandle);
+    const outcome = await files.save(serializeProject(document), projectFileName(document.name), current);
     if (outcome.kind === "cancelled") return { status: "cancelled" };
-    fileHandle = outcome.handle;
+    fileHandle = outcome.handle ? { documentId: document.id, handle: outcome.handle } : null;
     // Saved exactly what was current when the save started.
     if (useEditorStore.getState().document === document) markSaved();
     return report({ status: "success" });
@@ -59,9 +52,8 @@ export async function saveProject({ as = false }: { as?: boolean } = {}, files: 
   }
 }
 
-/** Ctrl/Cmd+O: pick a project file, validate it, and replace the current project. */
+/** Ctrl/Cmd+O, Home's Open file: pick a project file, validate it, open it as a draft (same design ID). */
 export async function openProject(files: ProjectFiles = browserFiles): Promise<ProjectActionResult> {
-  if (hasUnsavedChanges() && !files.confirm(DISCARD_MESSAGE)) return { status: "cancelled" };
   let picked;
   try {
     picked = await files.open();
@@ -72,65 +64,15 @@ export async function openProject(files: ProjectFiles = browserFiles): Promise<P
   const parsed = parseProject(picked.text);
   if (!parsed.ok) return report({ status: "rejected", message: parsed.message });
   loadDocument(parsed.value, { saved: true });
-  fileHandle = picked.handle;
+  fileHandle = picked.handle ? { documentId: parsed.value.id, handle: picked.handle } : null;
+  await saveDraft(parsed.value).catch(() => {});
+  goToDesign(parsed.value.id);
   return report({ status: "success" });
 }
 
-/** New empty project (asks first when there are unsaved changes, unless `confirm` is false). */
-export function newProject({ confirm = true }: { confirm?: boolean } = {}, files: ProjectFiles = browserFiles): ProjectActionResult {
-  if (confirm && hasUnsavedChanges() && !files.confirm(DISCARD_MESSAGE)) return { status: "cancelled" };
-  loadDocument(createEmptyDocument(), { saved: false });
-  fileHandle = null;
+/** A new empty design (a new draft; the current one stays on Home). */
+export async function newProject(): Promise<ProjectActionResult> {
+  const id = await createDraft();
+  goToDesign(id);
   return report({ status: "success" });
-}
-
-/** Reopens the autosaved project (startup). A missing or unreadable autosave leaves the new empty project. */
-export async function restoreAutosave(storage: ProjectStorage): Promise<boolean> {
-  try {
-    const text = await storage.load();
-    if (text === null) return false;
-    const parsed = parseProject(text);
-    if (!parsed.ok) return false;
-    loadDocument(parsed.value, { saved: false });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export const AUTOSAVE_DELAY_MS = 800;
-
-/**
- * Keeps the browser copy current: after each document change (debounced),
- * and right away when the page is hidden. Returns a stop function.
- */
-export function startAutosave(storage: ProjectStorage, delay = AUTOSAVE_DELAY_MS): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let pending = false;
-  const flush = () => {
-    if (timer !== null) clearTimeout(timer);
-    timer = null;
-    if (!pending) return;
-    pending = false;
-    void storage.save(serializeProject(useEditorStore.getState().document)).catch(() => {
-      // Storage full or unavailable: the editor keeps working; the next change retries.
-      pending = true;
-    });
-  };
-  const unsubscribe = useEditorStore.subscribe((state, previous) => {
-    if (state.document === previous.document) return;
-    pending = true;
-    if (timer !== null) clearTimeout(timer);
-    timer = setTimeout(flush, delay);
-  });
-  const onHide = () => {
-    if (document.visibilityState === "hidden") flush();
-  };
-  const hasDom = typeof document !== "undefined";
-  if (hasDom) document.addEventListener("visibilitychange", onHide);
-  return () => {
-    flush();
-    unsubscribe();
-    if (hasDom) document.removeEventListener("visibilitychange", onHide);
-  };
 }

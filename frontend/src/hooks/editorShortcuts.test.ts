@@ -118,6 +118,17 @@ describe("editorShortcutFor", () => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 
+  it("Ctrl/Cmd+S saves, +Shift saves as, Ctrl/Cmd+O opens (also from panel fields)", () => {
+    expect(editorShortcutFor(key("s", { ctrlKey: true, code: "KeyS" }))).toBe("save");
+    expect(editorShortcutFor(key("S", { metaKey: true, shiftKey: true, code: "KeyS" }))).toBe("save-as");
+    expect(editorShortcutFor(key("o", { ctrlKey: true, code: "KeyO" }))).toBe("open");
+    expect(editorShortcutFor(key("s", { ctrlKey: true, code: "KeyS", target: { tagName: "INPUT" } as unknown as EventTarget }))).toBe("save");
+    // While typing on-canvas text: the browser's dialog is blocked, nothing is saved.
+    expect(editorShortcutFor(key("s", { ctrlKey: true, code: "KeyS", target: { tagName: "TEXTAREA" } as unknown as EventTarget }))).toBe("file-blocked");
+    expect(editorShortcutFor(key("s", { code: "KeyS" }))).toBeNull();
+    expect(editorShortcutFor(key("s", { ctrlKey: true, altKey: true, code: "KeyS" }))).toBeNull();
+  });
+
   it("Delete and Backspace delete the selection", () => {
     expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
     expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");

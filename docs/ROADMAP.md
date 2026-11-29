@@ -36,7 +36,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-8 | Groups and multi-object resize/rotate (8a multi-object resize/rotate/flip: **done**; 8b groups: **done**) | XL |
 | EX-9 | Snapping and alignment guides (page and object edges/centers, guides, toggle, Alt to skip): **done** | M |
 | EX-10 | Renaming: project name, object and layer names: **done** | S |
-| EX-11 | Save and reopen projects (schema version + migrations, local file + autosave) | M |
+| EX-11 | Save and reopen projects (schema version + migrations, local file + autosave): **done** | M |
 | EX-12 | Images from your device: Uploads panel (pick, drag-and-drop, paste); cropping as 12b | L |
 | EX-13 | Icon library: Lucide line icons, searchable panel, recolorable vector icons | M |
 | EX-14 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |

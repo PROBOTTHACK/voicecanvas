@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Download, Redo2, Undo2 } from "lucide-react";
+import { Download, FilePlus2, FolderOpen, Redo2, Save, Undo2, X } from "lucide-react";
+import { dismissProjectMessage, newProject, openProject, saveProject, useProjectMessage } from "../../features/persistence/projectActions";
 import { renameProject } from "../../features/commands/arrangeActions";
 import { redo, undo } from "../../features/commands/dispatch";
 import {
@@ -7,11 +8,19 @@ import {
   selectCanUndo,
   selectDocument,
   selectRedoLabel,
+  selectSaveStatus,
   selectUndoLabel,
+  type SaveStatus,
   useEditorStore,
 } from "../../store/editorStore";
 import { IconButton } from "../ui/IconButton";
 import { InlineRename } from "../ui/InlineRename";
+
+const STATUS_LABELS: Record<SaveStatus, string> = {
+  saved: "Saved",
+  unsaved: "Unsaved changes",
+  "never-saved": "Not saved to a file",
+};
 
 export function EditorHeader() {
   const document = useEditorStore(selectDocument);
@@ -20,9 +29,11 @@ export function EditorHeader() {
   const undoLabel = useEditorStore(selectUndoLabel);
   const redoLabel = useEditorStore(selectRedoLabel);
   const [renaming, setRenaming] = useState(false);
+  const saveStatus = useEditorStore(selectSaveStatus);
+  const problem = useProjectMessage((state) => state.message);
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-line bg-panel px-4">
+    <header className="relative flex h-14 items-center justify-between border-b border-line bg-panel px-4">
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold">
           V
@@ -41,15 +52,29 @@ export function EditorHeader() {
             {document.name}
           </button>
         )}
-        <span className="text-xs text-subtle">Not saved</span>
+        <span className="text-xs text-subtle" data-save-status={saveStatus} title="Changes are also kept in this browser.">
+          {STATUS_LABELS[saveStatus]}
+        </span>
       </div>
+      {problem && (
+        <div role="alert" className="absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-1.5 text-xs text-danger shadow-lg">
+          <span>{problem}</span>
+          <button type="button" aria-label="Dismiss" onClick={dismissProjectMessage} className="text-subtle hover:text-fg">
+            <X size={12} />
+          </button>
+        </div>
+      )}
 
       <div className="flex items-center gap-1">
+        <IconButton icon={FilePlus2} label="New project" onClick={() => newProject()} />
+        <IconButton icon={FolderOpen} label="Open project" title="Open project (Ctrl/Cmd+O)" onClick={() => void openProject()} />
+        <IconButton icon={Save} label="Save project" title="Save project (Ctrl/Cmd+S; Save As: Ctrl/Cmd+Shift+S)" onClick={() => void saveProject()} />
+        <span className="mx-2 h-5 w-px bg-line" aria-hidden />
         {/* History runs through the command dispatcher; the store only provides read-only state. */}
         <IconButton icon={Undo2} label="Undo" title={undoLabel} disabled={!canUndo} onClick={() => undo()} />
         <IconButton icon={Redo2} label="Redo" title={redoLabel} disabled={!canRedo} onClick={() => redo()} />
         <span className="mx-2 h-5 w-px bg-line" aria-hidden />
-        {/* Export ships in the persistence/export milestone. */}
+        {/* Export ships in EX-14. */}
         <button
           type="button"
           disabled

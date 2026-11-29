@@ -322,7 +322,8 @@ export const RECT_FILL = [99, 102, 241, 255];
 // ---------------------------------------------------------------------------
 
 /**
- * Opens the editor and waits for the canvas adapter and fonts. Snapping
+ * Opens the editor on a new empty project and waits for the canvas adapter
+ * and fonts. Snapping
  * (EX-9) is turned off through the app's own action unless `snapping` is
  * true: the gesture specs measure exact pointer deltas, which a nearby snap
  * line would change. `snapping.e2e.ts` keeps the default (on).
@@ -331,6 +332,14 @@ export async function openEditor(page: Page, { snapping = false }: { snapping?: 
   await page.goto("/");
   await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined);
   await page.evaluate(() => document.fonts.ready);
+  // Every spec starts from a new empty project, even after a reload in the
+  // same test (EX-11 reopens the project autosaved in this browser).
+  await page.evaluate(async () => {
+    const { newProject } = await import("/src/features/persistence/projectActions.ts");
+    const { indexedDbStorage } = await import("/src/features/persistence/storage.ts");
+    newProject({ confirm: false });
+    await indexedDbStorage.clear();
+  });
   if (!snapping) {
     await page.evaluate(async () => (await import("/src/features/tools/tools.ts")).setSnapping(false));
   }

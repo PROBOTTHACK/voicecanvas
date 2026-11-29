@@ -4,7 +4,7 @@ import { createId } from "../../utils/id";
 import { findObject } from "../document/tree";
 import { normalizeSelection } from "../selection/selection";
 import { executeCommand } from "./engine";
-import { amendEntryAfter, headOperationId, recordEntry, redoHistory, undoHistory } from "./history";
+import { amendEntryAfter, createHistory, headOperationId, recordEntry, redoHistory, undoHistory } from "./history";
 import { internalRegistry } from "./internalRegistry";
 import { parsePublicCommand, UNSUPPORTED_OPERATION_MESSAGE } from "./parseCommand";
 import { isOperationPermitted, permissionDeniedMessage } from "./permissions";
@@ -190,6 +190,32 @@ function applyHistoryStep(kind: "undo" | "redo"): HistoryActionResult {
   });
   const verb = kind === "undo" ? "Undid" : "Redid";
   return { status: "success", operationId: step.entry.operationId, message: `${verb}: ${step.entry.description}` };
+}
+
+/**
+ * Replaces the whole document (opening a project, New, restoring the
+ * autosave). Not an edit: no history entry; history, selection and the
+ * duplicate guard start fresh. `saved` says whether the document matches a
+ * project file (opened from one) or not (New, restored autosave).
+ */
+export function loadDocument(document: CanvasDocument, { saved }: { saved: boolean }): void {
+  const state = useEditorStore.getState();
+  useEditorStore.setState({
+    document,
+    documentRevision: state.documentRevision + 1,
+    selectedObjectIds: [],
+    activeGroupId: null,
+    lastCreatedObjectId: null,
+    history: createHistory(),
+    recentOperationIds: [],
+    savedHead: saved ? null : false,
+  });
+}
+
+/** Records that the current state was just saved to a file. */
+export function markSaved(): void {
+  const state = useEditorStore.getState();
+  useEditorStore.setState({ savedHead: headOperationId(state.history) });
 }
 
 /** Restores the previous document snapshot and the selection recorded before that command. */

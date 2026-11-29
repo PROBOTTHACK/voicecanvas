@@ -47,6 +47,9 @@ type CanvasObject = LeafObject | GroupObject;
 Every object may carry `name?: string`, a custom layer name (EX-10); without it the UI shows the automatic label (the type, or a text's content).
 The document is a tree (EX-8b). Every list (`objects`, a group's `children`) is in layer order, index 0 = bottom. A group's bounds are computed from its leaves; locked/hidden are inherited by everything inside. Lookups and edits go through `features/document/tree.ts` (`findObject`, `parentOf`, `flattenLeaves`, `replaceObjects`, `groupBounds`, `effectiveLocked`...). The canvas renders the leaves only, flat, in render order. Snapping (EX-9) happens in the renderer during a gesture; only the gesture's final position is committed as one ordinary command, which the engine validates like any other. See `types/document.ts` for the full field list. Future: images, SVG — don't pre-build.
 
+## Persistence (EX-11)
+`features/persistence/` (Fabric-free): `projectFile.ts` (the `.vcanvas` format, version upgrades), `validateDocument.ts` (opened files are untrusted: full schema check), `storage.ts` (`ProjectStorage`: IndexedDB in the app, memory in tests), `fileAccess.ts` (system Save/Open dialogs or download/file input) and `projectActions.ts` (Save / Save As / Open / New, autosave). A document is only ever replaced through the dispatcher's `loadDocument` (no history entry; history and selection start fresh). The cloud backend (FastAPI, PostgreSQL, R2) comes later and will reuse the same file format.
+
 ## State (Zustand)
 ```ts
 interface EditorState {

@@ -6,7 +6,8 @@ import { exitGroupOrClearSelection } from "../features/selection/selection";
 import { setTool } from "../features/tools/tools";
 import { useToolStore } from "../store/toolStore";
 import { fitToScreen, zoomStep, zoomToActualSize } from "../features/viewport/navigation";
-import { isEditableTarget } from "./editableTarget";
+import { isCanvasTextEditing, isEditableTarget } from "./editableTarget";
+import { openProject, saveProject } from "../features/persistence/projectActions";
 import type { ShortcutKeyEvent } from "./historyShortcuts";
 
 export type EditorShortcut =
@@ -25,6 +26,10 @@ export type EditorShortcut =
   | "hide"
   | "group"
   | "ungroup"
+  | "save"
+  | "save-as"
+  | "open"
+  | "file-blocked"
   | "tool-select"
   | "tool-pencil";
 
@@ -54,6 +59,8 @@ const ZOOM_ACTIONS = {
  * - Escape           -> leave the entered group (select it), else clear selection
  * - Delete/Backspace -> delete the selected objects
  * - Ctrl/Cmd+B, I, U -> toggle bold, italic, underline of the selected text
+ * - Ctrl/Cmd+S / Ctrl/Cmd+Shift+S / Ctrl/Cmd+O -> save / save as / open the
+ *   project (also from panel fields; never the browser's own dialogs)
  * - Ctrl/Cmd + = / − -> zoom in / out (instead of the browser's page zoom;
  *                       also while typing, since they never type anything)
  * - Shift+1 / Shift+0 -> zoom to fit / 100% (physical keys, any layout)
@@ -73,6 +80,13 @@ export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | nul
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     if (event.key === "=" || event.key === "+") return "zoom-in";
     if (event.key === "-" || event.key === "_") return "zoom-out";
+    if ((event.code === "KeyS" || (event.code === "KeyO" && !event.shiftKey)) && !event.altKey) {
+      // Never the browser's Save page / Open file. Not while typing on-canvas
+      // text (its edit isn't committed yet): then the key only does nothing.
+      if (isCanvasTextEditing(event.target)) return "file-blocked";
+      if (event.code === "KeyO") return "open";
+      return event.shiftKey ? "save-as" : "save";
+    }
   }
   if (isEditableTarget(event.target)) return null;
   if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -104,6 +118,12 @@ export function useEditorShortcuts(): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcutFor(event);
       if (shortcut === "clear-selection") exitGroupOrClearSelection();
+      if (shortcut === "save" || shortcut === "save-as" || shortcut === "open" || shortcut === "file-blocked") {
+        event.preventDefault();
+        if (shortcut === "save" || shortcut === "save-as") void saveProject({ as: shortcut === "save-as" });
+        if (shortcut === "open") void openProject();
+        return;
+      }
       if (shortcut === "tool-select" || shortcut === "tool-pencil") {
         // Ignored mid-gesture (a mouse button held), so a drag never changes meaning halfway.
         if (!pointerHeld) setTool(shortcut === "tool-pencil" ? "pencil" : "select");

@@ -17,6 +17,7 @@ import { ShapeSection } from "./ShapeSection";
 import { PencilSection } from "./PencilSection";
 import { selectTool, useToolStore } from "../../store/toolStore";
 import { BackgroundField } from "./BackgroundField";
+import { PageSizeField } from "./PageSizeField";
 import { NumberField } from "./NumberField";
 import { FillField } from "./FillField";
 import { TextSection } from "./TextSection";
@@ -52,7 +53,7 @@ export function PropertiesPanel() {
         <PanelSection title="Document">
           <dl className="space-y-2">
             <Field label="Name" value={document.name} />
-            <Field label="Size" value={`${document.width} × ${document.height} px`} />
+            <PageSizeField width={document.width} height={document.height} />
           </dl>
           <BackgroundField color={document.background} />
         </PanelSection>

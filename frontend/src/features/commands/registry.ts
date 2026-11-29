@@ -17,6 +17,7 @@ import {
   objectFlipHandler,
 } from "./handlers/objectAppearance";
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
+import { documentResizeHandler } from "./handlers/documentResize";
 import { groupCreateHandler, groupUngroupHandler } from "./handlers/group";
 import { documentRenameHandler, objectRenameHandler } from "./handlers/rename";
 import { assetDeleteHandler, imageCreateHandler, imageCropHandler } from "./handlers/image";
@@ -43,6 +44,7 @@ export const publicRegistry = {
   "shape.create": shapeCreateHandler,
   "text.create": textCreateHandler,
   "document.set_background": documentSetBackgroundHandler,
+  "document.resize": documentResizeHandler,
   "object.move": objectMoveHandler,
   "object.resize": objectResizeHandler,
   "object.rotate": objectRotateHandler,

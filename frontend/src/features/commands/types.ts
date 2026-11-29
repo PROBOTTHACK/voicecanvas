@@ -65,6 +65,14 @@ export type DocumentSetBackgroundCommand = {
   parameters: DocumentSetBackgroundParams;
 };
 
+/** Page size in px (whole numbers, 16–10000); content stays centered, scaled to fit when `scaleContent`. */
+export interface DocumentResizeParams {
+  width: number;
+  height: number;
+  scaleContent?: boolean;
+}
+export type DocumentResizeCommand = { operation: "document.resize"; parameters: DocumentResizeParams };
+
 export interface ObjectMoveParams {
   /** Objects to move together (relative positions are preserved). */
   objectIds: string[];
@@ -319,6 +327,7 @@ export type PublicCommand =
   | ShapeCreateCommand
   | TextCreateCommand
   | DocumentSetBackgroundCommand
+  | DocumentResizeCommand
   | ObjectMoveCommand
   | ObjectResizeCommand
   | ObjectRotateCommand

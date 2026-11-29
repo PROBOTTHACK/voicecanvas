@@ -41,6 +41,8 @@ export function hideSelection(): CommandResult | null {
   return objects.length === 0 ? null : setVisible(objects.map((object) => object.id), false);
 }
 
+/** The page size (EX-15); content stays centered, scaled to fit when `scaleContent`. */
+export const resizePage = (width: number, height: number, scaleContent: boolean) => run({ operation: "document.resize", parameters: { width, height, scaleContent } });
 export const renameProject = (name: string) => run({ operation: "document.rename", parameters: { name } });
 export const renameObject = (objectId: string, name: string) => run({ operation: "object.rename", parameters: { objectId, name } });
 export const groupObjects = (objectIds: readonly string[]) => run({ operation: "group.create", parameters: { objectIds: [...objectIds] } });

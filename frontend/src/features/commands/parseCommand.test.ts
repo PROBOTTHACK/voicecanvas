@@ -37,6 +37,7 @@ describe("registries and permissions", () => {
     expect([...PUBLIC_OPERATIONS].sort()).toEqual([
       "asset.delete",
       "document.rename",
+      "document.resize",
       "document.set_background",
       "group.create",
       "group.ungroup",

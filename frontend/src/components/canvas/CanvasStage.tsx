@@ -14,7 +14,7 @@ import {
 } from "../../services/canvas/canvasStoreBridge";
 import { exposeAdapterInDev } from "../../services/canvas/devHooks";
 import { FabricCanvasAdapter } from "../../services/canvas/FabricCanvasAdapter";
-import { setContainerSize } from "../../features/viewport/navigation";
+import { followPageSize, setContainerSize } from "../../features/viewport/navigation";
 import { useEditorStore } from "../../store/editorStore";
 import { useViewportStore } from "../../store/viewportStore";
 import { useCanvasNavigation } from "../../hooks/canvasNavigation";
@@ -85,6 +85,8 @@ export function CanvasStage() {
 
   // Workspace size -> viewport store (fit mode re-fits; manual keeps zoom and center).
   useEffect(() => setContainerSize(size), [size]);
+  // A new page size -> fit the whole page in view.
+  useEffect(() => followPageSize(), []);
 
   // View -> adapter (zoom and pan via the viewport transform only).
   useEffect(() => {

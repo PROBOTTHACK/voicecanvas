@@ -33,6 +33,18 @@ export function setContainerSize(size: Size): void {
   useViewportStore.setState({ container: next, view: clampPan(recenter(view, container, next), next, docSize()) });
 }
 
+/**
+ * Re-fits the view whenever the page size changes (resize, its undo/redo,
+ * opening another project). Returns the unsubscribe function.
+ */
+export function followPageSize(): () => void {
+  return useEditorStore.subscribe((state, previous) => {
+    const { width, height } = state.document;
+    if (width === previous.document.width && height === previous.document.height) return;
+    if (useViewportStore.getState().container.width > 0) fitToScreen();
+  });
+}
+
 /** Shift+1 / Fit button. */
 export function fitToScreen(): void {
   const { container } = useViewportStore.getState();

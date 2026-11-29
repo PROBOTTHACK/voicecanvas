@@ -1,12 +1,14 @@
 import { Crop, Group, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
 import { applyCrop, cancelCrop, resetCrop, startCrop } from "../../features/images/cropControl";
+import { updateIcons } from "../../features/icons/iconActions";
+import { ColorField } from "./ColorField";
 import { selectCroppingId, useCropStore } from "../../store/cropStore";
 import { groupObjects, lockToggleValue, setLocked, ungroupObjects } from "../../features/commands/arrangeActions";
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTitle } from "../../features/document/objectLabel";
 import { allObjects, flattenLeaves, lockedInTree } from "../../features/document/tree";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import { NO_FILL_TYPES, STROKED_TYPES, type CanvasObject, type ImageObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
+import { NO_FILL_TYPES, STROKED_TYPES, type CanvasObject, type IconObject, type ImageObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { selectionBox, setObjectPosition, setObjectRotation, setObjectSize, setSelectionPosition, setSelectionSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
@@ -39,6 +41,7 @@ export function PropertiesPanel() {
   // Lines and drawings: their color is their stroke.
   const filled = leaves.filter((object) => !(NO_FILL_TYPES as readonly string[]).includes(object.type));
   const images = leaves.filter((object): object is ImageObject => object.type === "image");
+  const icons = leaves.filter((object): object is IconObject => object.type === "icon");
   const tool = useToolStore(selectTool);
   const shapeParams = leaves.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
 
@@ -67,6 +70,7 @@ export function PropertiesPanel() {
         <SelectionProperties objects={selected} locked={locked} />
       )}
       {texts.length > 0 && <TextSection texts={texts} />}
+      {icons.length > 0 && <IconSection icons={icons} />}
       {selected.length === 1 && images.length === 1 && selected[0] === images[0] && <ImageSection image={images[0]} locked={locked} />}
       {shapeParams.length > 0 && <ShapeSection shapes={shapeParams} />}
       {filled.length > 0 && (
@@ -79,6 +83,36 @@ export function PropertiesPanel() {
       <ArrangeSection objects={selected} locked={locked} />
       <SelectionActions objects={selected} locked={locked} />
     </>
+  );
+}
+
+/** Color and line weight of the selected icons (also those in selected groups); "Mixed" when they differ. Styling: allowed when locked. */
+function IconSection({ icons }: { icons: IconObject[] }) {
+  const ids = icons.map((icon) => icon.id);
+  const color = icons.every((icon) => icon.color.toUpperCase() === icons[0].color.toUpperCase()) ? icons[0].color.toUpperCase() : null;
+  const weight = icons.every((icon) => icon.lineWeight === icons[0].lineWeight) ? icons[0].lineWeight : null;
+  return (
+    <PanelSection title={icons.length === 1 ? "Icon" : `Icons (${icons.length})`}>
+      <div className="space-y-2">
+        <ColorField
+          id="icon-color"
+          label="Color"
+          color={color}
+          subject={ids.join(",")}
+          pickerLabel={icons.length === 1 ? "Pick icon color" : `Pick color for ${icons.length} icons`}
+          onCommit={(value) => updateIcons(ids, { color: value })}
+        />
+        <NumberField
+          id="icon-weight"
+          label="Line weight"
+          subject={ids.join(",")}
+          value={weight}
+          step={0.25}
+          decimals={2}
+          onCommit={(lineWeight) => updateIcons(ids, { lineWeight })}
+        />
+      </div>
+    </PanelSection>
   );
 }
 

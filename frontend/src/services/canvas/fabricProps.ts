@@ -1,7 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
 import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
-import type { LeafObject, CircleObject, CropRect, ImageObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
+import type { LeafObject, CircleObject, CropRect, IconNode, IconObject, ImageObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -169,6 +169,23 @@ export function rectProps(rect: RectangleObject): RectFabricProps {
     height: rect.height,
     rx: rect.cornerRadius,
     ry: rect.cornerRadius,
+  };
+}
+
+export type IconShapeFabricProps = BaseProps & { width: number; height: number; nodes: IconNode[]; color: string; lineWeight: number };
+
+/** An icon: its box, drawing, color and line weight; no Fabric fill or stroke. */
+export function iconShapeProps(icon: IconObject): IconShapeFabricProps {
+  return {
+    ...baseProps(icon),
+    fill: null,
+    stroke: null,
+    strokeWidth: 0,
+    width: icon.width,
+    height: icon.height,
+    nodes: icon.nodes,
+    color: icon.color,
+    lineWeight: icon.lineWeight,
   };
 }
 

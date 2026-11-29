@@ -7,6 +7,7 @@ import { PATH_MAX_POINTS } from "../document/pathGeometry";
 import { POLYGON_SIDES, STAR_INNER_RADIUS, STAR_POINTS } from "../document/shapeGeometry";
 import { checkAsset } from "../images/assetRules";
 import { isValidCrop } from "../images/cropGeometry";
+import { checkIconNodes, LINE_WEIGHT } from "../icons/iconRules";
 
 /*
  * Validation of a document read from a project file (pure, Fabric-free). The
@@ -80,6 +81,15 @@ const LEAF_SCHEMAS: Record<string, Schema> = {
     assetId: nonEmptyId,
     // Checked against its asset after the schema.
     "crop?": (value) => isPlainObject(value) && Object.keys(value).length === 4 && ["x", "y", "width", "height"].every((key) => finite(value[key])),
+  },
+  // Icons: their look is their color and line weight; no fill, no stroke.
+  icon: {
+    ...without(LEAF_BASE, ["stroke?", "strokeWidth?", "strokeStyle?"]),
+    fill: oneOf(["transparent"]),
+    icon: text(MAX_NAME_LENGTH, 1),
+    nodes: (value) => checkIconNodes(value).ok,
+    color,
+    lineWeight: range(LINE_WEIGHT.min, LINE_WEIGHT.max),
   },
   text: {
     ...LEAF_BASE,

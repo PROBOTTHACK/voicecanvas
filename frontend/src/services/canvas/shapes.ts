@@ -1,7 +1,7 @@
 import { FabricObject, Point, util, type TPointerEvent, type Transform, Control } from "fabric";
 import type { Point as ShapePoint } from "../../features/document/shapeGeometry";
 import { drawableImage } from "./imageCache";
-import type { CropRect } from "../../types/document";
+import type { CropRect, IconNode } from "../../types/document";
 
 /*
  * Custom Fabric classes for the EX-6 shapes. Both draw inside their own
@@ -91,6 +91,82 @@ export class ImageShape extends FabricObject {
     const source = this.sourceRect();
     if (source) ctx.drawImage(image, source.x, source.y, source.width, source.height, -width / 2, -height / 2, width, height);
     else ctx.drawImage(image, -width / 2, -height / 2, width, height);
+  }
+}
+
+/** Path2D for one icon element (in the icon's 24-unit grid). */
+function iconPath(node: IconNode): Path2D {
+  const path = new Path2D();
+  switch (node.tag) {
+    case "path":
+      return new Path2D(node.d);
+    case "circle":
+      path.arc(node.cx, node.cy, node.r, 0, Math.PI * 2);
+      return path;
+    case "ellipse":
+      path.ellipse(node.cx, node.cy, node.rx, node.ry, 0, 0, Math.PI * 2);
+      return path;
+    case "rect": {
+      const rx = Math.min(node.rx ?? node.ry ?? 0, node.width / 2);
+      const ry = Math.min(node.ry ?? node.rx ?? 0, node.height / 2);
+      if (rx > 0 || ry > 0) path.roundRect(node.x, node.y, node.width, node.height, [{ x: rx, y: ry }]);
+      else path.rect(node.x, node.y, node.width, node.height);
+      return path;
+    }
+    case "line":
+      path.moveTo(node.x1, node.y1);
+      path.lineTo(node.x2, node.y2);
+      return path;
+    case "polyline":
+    case "polygon": {
+      const numbers = node.points.trim().split(/[\s,]+/).map(Number);
+      for (let i = 0; i + 1 < numbers.length; i += 2) {
+        if (i === 0) path.moveTo(numbers[i], numbers[i + 1]);
+        else path.lineTo(numbers[i], numbers[i + 1]);
+      }
+      if (node.tag === "polygon") path.closePath();
+      return path;
+    }
+  }
+}
+
+/** Parsed paths per node list (an icon keeps the same node array across renders). */
+const iconPaths = new WeakMap<readonly IconNode[], Path2D[]>();
+
+/**
+ * A library icon: its 24-unit drawing scaled to fill its width x height box
+ * (like a Rect, so the rendered box equals the model box and the transform
+ * stays the identity), stroked in its color with round caps and joins. The
+ * line weight is in grid units, so it grows with the icon. Filled dots are
+ * also filled.
+ */
+export class IconShape extends FabricObject {
+  static override type = "VCIconShape";
+  static override cacheProperties = [...FabricObject.cacheProperties, "nodes", "color", "lineWeight"];
+
+  declare nodes: IconNode[];
+  declare color: string;
+  declare lineWeight: number;
+
+  override _render(ctx: CanvasRenderingContext2D): void {
+    let paths = iconPaths.get(this.nodes);
+    if (!paths) {
+      paths = this.nodes.map(iconPath);
+      iconPaths.set(this.nodes, paths);
+    }
+    ctx.save();
+    ctx.scale(this.width / 24, this.height / 24);
+    ctx.translate(-12, -12);
+    ctx.lineWidth = this.lineWeight;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = this.color;
+    ctx.fillStyle = this.color;
+    this.nodes.forEach((node, i) => {
+      if (node.tag === "circle" && node.filled) ctx.fill(paths[i]);
+      ctx.stroke(paths[i]);
+    });
+    ctx.restore();
   }
 }
 

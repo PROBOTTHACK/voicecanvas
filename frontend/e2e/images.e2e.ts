@@ -251,7 +251,7 @@ async function imageSuite(page: Page, tag: string, viewport: { width: number; he
   const path = join(tmpdir(), `vc-images-${tag.replace(/\W/g, "")}-${Date.now()}.vcanvas`);
   await download.saveAs(path);
   const file = JSON.parse(await readFile(path, "utf8"));
-  check(`${tag}: the saved file holds the uploads`, file.version === 2 && Object.keys(file.document.assets).length === 4);
+  check(`${tag}: the saved file holds the uploads`, file.version === 3 && Object.keys(file.document.assets).length === 4);
   await sleep(1200);
   await page.reload();
   await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined);

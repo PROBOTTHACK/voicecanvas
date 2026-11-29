@@ -146,6 +146,32 @@ export interface ImageObject extends BaseCanvasObject {
   crop?: CropRect;
 }
 
+/**
+ * One element of an icon's drawing, in the icon's 24 x 24 grid (the SVG
+ * elements Lucide icons use).
+ */
+export type IconNode =
+  | { tag: "path"; d: string }
+  | { tag: "circle"; cx: number; cy: number; r: number; filled?: true }
+  | { tag: "rect"; x: number; y: number; width: number; height: number; rx?: number; ry?: number }
+  | { tag: "line"; x1: number; y1: number; x2: number; y2: number }
+  | { tag: "ellipse"; cx: number; cy: number; rx: number; ry: number }
+  | { tag: "polyline" | "polygon"; points: string };
+
+/**
+ * A line icon from the library, drawn from its stored nodes (so a project
+ * doesn't depend on the icon package's version). Its look is its color and
+ * line weight (in the 24-unit grid, so it grows with the icon); no fill.
+ */
+export interface IconObject extends BaseCanvasObject {
+  type: "icon";
+  /** Library name, e.g. "shopping-cart". */
+  icon: string;
+  nodes: IconNode[];
+  color: string;
+  lineWeight: number;
+}
+
 /** A rectangle in an image's natural pixels (top-left + size). */
 export interface CropRect {
   x: number;
@@ -161,7 +187,7 @@ export type StrokeStyle = "solid" | "dashed" | "dotted";
 export type TextAlign = "left" | "center" | "right" | "justify";
 
 /** An object with its own box: everything except a group. */
-export type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject | ImageObject;
+export type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject | ImageObject | IconObject;
 
 export type LeafObjectType = LeafObject["type"];
 
@@ -190,8 +216,8 @@ export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon",
 /** Objects whose stroke the Stroke section edits (a line's stroke is the line itself). */
 export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line", "path"] as const satisfies readonly LeafObjectType[];
 
-/** Objects without a fill: lines and drawings (their look is their stroke) and images. */
-export const NO_FILL_TYPES = ["line", "path", "image"] as const satisfies readonly LeafObjectType[];
+/** Objects without a fill: lines and drawings (their look is their stroke), images and icons. */
+export const NO_FILL_TYPES = ["line", "path", "image", "icon"] as const satisfies readonly LeafObjectType[];
 
 /** Objects whose look is only their stroke: no fill, the stroke can't be removed. */
 export const STROKE_ONLY_TYPES = ["line", "path"] as const satisfies readonly LeafObjectType[];

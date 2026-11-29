@@ -273,6 +273,26 @@ export interface ImageCropParams {
   objectId: string;
   crop: { x: number; y: number; width: number; height: number } | null;
 }
+/** Add a library icon (its drawing in the 24-unit grid); placement defaults to 20% of the page, centered. */
+export interface IconCreateParams {
+  icon: string;
+  nodes: unknown[];
+  x?: number;
+  y?: number;
+  cx?: number;
+  cy?: number;
+  size?: number;
+  color?: string;
+  rotation?: number;
+}
+/** Restyle icons (or the icons inside groups). */
+export interface IconUpdateParams {
+  objectIds: string[];
+  color?: string;
+  lineWeight?: number;
+}
+export type IconCreateCommand = { operation: "icon.create"; parameters: IconCreateParams };
+export type IconUpdateCommand = { operation: "icon.update"; parameters: IconUpdateParams };
 export type ImageCropCommand = { operation: "image.crop"; parameters: ImageCropParams };
 export type ImageCreateCommand = { operation: "image.create"; parameters: ImageCreateParams };
 export type AssetDeleteCommand = { operation: "asset.delete"; parameters: AssetDeleteParams };
@@ -327,7 +347,9 @@ export type PublicCommand =
   | ObjectRenameCommand
   | ImageCreateCommand
   | ImageCropCommand
-  | AssetDeleteCommand;
+  | AssetDeleteCommand
+  | IconCreateCommand
+  | IconUpdateCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

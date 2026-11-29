@@ -18,6 +18,7 @@ export const NOUNS: Record<CanvasObjectType, string> = {
   text: "text box",
   group: "group",
   image: "image",
+  icon: "icon",
 };
 
 /**

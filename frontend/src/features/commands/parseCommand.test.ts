@@ -40,6 +40,8 @@ describe("registries and permissions", () => {
       "document.set_background",
       "group.create",
       "group.ungroup",
+      "icon.create",
+      "icon.update",
       "image.create",
       "image.crop",
       "layer.bring_to_front",

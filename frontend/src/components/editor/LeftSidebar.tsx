@@ -3,10 +3,12 @@ import { CanvasToolbar } from "../canvas/CanvasToolbar";
 import { LayersPanel } from "../layers/LayersPanel";
 import { PanelSection } from "../ui/PanelSection";
 import { UploadsPanel } from "../uploads/UploadsPanel";
+import { IconsPanel } from "../icons/IconsPanel";
 
 const TABS = [
   { id: "layers", label: "Layers" },
   { id: "uploads", label: "Uploads" },
+  { id: "icons", label: "Icons" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -36,7 +38,7 @@ export function LeftSidebar() {
         ))}
       </div>
       <div role="tabpanel" id={`sidebar-panel-${tab}`} aria-labelledby={`sidebar-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">
-        {tab === "layers" ? <LayersPanel /> : <UploadsPanel />}
+        {tab === "layers" ? <LayersPanel /> : tab === "uploads" ? <UploadsPanel /> : <IconsPanel />}
       </div>
     </aside>
   );

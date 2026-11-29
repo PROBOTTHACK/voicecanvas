@@ -1,15 +1,19 @@
 import { useEffect, type RefObject } from "react";
 import { insertAsset, uploadFiles } from "../features/images/imageActions";
+import { insertIcon } from "../features/icons/iconActions";
 import { useViewportStore } from "../store/viewportStore";
 import { viewToDoc } from "../utils/viewport";
 import { isEditableTarget } from "./editableTarget";
 
 /** Drag data type of an Uploads thumbnail (its asset ID). */
 export const ASSET_DRAG_TYPE = "application/x-voicecanvas-asset";
+/** Drag data type of an Icons panel entry (its library name); same value as the panel's. */
+const ICON_DRAG_TYPE = "application/x-voicecanvas-icon";
 
 /**
- * Images onto the canvas: files dropped from the device (uploaded and placed
- * at the drop point), Uploads thumbnails dropped on it (inserted there), and
+ * Images and icons onto the canvas: files dropped from the device (uploaded
+ * and placed at the drop point), Uploads thumbnails and Icons panel entries
+ * dropped on it (inserted there), and
  * Ctrl/Cmd+V with an image on the clipboard (uploaded, centered). Pasting
  * into a text field is left alone.
  */
@@ -25,7 +29,7 @@ export function useImageDrop(workspace: RefObject<HTMLElement | null>): void {
     };
     const carriesImage = (event: DragEvent) => {
       const types = Array.from(event.dataTransfer?.types ?? []);
-      return types.includes(ASSET_DRAG_TYPE) || types.includes("Files");
+      return types.includes(ASSET_DRAG_TYPE) || types.includes(ICON_DRAG_TYPE) || types.includes("Files");
     };
     const onDragOver = (event: DragEvent) => {
       if (!carriesImage(event)) return;
@@ -36,6 +40,11 @@ export function useImageDrop(workspace: RefObject<HTMLElement | null>): void {
       if (!carriesImage(event) || !event.dataTransfer) return;
       event.preventDefault();
       const at = docPoint(event);
+      const iconName = event.dataTransfer.getData(ICON_DRAG_TYPE);
+      if (iconName) {
+        void insertIcon(iconName, at);
+        return;
+      }
       const assetId = event.dataTransfer.getData(ASSET_DRAG_TYPE);
       if (assetId) {
         insertAsset(assetId, at);

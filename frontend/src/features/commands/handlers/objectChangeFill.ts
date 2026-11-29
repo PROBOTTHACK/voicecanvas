@@ -16,9 +16,11 @@ export const objectChangeFillHandler: CommandHandler = {
   execute(document, params): HandlerOutcome {
     // Targets are checked first (as before): "Select an object first." wins over a missing color.
     const color = params.fill === undefined ? null : checkColor(params.fill, "The fill color");
-    // An image named directly (a group with images just skips them).
-    if (Array.isArray(params.objectIds) && params.objectIds.some((id) => typeof id === "string" && findLeaf(document, id)?.type === "image")) {
-      return { kind: "rejected", message: "Images have no fill." };
+    // An image or icon named directly (a group with them just skips them).
+    if (Array.isArray(params.objectIds)) {
+      const types = params.objectIds.map((id) => (typeof id === "string" ? findLeaf(document, id)?.type : undefined));
+      if (types.includes("image")) return { kind: "rejected", message: "Images have no fill." };
+      if (types.includes("icon")) return { kind: "rejected", message: "Icons have no fill; change their color instead." };
     }
     return patchTargets(document, params.objectIds, {
       types: ["rectangle", "circle", "triangle", "polygon", "star", "text"],

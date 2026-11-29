@@ -7,7 +7,7 @@ describe("project file", () => {
   it("save -> open gives back exactly the same document", () => {
     const doc = richDocument();
     const text = serializeProject(doc, "2026-01-02T00:00:00.000Z");
-    expect(JSON.parse(text)).toMatchObject({ format: PROJECT_FORMAT, version: 2, savedAt: "2026-01-02T00:00:00.000Z" });
+    expect(JSON.parse(text)).toMatchObject({ format: PROJECT_FORMAT, version: 3, savedAt: "2026-01-02T00:00:00.000Z" });
     const parsed = parseProject(text);
     expect(parsed.ok && parsed.value).toEqual(doc);
   });
@@ -18,7 +18,7 @@ describe("project file", () => {
     expect(parseProject("[1, 2]")).toMatchObject({ ok: false, message: "This file isn't a VoiceCanvas project." });
     expect(parseProject(JSON.stringify({ format: "other", version: 1, document: doc }))).toMatchObject({ ok: false });
     expect(parseProject(JSON.stringify({ format: PROJECT_FORMAT, version: 0, document: doc }))).toMatchObject({ ok: false });
-    expect(parseProject(JSON.stringify({ format: PROJECT_FORMAT, version: 3, document: doc }))).toEqual({
+    expect(parseProject(JSON.stringify({ format: PROJECT_FORMAT, version: 4, document: doc }))).toEqual({
       ok: false,
       message: "This project was made with a newer version of VoiceCanvas. Update the app to open it.",
     });

@@ -8,7 +8,7 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
-Sprint 1 is complete. Next is the **Editor Expansion** phase (`docs/ROADMAP.md`): finish the manual editor first; voice/AI start only after the agreed baseline. Each milestone needs explicit approval.
+Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)
@@ -70,6 +70,8 @@ npm run test:e2e     # end-to-end browser tests (Playwright, needs Chrome)
 - `docs/TESTING.md` — test strategy and edge cases
 - `docs/DESIGN_SYSTEM.md` — colors, layout, interaction design
 - `docs/DECISIONS.md` — engineering decisions log
+- `docs/VOICE_BACKEND_PLAN.md` — the voice + backend plan (V-1 to V-8)
+- `docs/HANDOFF.md` — state at the end of the manual editor phase
 
 ## First task for a fresh session
 Don't generate the app. Summarize understanding, list main components, confirm stack/constraints, explain how document model / Zustand / Fabric / command engine relate, state current stage, propose the exact first Sprint 1 milestone — then wait for the repo state or an explicit go-ahead.

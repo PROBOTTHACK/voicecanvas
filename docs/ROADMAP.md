@@ -42,9 +42,11 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-14 | Export PNG/JPG/SVG from the Export panel (PDF needs a dependency): **done** | S–M |
 | EX-15 | Page size: presets (social, print at 96 px/in, presentation, ratios), custom size, orientation swap, "Scale content to fit": **done** | M |
 | EX-16 | Home dashboard: drafts kept in this browser (thumbnails, open, rename, duplicate, delete), create a design from a size: **done** | M |
-| EX-17 | Multiple pages / artboards | L |
+| EX-17 | Multiple pages / artboards: **deferred** (the manual editor is complete without it, 2026-11-30) | L |
 
 **Proposed baseline before voice:** EX-1 to EX-13 — all **done** (2026-11-29; still to be confirmed as the baseline; order agreed 2026-11-29: renaming, save/reopen, images, icons). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.
+
+**Manual editor complete (2026-11-30):** EX-1 to EX-16, merged to `main`. Voice and the backend follow [`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md) (V-1 to V-8); state at handoff in [`HANDOFF.md`](HANDOFF.md).
 
 ## Voice first milestone
 Say "Create a red rectangle with width 350 and height 400 pixels" and see it appear. Support only a small command set first.

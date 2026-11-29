@@ -2,7 +2,7 @@
 
 A voice-first, AI-powered graphic design editor. Speak what you want; a validated command engine builds it on the canvas. Manual editing and voice share one document.
 
-> **Status:** Sprint 1 (frontend editor foundation) complete. Next: the Editor Expansion phase; voice and AI come after it (see [`docs/ROADMAP.md`](docs/ROADMAP.md)). No AI/voice/backend yet.
+> **Status:** the manual editor is complete (Sprint 1 + Editor Expansion EX-1 to EX-16). Next: voice and the FastAPI agent backend, see [`docs/VOICE_BACKEND_PLAN.md`](docs/VOICE_BACKEND_PLAN.md) and the handoff in [`docs/HANDOFF.md`](docs/HANDOFF.md). No AI/voice/backend yet.
 
 ## Quick start
 ```bash
@@ -36,7 +36,7 @@ CLAUDE.md   instructions for AI coding assistants
 ```
 
 ## Docs
-See [`docs/`](docs/): PRODUCT_SPEC, ARCHITECTURE, COMMAND_REGISTRY, SPRINT_1, ROADMAP, TESTING, DESIGN_SYSTEM, DECISIONS.
+See [`docs/`](docs/): PRODUCT_SPEC, ARCHITECTURE, COMMAND_REGISTRY, SPRINT_1, ROADMAP, TESTING, DESIGN_SYSTEM, DECISIONS, VOICE_BACKEND_PLAN, HANDOFF.
 
 ## Git workflow
-Single dev branch `feat/sprint-1-editor`, small meaningful commits (`chore:`, `feat:`, `test:`).
+`main` holds the finished manual editor. One feature branch per phase (the manual editor was `feat/sprint-1-editor`; voice comes on its own branch), small meaningful commits (`chore:`, `feat:`, `test:`).

@@ -1,7 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
 import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
-import type { LeafObject, CircleObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
+import type { LeafObject, CircleObject, ImageObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -170,6 +170,13 @@ export function rectProps(rect: RectangleObject): RectFabricProps {
     rx: rect.cornerRadius,
     ry: rect.cornerRadius,
   };
+}
+
+export type ImageShapeFabricProps = BaseProps & { width: number; height: number; assetId: string };
+
+/** An image: its box and asset; no fill and no stroke. */
+export function imageShapeProps(image: ImageObject): ImageShapeFabricProps {
+  return { ...baseProps(image), fill: null, stroke: null, strokeWidth: 0, width: image.width, height: image.height, assetId: image.assetId };
 }
 
 export type PolyShapeFabricProps = BaseProps & {

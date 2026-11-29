@@ -19,6 +19,8 @@ export interface CanvasDocument {
   height: number;
   background: string;
   objects: CanvasObject[];
+  /** Uploaded images, by asset ID (used by `ImageObject.assetId`; kept when no object uses them). */
+  assets: Record<string, ImageAsset>;
   createdAt: string;
   updatedAt: string;
 }
@@ -116,6 +118,32 @@ export interface TextObject extends BaseCanvasObject {
   letterSpacing?: number;
 }
 
+/** Image file types the editor accepts (SVG is excluded: it can carry scripts). */
+export const IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
+export type ImageMime = (typeof IMAGE_MIME_TYPES)[number];
+
+/** An uploaded image, stored in the document (and so in the project file). */
+export interface ImageAsset {
+  id: string;
+  /** File name it was uploaded as (also the default layer label). */
+  name: string;
+  mime: ImageMime;
+  /** `data:<mime>;base64,...` */
+  dataUrl: string;
+  /** Natural size in px. */
+  width: number;
+  height: number;
+}
+
+/**
+ * An uploaded image drawn into its box (stretched to fill it). Like a line,
+ * it has no fill (always "transparent") and no stroke.
+ */
+export interface ImageObject extends BaseCanvasObject {
+  type: "image";
+  assetId: string;
+}
+
 /** Stroke dash pattern; dashes and dots scale with the stroke width. */
 export type StrokeStyle = "solid" | "dashed" | "dotted";
 
@@ -123,7 +151,7 @@ export type StrokeStyle = "solid" | "dashed" | "dotted";
 export type TextAlign = "left" | "center" | "right" | "justify";
 
 /** An object with its own box: everything except a group. */
-export type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject;
+export type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject | ImageObject;
 
 export type LeafObjectType = LeafObject["type"];
 
@@ -151,6 +179,9 @@ export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon",
 
 /** Objects whose stroke the Stroke section edits (a line's stroke is the line itself). */
 export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line", "path"] as const satisfies readonly LeafObjectType[];
+
+/** Objects without a fill: lines and drawings (their look is their stroke) and images. */
+export const NO_FILL_TYPES = ["line", "path", "image"] as const satisfies readonly LeafObjectType[];
 
 /** Objects whose look is only their stroke: no fill, the stroke can't be removed. */
 export const STROKE_ONLY_TYPES = ["line", "path"] as const satisfies readonly LeafObjectType[];

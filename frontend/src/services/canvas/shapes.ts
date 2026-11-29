@@ -1,5 +1,6 @@
 import { FabricObject, Point, util, type TPointerEvent, type Transform, Control } from "fabric";
 import type { Point as ShapePoint } from "../../features/document/shapeGeometry";
+import { drawableImage } from "./imageCache";
 
 /*
  * Custom Fabric classes for the EX-6 shapes. Both draw inside their own
@@ -60,6 +61,26 @@ export class LineShape extends FabricObject {
     ctx.setLineDash(this.lineDash ?? []);
     ctx.stroke();
     ctx.restore();
+  }
+}
+
+/**
+ * An uploaded image, stretched to fill its width x height box (like a Rect,
+ * so the rendered box always equals the model box and the transform stays
+ * the identity). Drawn from the image cache; nothing is drawn until the image
+ * has decoded (the adapter re-renders when it has).
+ */
+export class ImageShape extends FabricObject {
+  static override type = "VCImageShape";
+  static override cacheProperties = [...FabricObject.cacheProperties, "assetId"];
+
+  declare assetId: string;
+
+  override _render(ctx: CanvasRenderingContext2D): void {
+    const image = drawableImage(this.assetId);
+    if (!image) return;
+    const { width, height } = this;
+    ctx.drawImage(image, -width / 2, -height / 2, width, height);
   }
 }
 

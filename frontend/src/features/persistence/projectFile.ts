@@ -10,7 +10,11 @@ import { validateDocument } from "./validateDocument";
  */
 
 export const PROJECT_FORMAT = "voicecanvas";
-export const PROJECT_VERSION = 1;
+/**
+ * File format version. 1: the first format (EX-11). 2: the design has
+ * `assets` (uploaded images, EX-12a).
+ */
+export const PROJECT_VERSION = 2;
 export const PROJECT_EXTENSION = ".vcanvas";
 export const PROJECT_MIME = "application/vnd.voicecanvas+json";
 /** Largest project file accepted (bytes of text). */
@@ -23,9 +27,16 @@ export interface ProjectFile {
   document: CanvasDocument;
 }
 
-/** Upgrades a file body from version `v` to `v + 1`. Empty until a format change needs one (EX-12). */
+/** Upgrades a file body from version `v` to `v + 1`. */
 export type Migration = (file: Record<string, unknown>) => Record<string, unknown>;
-export const MIGRATIONS: Readonly<Record<number, Migration>> = {};
+export const MIGRATIONS: Readonly<Record<number, Migration>> = {
+  // 1 -> 2: uploads arrived; a version 1 design has none.
+  1: (file) => {
+    const document = file.document;
+    if (typeof document !== "object" || document === null || Array.isArray(document)) return file;
+    return { ...file, document: { ...document, assets: {} } };
+  },
+};
 
 export function serializeProject(document: CanvasDocument, savedAt = new Date().toISOString()): string {
   const file: ProjectFile = { format: PROJECT_FORMAT, version: PROJECT_VERSION, savedAt, document };

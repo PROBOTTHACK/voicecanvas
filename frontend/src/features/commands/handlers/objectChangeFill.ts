@@ -1,3 +1,4 @@
+import { findLeaf } from "../../document/tree";
 import { patchTargets } from "../patchTargets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkColor } from "../validation";
@@ -15,6 +16,10 @@ export const objectChangeFillHandler: CommandHandler = {
   execute(document, params): HandlerOutcome {
     // Targets are checked first (as before): "Select an object first." wins over a missing color.
     const color = params.fill === undefined ? null : checkColor(params.fill, "The fill color");
+    // An image named directly (a group with images just skips them).
+    if (Array.isArray(params.objectIds) && params.objectIds.some((id) => typeof id === "string" && findLeaf(document, id)?.type === "image")) {
+      return { kind: "rejected", message: "Images have no fill." };
+    }
     return patchTargets(document, params.objectIds, {
       types: ["rectangle", "circle", "triangle", "polygon", "star", "text"],
       typeMessage: [

@@ -5,6 +5,7 @@ import { checkColor, isPlainObject, LIMITS, STROKE_STYLES, type Check } from "..
 import { DEFAULT_FONT_FAMILY, findRegisteredFont, FONT_WEIGHTS } from "../document/fonts";
 import { PATH_MAX_POINTS } from "../document/pathGeometry";
 import { POLYGON_SIDES, STAR_INNER_RADIUS, STAR_POINTS } from "../document/shapeGeometry";
+import { checkAsset } from "../images/assetRules";
 
 /*
  * Validation of a document read from a project file (pure, Fabric-free). The
@@ -71,6 +72,8 @@ const LEAF_SCHEMAS: Record<string, Schema> = {
   star: { ...LEAF_BASE, points: integerRange(STAR_POINTS.min, STAR_POINTS.max), innerRadius: range(STAR_INNER_RADIUS.min, STAR_INNER_RADIUS.max) },
   line: { ...STROKE_ONLY_BASE, stroke: color, strokeWidth: positive(LIMITS.maxStrokeWidth) },
   path: { ...STROKE_ONLY_BASE, vertices, stroke: color, strokeWidth: positive(LIMITS.maxStrokeWidth) },
+  // Images: no fill and no stroke; the asset must exist (checked after the schema).
+  image: { ...without(LEAF_BASE, ["stroke?", "strokeWidth?", "strokeStyle?"]), fill: oneOf(["transparent"]), assetId: nonEmptyId },
   text: {
     ...LEAF_BASE,
     text: text(LIMITS.maxTextLength),
@@ -102,6 +105,7 @@ const DOCUMENT_SCHEMA: Schema = {
   height: positive(LIMITS.maxDimension),
   background: color,
   objects: (value) => Array.isArray(value),
+  assets: (value) => isPlainObject(value),
   createdAt: text(100),
   updatedAt: text(100),
 };
@@ -135,6 +139,14 @@ export function validateDocument(value: unknown): Check<CanvasDocument> {
   const documentProblem = checkFields(value, DOCUMENT_SCHEMA);
   if (documentProblem) return invalid(`the design ${documentProblem}`);
 
+  // Uploads: each must be a valid image, filed under its own ID.
+  const assets = value.assets as Record<string, unknown>;
+  for (const [key, asset] of Object.entries(assets)) {
+    const checked = checkAsset(asset);
+    if (!checked.ok) return invalid(`the image "${typeof (asset as { name?: unknown })?.name === "string" ? (asset as { name: string }).name : key}" is damaged (${checked.message.replace(/\.$/, "")})`);
+    if ((asset as { id?: unknown }).id !== key) return invalid(`the image "${checked.value.name}" has a mismatched ID`);
+  }
+
   const ids = new Set<string>();
   let counter = 0;
   const readList = (list: unknown[]): Check<CanvasObject[]> => {
@@ -163,6 +175,7 @@ export function validateDocument(value: unknown): Check<CanvasDocument> {
         out.push({ ...(item as unknown as CanvasObject), children: children.value } as CanvasObject);
         continue;
       }
+      if (type === "image" && !Object.hasOwn(assets, item.assetId as string)) return invalid(`${label} uses an image that isn't in the file`);
       if (type === "text" && !findRegisteredFont(item.fontFamily as string)) {
         out.push({ ...(item as unknown as CanvasObject), fontFamily: DEFAULT_FONT_FAMILY } as CanvasObject);
         continue;

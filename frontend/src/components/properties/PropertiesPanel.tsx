@@ -4,7 +4,7 @@ import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTitle } from "../../features/document/objectLabel";
 import { allObjects, flattenLeaves, lockedInTree } from "../../features/document/tree";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
+import { NO_FILL_TYPES, STROKED_TYPES, type CanvasObject, type ImageObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { selectionBox, setObjectPosition, setObjectRotation, setObjectSize, setSelectionPosition, setSelectionSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
@@ -35,7 +35,8 @@ export function PropertiesPanel() {
   const texts = leaves.filter((object): object is TextObject => object.type === "text");
   const stroked = leaves.filter((object) => (STROKED_TYPES as readonly string[]).includes(object.type));
   // Lines and drawings: their color is their stroke.
-  const filled = leaves.filter((object) => !(STROKE_ONLY_TYPES as readonly string[]).includes(object.type));
+  const filled = leaves.filter((object) => !(NO_FILL_TYPES as readonly string[]).includes(object.type));
+  const images = leaves.filter((object): object is ImageObject => object.type === "image");
   const tool = useToolStore(selectTool);
   const shapeParams = leaves.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
 
@@ -64,6 +65,7 @@ export function PropertiesPanel() {
         <SelectionProperties objects={selected} locked={locked} />
       )}
       {texts.length > 0 && <TextSection texts={texts} />}
+      {selected.length === 1 && images.length === 1 && selected[0] === images[0] && <ImageSection image={images[0]} locked={locked} />}
       {shapeParams.length > 0 && <ShapeSection shapes={shapeParams} />}
       {filled.length > 0 && (
         <PanelSection title="Fill">
@@ -75,6 +77,30 @@ export function PropertiesPanel() {
       <ArrangeSection objects={selected} locked={locked} />
       <SelectionActions objects={selected} locked={locked} />
     </>
+  );
+}
+
+/** One selected image: its file, natural size, and a reset to that size (top-left kept, one `object.resize`). */
+function ImageSection({ image, locked }: { image: ImageObject; locked: boolean }) {
+  const asset = useEditorStore((state) => state.document.assets[image.assetId]);
+  if (!asset) return null;
+  const natural = image.width === asset.width && image.height === asset.height;
+  return (
+    <PanelSection title="Image">
+      <dl className="mb-2 space-y-1">
+        <Field label="File" value={asset.name} />
+        <Field label="Original" value={`${asset.width} × ${asset.height} px`} />
+      </dl>
+      <button
+        type="button"
+        onClick={() => setObjectSize(image.id, { width: asset.width, height: asset.height })}
+        disabled={locked || natural}
+        title={locked ? "Locked objects can't be resized." : natural ? "Already at its original size." : "Reset to the original size"}
+        className={ACTION_BUTTON}
+      >
+        <span>Original size</span>
+      </button>
+    </PanelSection>
   );
 }
 

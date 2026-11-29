@@ -17,6 +17,7 @@ export function createEmptyDocument(): CanvasDocument {
     height: DEFAULT_CANVAS_HEIGHT,
     background: DEFAULT_BACKGROUND,
     objects: [],
+    assets: {},
     createdAt: now,
     updatedAt: now,
   };

@@ -1,7 +1,7 @@
 import { Ellipse, Rect, Textbox, type Control, type FabricObject, type Transform } from "fabric";
 import type { LeafObject, PolygonObject, StarObject, TextObject, TriangleObject } from "../../types/document";
-import { centerFor, controlVisibility, ellipseProps, lineShapeProps, pathShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
-import { createLineControls, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
+import { centerFor, controlVisibility, ellipseProps, imageShapeProps, lineShapeProps, pathShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
+import { createLineControls, ImageShape, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
 import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
 import { PageCanvas } from "./pageCanvas";
 
@@ -180,6 +180,15 @@ const RENDERERS: RendererTable = {
     update: (target, object) => {
       if (!(target instanceof PathShape)) return false;
       target.set(pathShapeProps(object, LINE_HIT_PADDING));
+      target.setCoords();
+      return true;
+    },
+  },
+  image: {
+    create: (object) => configureControls(new ImageShape(imageShapeProps(object)), object),
+    update: (target, object) => {
+      if (!(target instanceof ImageShape)) return false;
+      target.set(imageShapeProps(object));
       target.setCoords();
       return true;
     },

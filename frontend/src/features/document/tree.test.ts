@@ -55,6 +55,7 @@ function doc(): CanvasDocument {
     background: "#FFFFFF",
     createdAt: "",
     updatedAt: "",
+    assets: {},
     objects: [rect("a", 0, 0), group("G1", [rect("b", 100, 100), group("G2", [rect("c", 200, 200), rect("d", 300, 300, 20, 40)])]), rect("e", 500, 500)],
   };
 }

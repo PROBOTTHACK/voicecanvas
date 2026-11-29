@@ -45,7 +45,7 @@ async function persistenceSuite(page: Page, tag: string, viewport: { width: numb
   const file = JSON.parse(await readFile(savedPath, "utf8"));
   const saved = await current(page);
   check(`${tag}: file name follows the project name`, download.suggestedFilename() === "Persist test.vcanvas", download.suggestedFilename());
-  check(`${tag}: the file holds the design (format, version, same document)`, file.format === "voicecanvas" && file.version === 1 && eq(file.document, saved.document));
+  check(`${tag}: the file holds the design (format, version, same document)`, file.format === "voicecanvas" && file.version === 2 && eq(file.document, saved.document));
   check(`${tag}: status Saved after saving`, (await status(page)) === "saved");
 
   // --- Edit -> Unsaved; undo -> Saved

@@ -245,6 +245,32 @@ export interface ObjectRenameParams {
   objectId: string;
   name: string;
 }
+/** An uploaded image as sent by the editor (the engine assigns its ID). */
+export interface ImageAssetParams {
+  name: string;
+  mime: string;
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+/** Add an image: a new upload (`asset`) or an existing one (`assetId`); placement defaults to fitted and centered. */
+export interface ImageCreateParams {
+  asset?: ImageAssetParams;
+  assetId?: string;
+  x?: number;
+  y?: number;
+  cx?: number;
+  cy?: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+}
+export interface AssetDeleteParams {
+  assetId: string;
+}
+export type ImageCreateCommand = { operation: "image.create"; parameters: ImageCreateParams };
+export type AssetDeleteCommand = { operation: "asset.delete"; parameters: AssetDeleteParams };
+
 export type DocumentRenameCommand = { operation: "document.rename"; parameters: DocumentRenameParams };
 export type ObjectRenameCommand = { operation: "object.rename"; parameters: ObjectRenameParams };
 
@@ -292,7 +318,9 @@ export type PublicCommand =
   | GroupCreateCommand
   | GroupUngroupCommand
   | DocumentRenameCommand
-  | ObjectRenameCommand;
+  | ObjectRenameCommand
+  | ImageCreateCommand
+  | AssetDeleteCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

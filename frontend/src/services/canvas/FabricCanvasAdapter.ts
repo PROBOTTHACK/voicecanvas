@@ -9,7 +9,8 @@ import { snapEdge, snapMove, SNAP_THRESHOLD_PX, type SnapGuides, type SnapLines 
 import { moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, type AnchorSide, type SelectionPose } from "./gestures";
 import { createFabricObject, enableResizeSnapping, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { PageCanvas, type ResizeSnap } from "./pageCanvas";
-import { DRAWING_HIT_TOLERANCE, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
+import { onImageLoaded, syncImages } from "./imageCache";
+import { DRAWING_HIT_TOLERANCE, ImageShape, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
 /** The canvas element's size and the view (client = doc * zoom + pan), in CSS px. */
@@ -267,6 +268,14 @@ export class FabricCanvasAdapter {
       this.canvas.on("text:editing:exited", ({ target }) => this.handleEditingExited(target)),
     );
     this.canvas.snapResize = this.snapResizePointer;
+    // An image decoded after its object was drawn: redraw (Fabric caches each object's drawing).
+    this.fabricListeners.push(
+      onImageLoaded(() => {
+        if (this.disposed) return;
+        for (const fabricObject of this.fabricById.values()) if (fabricObject instanceof ImageShape) fabricObject.set("dirty", true);
+        this.canvas.requestRenderAll();
+      }),
+    );
     // Capture phase: runs before the editor's Escape-clears-selection shortcut.
     window.addEventListener("keydown", this.handleKeyDown, true);
     this.watchDevicePixelRatio();
@@ -286,6 +295,7 @@ export class FabricCanvasAdapter {
   reconcile(doc: CanvasDocument, basis: RenderBasis): void {
     if (this.disposed) return;
     this.current = { doc, basis };
+    syncImages(doc.assets);
     const editing = this.editing;
     const leaves = this.renderModels(doc);
     if (editing && findObject(doc, editing.id) !== editing.base) {

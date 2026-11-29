@@ -19,6 +19,7 @@ import { useEditorStore } from "../../store/editorStore";
 import { useViewportStore } from "../../store/viewportStore";
 import { useCanvasNavigation } from "../../hooks/canvasNavigation";
 import { usePencil } from "../../hooks/usePencil";
+import { useImageDrop } from "../../hooks/useImageDrop";
 import { returnToSelectOnSelection } from "../../features/tools/tools";
 import { useToolStore } from "../../store/toolStore";
 import { ZoomControls } from "./ZoomControls";
@@ -36,6 +37,7 @@ export function CanvasStage() {
   const adapterRef = useRef<FabricCanvasAdapter | null>(null);
   useCanvasNavigation({ workspace: ref, host: hostRef, adapter: adapterRef });
   usePencil({ host: hostRef, adapter: adapterRef });
+  useImageDrop(ref);
 
   useEffect(() => {
     const host = hostRef.current;

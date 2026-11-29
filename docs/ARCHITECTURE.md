@@ -44,7 +44,7 @@ interface GroupObject {
 }
 type CanvasObject = LeafObject | GroupObject;
 ```
-Every object may carry `name?: string`, a custom layer name (EX-10); without it the UI shows the automatic label (the type, or a text's content).
+The document also holds `assets: Record<string, ImageAsset>` (uploaded images: name, MIME type, data URL, natural size); an `ImageObject` (a leaf) refers to one by `assetId` (EX-12a). Every object may carry `name?: string`, a custom layer name (EX-10); without it the UI shows the automatic label (the type, or a text's content).
 The document is a tree (EX-8b). Every list (`objects`, a group's `children`) is in layer order, index 0 = bottom. A group's bounds are computed from its leaves; locked/hidden are inherited by everything inside. Lookups and edits go through `features/document/tree.ts` (`findObject`, `parentOf`, `flattenLeaves`, `replaceObjects`, `groupBounds`, `effectiveLocked`...). The canvas renders the leaves only, flat, in render order. Snapping (EX-9) happens in the renderer during a gesture; only the gesture's final position is committed as one ordinary command, which the engine validates like any other. See `types/document.ts` for the full field list. Future: images, SVG — don't pre-build.
 
 ## Persistence (EX-11)

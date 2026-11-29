@@ -27,6 +27,7 @@ const doc: CanvasDocument = {
   background: "#FFFFFF",
   createdAt: "",
   updatedAt: "",
+  assets: {},
   objects: [rect("a"), group("G1", [rect("b"), group("G2", [rect("c"), rect("d")])]), rect("e")],
 };
 

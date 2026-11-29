@@ -17,6 +17,7 @@ export const NOUNS: Record<CanvasObjectType, string> = {
   path: "drawing",
   text: "text box",
   group: "group",
+  image: "image",
 };
 
 /**

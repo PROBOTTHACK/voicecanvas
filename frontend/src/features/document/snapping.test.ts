@@ -26,6 +26,7 @@ const doc = (...objects: CanvasObject[]): CanvasDocument => ({
   background: "#FFFFFF",
   createdAt: "",
   updatedAt: "",
+  assets: {},
   objects,
 });
 

@@ -10,6 +10,7 @@ const TYPE_LABELS: Record<CanvasObjectType, string> = {
   path: "Drawing",
   text: "Text",
   group: "Group",
+  image: "Image",
 };
 
 export function objectTypeLabel(type: CanvasObjectType): string {

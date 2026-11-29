@@ -35,10 +35,12 @@ describe("parsePublicCommand", () => {
 describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
     expect([...PUBLIC_OPERATIONS].sort()).toEqual([
+      "asset.delete",
       "document.rename",
       "document.set_background",
       "group.create",
       "group.ungroup",
+      "image.create",
       "layer.bring_to_front",
       "layer.move_backward",
       "layer.move_forward",

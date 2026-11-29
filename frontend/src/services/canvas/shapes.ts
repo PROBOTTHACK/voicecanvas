@@ -1,6 +1,7 @@
 import { FabricObject, Point, util, type TPointerEvent, type Transform, Control } from "fabric";
 import type { Point as ShapePoint } from "../../features/document/shapeGeometry";
 import { drawableImage } from "./imageCache";
+import type { CropRect } from "../../types/document";
 
 /*
  * Custom Fabric classes for the EX-6 shapes. Both draw inside their own
@@ -72,15 +73,40 @@ export class LineShape extends FabricObject {
  */
 export class ImageShape extends FabricObject {
   static override type = "VCImageShape";
-  static override cacheProperties = [...FabricObject.cacheProperties, "assetId"];
+  static override cacheProperties = [...FabricObject.cacheProperties, "assetId", "crop"];
 
   declare assetId: string;
+  /** The part of the original image shown (source px); null = the whole image. */
+  declare crop: CropRect | null;
+
+  /** The source rectangle to draw (the stored crop by default). */
+  protected sourceRect(): CropRect | null {
+    return this.crop;
+  }
 
   override _render(ctx: CanvasRenderingContext2D): void {
     const image = drawableImage(this.assetId);
     if (!image) return;
     const { width, height } = this;
-    ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    const source = this.sourceRect();
+    if (source) ctx.drawImage(image, source.x, source.y, source.width, source.height, -width / 2, -height / 2, width, height);
+    else ctx.drawImage(image, -width / 2, -height / 2, width, height);
+  }
+}
+
+/**
+ * The crop frame of a crop session: an image whose source rectangle follows
+ * the frame live (from `sourceFor`, which maps the frame's current box onto
+ * the original image), so the kept part shows at full strength while the
+ * frame is dragged. Never part of the document; not cached (it changes on
+ * every move).
+ */
+export class CropFrame extends ImageShape {
+  static override type = "VCCropFrame";
+  declare sourceFor: () => CropRect;
+
+  protected override sourceRect(): CropRect | null {
+    return this.sourceFor();
   }
 }
 

@@ -35,6 +35,7 @@ import {
   toClient,
   trackConsole,
   type Snap,
+  newProjectFromHeader,
 } from "./helpers.ts";
 
 const RED = [255, 0, 0, 255];
@@ -258,9 +259,7 @@ async function imageSuite(page: Page, tag: string, viewport: { width: number; he
   await sleep(500);
   s = await snap(page);
   check(`${tag}: after a reload the images are back and drawn`, eq(await images(page), finalModel) && eq(await pixel(page, s.objects[G].x + 150, s.objects[G].y + 150).then((p) => p[1] > 150), true));
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "New project", exact: true }).click();
-  await sleep(150);
+  await newProjectFromHeader(page);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Control+o")]);
   await chooser.setFiles(path);
   await sleep(600);

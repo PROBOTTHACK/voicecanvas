@@ -12,7 +12,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type Page } from "@playwright/test";
-import { check, checkConsoleClean, eq, openEditor, sleep, trackConsole } from "./helpers.ts";
+import { check, checkConsoleClean, eq, newProjectFromHeader, openEditor, sleep, trackConsole } from "./helpers.ts";
 
 const status = (page: Page) => page.locator("[data-save-status]").getAttribute("data-save-status");
 
@@ -71,9 +71,7 @@ async function persistenceSuite(page: Page, tag: string, viewport: { width: numb
   check(`${tag}: the header shows the restored project name`, (await page.locator('header button[title="Rename project"]').textContent()) === "Persist test");
 
   // --- New (confirm accepted): empty project
-  page.once("dialog", (dialog) => void dialog.accept());
-  await page.getByRole("button", { name: "New project", exact: true }).click();
-  await sleep(150);
+  await newProjectFromHeader(page);
   const fresh = await current(page);
   check(`${tag}: New starts an empty project`, fresh.document.objects.length === 0 && fresh.document.name === "Untitled design" && fresh.past === 0);
 

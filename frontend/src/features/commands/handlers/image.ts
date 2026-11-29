@@ -1,11 +1,13 @@
 import { DEFAULT_OBJECT_STATE } from "../../document/defaults";
 import { normalizeRotation } from "../../document/geometry";
-import { flattenLeaves } from "../../document/tree";
+import { findLeaf, flattenLeaves, lockedInTree, replaceObject } from "../../document/tree";
+import { boxForCrop, currentCrop, fullCrop, isFullCrop, isValidCrop } from "../../images/cropGeometry";
 import { checkAsset } from "../../images/assetRules";
 import { fitWithin, INSERT_FIT, topLeftFor } from "../../images/fitImage";
-import type { ImageAsset, ImageObject } from "../../../types/document";
+import type { CropRect, ImageAsset, ImageObject } from "../../../types/document";
+import { withoutKeys } from "../patchTargets";
 import type { CommandHandler, HandlerOutcome } from "../types";
-import { checkNumber, DIMENSION_RULE, optionalNumber, POSITION_RULE } from "../validation";
+import { checkNumber, DIMENSION_RULE, isPlainObject, LIMITS, optionalNumber, POSITION_RULE } from "../validation";
 
 /*
  * Images (EX-12a). `image.create` adds an image object, and with it a new
@@ -82,6 +84,59 @@ export const imageCreateHandler: CommandHandler = {
       targetIds: [image.id],
       message: "Added the image.",
       createdObjectId: image.id,
+    };
+  },
+};
+
+/**
+ * `image.crop { objectId, crop }`: shows `crop` (a rectangle in the original
+ * image's px) or, with `crop: null`, the whole image again. The engine
+ * computes the new box so the content both crops share stays exactly where
+ * it was (`boxForCrop`); a crop covering the whole image is stored as none.
+ * A geometric edit: rejected for locked images.
+ */
+export const imageCropHandler: CommandHandler = {
+  parameterKeys: ["objectId", "crop"],
+  execute(document, params) {
+    if (typeof params.objectId !== "string") return rejected("Select an image first.");
+    const image = findLeaf(document, params.objectId);
+    if (!image) return rejected("I couldn't find that object. Select it again.");
+    if (image.type !== "image") return rejected("Only images can be cropped.");
+    const asset = document.assets[image.assetId];
+    if (!asset) return rejected("This image's file is missing.");
+    if (params.crop === undefined) return rejected("Tell me which part of the image to keep.");
+
+    let crop: CropRect;
+    if (params.crop === null) {
+      crop = fullCrop(asset);
+    } else {
+      const raw = params.crop;
+      const shapeError = "The crop must be a rectangle (x, y, width, height).";
+      if (!isPlainObject(raw) || Object.keys(raw).some((key) => !["x", "y", "width", "height"].includes(key))) return rejected(shapeError);
+      const values = [raw.x, raw.y, raw.width, raw.height];
+      if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) return rejected(shapeError);
+      const round = (n: number) => Math.round(n * 100) / 100;
+      crop = { x: round(raw.x as number), y: round(raw.y as number), width: round(raw.width as number), height: round(raw.height as number) };
+      if (!isValidCrop(crop, asset)) return rejected("The crop must stay inside the image and keep at least 1 px each way.");
+    }
+    if (lockedInTree(document, image)) return rejected("That object is locked.");
+
+    const before = currentCrop(image, asset);
+    if (before.x === crop.x && before.y === crop.y && before.width === crop.width && before.height === crop.height) {
+      return { kind: "skipped", targetIds: [image.id], message: params.crop === null ? "The image isn't cropped." : "Nothing changed." };
+    }
+    const box = boxForCrop(image, asset, crop);
+    if (box.width <= 0 || box.height <= 0 || box.width > LIMITS.maxDimension || box.height > LIMITS.maxDimension) {
+      return rejected(`That crop would make the image too large (limit ${LIMITS.maxDimension} px).`);
+    }
+    if (Math.abs(box.x) > LIMITS.maxCoordinate || Math.abs(box.y) > LIMITS.maxCoordinate) return rejected("That crop would move the image too far off the canvas.");
+    const full = isFullCrop(crop, asset);
+    const next: ImageObject = full ? { ...withoutKeys(image, ["crop"]), ...box } : { ...image, ...box, crop };
+    return {
+      kind: "applied",
+      document: replaceObject(document, image.id, next),
+      targetIds: [image.id],
+      message: full ? "Reset the crop." : "Cropped the image.",
     };
   },
 };

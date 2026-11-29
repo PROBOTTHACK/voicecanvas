@@ -10,6 +10,7 @@ import { moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, type Anch
 import { createFabricObject, enableResizeSnapping, layoutTextbox, updateFabricObject } from "./objectMapping";
 import { PageCanvas, type ResizeSnap } from "./pageCanvas";
 import { onImageLoaded, syncImages } from "./imageCache";
+import { CropSession } from "./cropSession";
 import { DRAWING_HIT_TOLERANCE, ImageShape, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
@@ -57,6 +58,8 @@ export interface FabricCanvasAdapterOptions {
    * the moving box (model bounds, document px). Null = no snapping.
    */
   snapContextFor?: (leafIds: string[]) => { lines: SnapLines; bounds: Bounds } | null;
+  /** Crop mode started (the image's ID) or ended (null). UI state only. */
+  onCropChanged?: (objectId: string | null) => void;
   /**
    * Called once per completed canvas interaction (deferred to a microtask,
    * outside Fabric's event handling) with the document command it produced:
@@ -191,6 +194,10 @@ interface RenderSnapshot {
   basis: RenderBasis;
 }
 
+/** A form field the user types into (crop keys don't act there). */
+const isTextField = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "SELECT" || (target.tagName === "TEXTAREA" && !target.closest(".canvas-container")));
+
 const isText = (object: LeafObject): object is TextObject => object.type === "text";
 
 /**
@@ -222,6 +229,8 @@ export class FabricCanvasAdapter {
   private disposed = false;
   private gesture: Gesture | null = null;
   private editing: TextEditSession | null = null;
+  /** On-canvas cropping in progress (EX-12b), or null. */
+  private crop: CropSession | null = null;
   private panMode: "off" | "ready" | "dragging" = "off";
   private drawMode = false;
   private readonly fabricListeners: (() => void)[] = [];
@@ -260,8 +269,17 @@ export class FabricCanvasAdapter {
       this.canvas.on("mouse:up", () => {
         this.gesture = null; // click without movement: no object:modified, nothing to commit
         this.setGuides(NO_GUIDES);
+        this.canvas.uniformScaling = true; // a crop frame's free corners last one gesture
       }),
-      this.canvas.on("object:moving", ({ target, e, transform }) => this.snapMoving(target, e, transform.original)),
+      this.canvas.on("object:moving", ({ target, e, transform }) => {
+        if (this.crop && target === this.crop.frame) this.crop.clampMove();
+        else this.snapMoving(target, e, transform.original);
+      }),
+      this.canvas.on("object:modified", ({ target }) => {
+        if (!this.crop || target !== this.crop.frame) return;
+        this.crop.settle();
+        this.canvas.requestRenderAll();
+      }),
       this.canvas.on("mouse:down:before", ({ e }) => this.handlePointerDown(e)),
       this.canvas.on("mouse:dblclick", ({ target, e }) => this.handleDoubleClick(target, e)),
       this.canvas.on("text:changed", ({ target }) => this.handleTextChanged(target)),
@@ -297,6 +315,7 @@ export class FabricCanvasAdapter {
     this.current = { doc, basis };
     syncImages(doc.assets);
     const editing = this.editing;
+    if (this.crop && findObject(doc, this.crop.image.id) !== this.crop.image) this.cancelCrop();
     const leaves = this.renderModels(doc);
     if (editing && findObject(doc, editing.id) !== editing.base) {
       // The text being edited was changed or removed elsewhere (undo, redo,
@@ -412,6 +431,11 @@ export class FabricCanvasAdapter {
    */
   applySelection(ids: readonly string[]): void {
     if (this.disposed) return;
+    if (this.crop) {
+      // While cropping, the frame stands for the image's selection.
+      if (ids.length === 1 && ids[0] === this.crop.image.id) return;
+      this.applyCrop();
+    }
     // Hidden objects are never selectable (the store never selects them either).
     const wanted = this.renderedObjectIds().filter((id) => ids.includes(id) && this.modelById.get(id)?.visible !== false);
     if (sameIds(this.activeObjectIds(), wanted)) return;
@@ -438,6 +462,10 @@ export class FabricCanvasAdapter {
     const active = this.canvas.getActiveObject();
     if (active instanceof ActiveSelection) this.configureGroupSelection(active, this.activeObjectIds());
     if (this.applyingModel || this.disposed) return;
+    if (this.crop) {
+      if (this.canvas.getActiveObject() === this.crop.frame) return; // still cropping
+      this.applyCrop(); // a click elsewhere applies the crop, then selects as usual
+    }
     const shown = this.options.onSelectionChanged?.(this.activeObjectIds());
     if (shown) this.applySelection(shown);
   };
@@ -530,6 +558,8 @@ export class FabricCanvasAdapter {
 
   private beginGesture(target: FabricObject): void {
     if (this.applyingModel || this.disposed) return;
+    // Crop frame: corners move freely, Shift keeps the frame's proportions.
+    this.canvas.uniformScaling = !(this.crop && target === this.crop.frame);
     this.gesture = {
       ids: this.idsOfTarget(target),
       startHead: this.current?.basis.sourceOperationId ?? null,
@@ -669,6 +699,92 @@ export class FabricCanvasAdapter {
   }
 
   // -------------------------------------------------------------------------
+  // Cropping (EX-12b): one session at a time, one \`image.crop\` when applied
+  // -------------------------------------------------------------------------
+
+  /** Starts cropping the image `id` (selected or not). False when it can't be cropped now. */
+  startCrop(id: string): boolean {
+    if (this.disposed || this.editing || this.gesture || this.crop) return false;
+    const doc = this.current?.doc;
+    const model = doc ? findObject(doc, id) : undefined;
+    const rendered = this.modelById.get(id);
+    const target = this.fabricById.get(id);
+    if (!doc || !model || model.type !== "image" || !rendered || rendered.locked || !rendered.visible || !target) return false;
+    const asset = doc.assets[model.assetId];
+    if (!asset) return false;
+    this.applyingModel = true;
+    try {
+      this.canvas.discardActiveObject();
+      this.crop = new CropSession(this.canvas, model, asset, target);
+      this.crop.open();
+    } finally {
+      this.applyingModel = false;
+    }
+    this.canvas.requestRenderAll();
+    this.options.onCropChanged?.(id);
+    return true;
+  }
+
+  /** Ends cropping without changes. */
+  cancelCrop(): void {
+    const session = this.endCrop();
+    if (session) this.canvas.requestRenderAll();
+  }
+
+  /** Ends cropping and commits the crop (one \`image.crop\`, in a microtask like every canvas edit). */
+  applyCrop(): void {
+    const session = this.crop;
+    if (!session) return;
+    const crop = session.crop("resize");
+    this.endCrop();
+    this.canvas.requestRenderAll();
+    const id = session.image.id;
+    queueMicrotask(() => {
+      if (this.disposed) return;
+      const status = this.options.onGestureCommitted?.({ operation: "image.crop", parameters: { objectId: id, crop } });
+      if (status !== "success") this.reapplyModel([id]);
+    });
+  }
+
+  private endCrop(): CropSession | null {
+    const session = this.crop;
+    if (!session) return null;
+    this.crop = null;
+    this.applyingModel = true;
+    try {
+      this.canvas.discardActiveObject();
+      session.close();
+      const target = this.fabricById.get(session.image.id);
+      if (target) this.canvas.setActiveObject(target);
+    } finally {
+      this.applyingModel = false;
+      this.canvas.uniformScaling = true;
+    }
+    this.options.onCropChanged?.(null);
+    return session;
+  }
+
+  /** The crop session (diagnostics). */
+  cropSession(): { objectId: string; crop: { x: number; y: number; width: number; height: number }; frame: { cx: number; cy: number; width: number; height: number; angle: number } } | null {
+    const session = this.crop;
+    if (!session) return null;
+    const center = session.frame.getCenterPoint();
+    return {
+      objectId: session.image.id,
+      crop: session.crop("resize"),
+      frame: { cx: center.x, cy: center.y, width: session.frame.width * session.frame.scaleX, height: session.frame.height * session.frame.scaleY, angle: session.frame.angle },
+    };
+  }
+
+  /** Client point of a crop frame handle (diagnostics: tests drag the real handles). */
+  cropHandlePoints(): Record<string, { x: number; y: number }> | null {
+    const frame = this.crop?.frame;
+    if (!frame) return null;
+    frame.setCoords();
+    return Object.fromEntries(Object.entries(frame.oCoords).map(([key, point]) => [key, { x: point.x, y: point.y }]));
+  }
+
+  // -------------------------------------------------------------------------
   // Snapping (during a gesture; only the final position is committed)
   // -------------------------------------------------------------------------
 
@@ -788,6 +904,12 @@ export class FabricCanvasAdapter {
    */
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (this.disposed) return;
+    if (this.crop && (event.key === "Enter" || event.key === "Escape") && !isTextField(event.target)) {
+      event.preventDefault();
+      if (event.key === "Enter") this.applyCrop();
+      else this.cancelCrop();
+      return;
+    }
     if (event.key === "Enter") {
       this.handleEnterKey(event);
       return;
@@ -912,6 +1034,7 @@ export class FabricCanvasAdapter {
     const leafId = leaf ? this.idOf(leaf) : null;
     if (leafId !== null && this.options.onEnterGroup?.(leafId)) return;
     if (this.canvas.getActiveObject() !== target) return;
+    if (target instanceof ImageShape && leafId !== null && this.startCrop(leafId)) return;
     const text = this.editableText(target);
     // Fabric's own double-click handler runs next and selects the word under the pointer.
     if (text) this.startEditing(text.id, text.textbox, text.model, e);
@@ -1250,6 +1373,7 @@ export class FabricCanvasAdapter {
     this.disposed = true;
     this.measurementGeneration += 1; // invalidate any pending measurement
     this.cancelEditing(); // unmounting mid-edit commits nothing
+    this.cancelCrop(); // likewise for a crop in progress
     document.fonts.removeEventListener("loadingdone", this.handleFontsLoaded);
     window.removeEventListener("keydown", this.handleKeyDown, true);
     for (const dispose of this.fabricListeners.splice(0)) dispose();

@@ -1,4 +1,6 @@
-import { Group, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
+import { Crop, Group, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
+import { applyCrop, cancelCrop, resetCrop, startCrop } from "../../features/images/cropControl";
+import { selectCroppingId, useCropStore } from "../../store/cropStore";
 import { groupObjects, lockToggleValue, setLocked, ungroupObjects } from "../../features/commands/arrangeActions";
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTitle } from "../../features/document/objectLabel";
@@ -83,17 +85,52 @@ export function PropertiesPanel() {
 /** One selected image: its file, natural size, and a reset to that size (top-left kept, one `object.resize`). */
 function ImageSection({ image, locked }: { image: ImageObject; locked: boolean }) {
   const asset = useEditorStore((state) => state.document.assets[image.assetId]);
+  const cropping = useCropStore(selectCroppingId) === image.id;
   if (!asset) return null;
-  const natural = image.width === asset.width && image.height === asset.height;
+  const crop = image.crop;
+  const natural = crop ? image.width === crop.width && image.height === crop.height : image.width === asset.width && image.height === asset.height;
+  if (cropping) {
+    return (
+      <PanelSection title="Crop">
+        <p className="mb-2 text-xs leading-snug text-muted">Drag the handles to crop; Shift keeps proportions. Enter applies, Escape cancels.</p>
+        <div className="flex gap-2">
+          <button type="button" onClick={() => applyCrop()} className={`${ACTION_BUTTON} justify-center bg-accent! text-fg!`}>
+            Done
+          </button>
+          <button type="button" onClick={() => cancelCrop()} className={`${ACTION_BUTTON} justify-center`}>
+            Cancel
+          </button>
+        </div>
+      </PanelSection>
+    );
+  }
   return (
     <PanelSection title="Image">
       <dl className="mb-2 space-y-1">
         <Field label="File" value={asset.name} />
         <Field label="Original" value={`${asset.width} × ${asset.height} px`} />
+        {crop && <Field label="Cropped to" value={`${round(crop.width)} × ${round(crop.height)} px`} />}
       </dl>
+      <div className="mb-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => startCrop(image.id)}
+          disabled={locked}
+          title={locked ? "Locked objects can't be cropped." : "Crop (or double-click the image)"}
+          className={ACTION_BUTTON}
+        >
+          <Crop size={14} strokeWidth={1.75} />
+          <span>Crop</span>
+        </button>
+        {crop && (
+          <button type="button" onClick={() => resetCrop(image.id)} disabled={locked} title={locked ? "Locked objects can't be cropped." : "Show the whole image again"} className={ACTION_BUTTON}>
+            <span>Reset crop</span>
+          </button>
+        )}
+      </div>
       <button
         type="button"
-        onClick={() => setObjectSize(image.id, { width: asset.width, height: asset.height })}
+        onClick={() => setObjectSize(image.id, crop ? { width: crop.width, height: crop.height } : { width: asset.width, height: asset.height })}
         disabled={locked || natural}
         title={locked ? "Locked objects can't be resized." : natural ? "Already at its original size." : "Reset to the original size"}
         className={ACTION_BUTTON}

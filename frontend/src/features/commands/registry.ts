@@ -19,7 +19,7 @@ import {
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
 import { groupCreateHandler, groupUngroupHandler } from "./handlers/group";
 import { documentRenameHandler, objectRenameHandler } from "./handlers/rename";
-import { assetDeleteHandler, imageCreateHandler } from "./handlers/image";
+import { assetDeleteHandler, imageCreateHandler, imageCropHandler } from "./handlers/image";
 import { objectChangeFillHandler } from "./handlers/objectChangeFill";
 import { objectDeleteHandler } from "./handlers/objectDelete";
 import { objectMoveHandler } from "./handlers/objectMove";
@@ -72,6 +72,7 @@ export const publicRegistry = {
   "document.rename": documentRenameHandler,
   "object.rename": objectRenameHandler,
   "image.create": imageCreateHandler,
+  "image.crop": imageCropHandler,
   "asset.delete": assetDeleteHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 

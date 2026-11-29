@@ -142,6 +142,16 @@ export interface ImageAsset {
 export interface ImageObject extends BaseCanvasObject {
   type: "image";
   assetId: string;
+  /** The visible part of the original image, in its natural px (absent = the whole image). */
+  crop?: CropRect;
+}
+
+/** A rectangle in an image's natural pixels (top-left + size). */
+export interface CropRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 /** Stroke dash pattern; dashes and dots scale with the stroke width. */

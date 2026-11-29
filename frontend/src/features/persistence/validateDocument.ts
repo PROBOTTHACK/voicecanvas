@@ -1,4 +1,4 @@
-import type { CanvasDocument, CanvasObject } from "../../types/document";
+import type { CanvasDocument, CanvasObject, CropRect, ImageAsset } from "../../types/document";
 import { MAX_NAME_LENGTH } from "../commands/handlers/rename";
 import { TEXT_ALIGNS } from "../commands/textFormatRules";
 import { checkColor, isPlainObject, LIMITS, STROKE_STYLES, type Check } from "../commands/validation";
@@ -6,6 +6,7 @@ import { DEFAULT_FONT_FAMILY, findRegisteredFont, FONT_WEIGHTS } from "../docume
 import { PATH_MAX_POINTS } from "../document/pathGeometry";
 import { POLYGON_SIDES, STAR_INNER_RADIUS, STAR_POINTS } from "../document/shapeGeometry";
 import { checkAsset } from "../images/assetRules";
+import { isValidCrop } from "../images/cropGeometry";
 
 /*
  * Validation of a document read from a project file (pure, Fabric-free). The
@@ -73,7 +74,13 @@ const LEAF_SCHEMAS: Record<string, Schema> = {
   line: { ...STROKE_ONLY_BASE, stroke: color, strokeWidth: positive(LIMITS.maxStrokeWidth) },
   path: { ...STROKE_ONLY_BASE, vertices, stroke: color, strokeWidth: positive(LIMITS.maxStrokeWidth) },
   // Images: no fill and no stroke; the asset must exist (checked after the schema).
-  image: { ...without(LEAF_BASE, ["stroke?", "strokeWidth?", "strokeStyle?"]), fill: oneOf(["transparent"]), assetId: nonEmptyId },
+  image: {
+    ...without(LEAF_BASE, ["stroke?", "strokeWidth?", "strokeStyle?"]),
+    fill: oneOf(["transparent"]),
+    assetId: nonEmptyId,
+    // Checked against its asset after the schema.
+    "crop?": (value) => isPlainObject(value) && Object.keys(value).length === 4 && ["x", "y", "width", "height"].every((key) => finite(value[key])),
+  },
   text: {
     ...LEAF_BASE,
     text: text(LIMITS.maxTextLength),
@@ -176,6 +183,9 @@ export function validateDocument(value: unknown): Check<CanvasDocument> {
         continue;
       }
       if (type === "image" && !Object.hasOwn(assets, item.assetId as string)) return invalid(`${label} uses an image that isn't in the file`);
+      if (type === "image" && item.crop !== undefined && !isValidCrop(item.crop as CropRect, assets[item.assetId as string] as ImageAsset)) {
+        return invalid(`${label} has a crop outside its image`);
+      }
       if (type === "text" && !findRegisteredFont(item.fontFamily as string)) {
         out.push({ ...(item as unknown as CanvasObject), fontFamily: DEFAULT_FONT_FAMILY } as CanvasObject);
         continue;

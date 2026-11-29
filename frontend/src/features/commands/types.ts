@@ -268,6 +268,12 @@ export interface ImageCreateParams {
 export interface AssetDeleteParams {
   assetId: string;
 }
+/** Show only part of an image (source px), or the whole image again (`null`). */
+export interface ImageCropParams {
+  objectId: string;
+  crop: { x: number; y: number; width: number; height: number } | null;
+}
+export type ImageCropCommand = { operation: "image.crop"; parameters: ImageCropParams };
 export type ImageCreateCommand = { operation: "image.create"; parameters: ImageCreateParams };
 export type AssetDeleteCommand = { operation: "asset.delete"; parameters: AssetDeleteParams };
 
@@ -320,6 +326,7 @@ export type PublicCommand =
   | DocumentRenameCommand
   | ObjectRenameCommand
   | ImageCreateCommand
+  | ImageCropCommand
   | AssetDeleteCommand;
 export type PublicOperation = PublicCommand["operation"];
 

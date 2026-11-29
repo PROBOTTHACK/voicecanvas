@@ -20,6 +20,8 @@ import { useViewportStore } from "../../store/viewportStore";
 import { useCanvasNavigation } from "../../hooks/canvasNavigation";
 import { usePencil } from "../../hooks/usePencil";
 import { useImageDrop } from "../../hooks/useImageDrop";
+import { setCropController } from "../../features/images/cropControl";
+import { useCropStore } from "../../store/cropStore";
 import { returnToSelectOnSelection } from "../../features/tools/tools";
 import { useToolStore } from "../../store/toolStore";
 import { ZoomControls } from "./ZoomControls";
@@ -49,7 +51,9 @@ export function CanvasStage() {
       pointerSelectionAt,
       onEnterGroup: enterGroupFromCanvas,
       snapContextFor,
+      onCropChanged: (croppingId) => useCropStore.setState({ croppingId }),
     });
+    setCropController({ start: (id) => adapter.startCrop(id), apply: () => adapter.applyCrop(), cancel: () => adapter.cancelCrop() });
     adapterRef.current = adapter;
     const initial = useEditorStore.getState();
     adapter.reconcile(initial.document, renderBasisOf(initial));
@@ -68,6 +72,8 @@ export function CanvasStage() {
     const stopReturnToSelect = returnToSelectOnSelection();
     const removeDevHook = exposeAdapterInDev(adapter);
     return () => {
+      setCropController(null);
+      useCropStore.setState({ croppingId: null });
       removeDevHook();
       stopReturnToSelect();
       unsubscribeTool();

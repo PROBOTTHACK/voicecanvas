@@ -16,6 +16,10 @@ export interface VoiceCanvasDebugHook {
   activeControlPoints(): Record<string, { x: number; y: number }>;
   /** Snap guides currently drawn (document px). */
   snapGuides(): { x: number[]; y: number[] };
+  /** The crop session (EX-12b), or null. */
+  cropSession(): ReturnType<FabricCanvasAdapter["cropSession"]>;
+  /** Canvas-element CSS px of the crop frame's handles, or null. */
+  cropHandlePoints(): Record<string, { x: number; y: number }> | null;
 }
 
 declare global {
@@ -39,6 +43,8 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     activeControls: () => adapter.activeControls(),
     activeControlPoints: () => adapter.activeControlPoints(),
     snapGuides: () => adapter.snapGuides(),
+    cropSession: () => adapter.cropSession(),
+    cropHandlePoints: () => adapter.cropHandlePoints(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

@@ -364,6 +364,21 @@ export async function applyView(page: Page, zoom: number, dx = 0, dy = 0): Promi
   await sleep(200);
 }
 
+/**
+ * Clicks the header's New project button, accepting its "Discard unsaved
+ * changes?" question, and waits until the new empty project is in place
+ * (accepting the dialog is asynchronous: keys pressed before that are lost).
+ */
+export async function newProjectFromHeader(page: Page): Promise<void> {
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.waitForFunction(async () => {
+    const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const s = useEditorStore.getState();
+    return s.document.objects.length === 0 && s.history.past.length === 0;
+  });
+}
+
 /** Locks or unlocks an object through the real `object.set_locked` command (one history entry). */
 export async function setLocked(page: Page, id: string, locked: boolean): Promise<void> {
   await page.evaluate(

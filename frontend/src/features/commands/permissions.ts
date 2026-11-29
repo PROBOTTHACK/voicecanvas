@@ -12,14 +12,15 @@ export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
 /**
  * Public operations each origin may dispatch. The canvas may only send what
  * its interactions produce: the transforms of a gesture (move, resize,
- * rotate, line end drags) and the result of on-canvas text editing (`text.update`, or
- * `object.delete` when the user empties a text box).
+ * rotate, line end drags), the result of on-canvas text editing (`text.update`, or
+ * `object.delete` when the user empties a text box) and of on-canvas cropping
+ * (`image.crop`).
  * Renderer-internal operations go through `dispatchInternal`, not this table.
  */
 export const ORIGIN_PERMISSIONS: Readonly<Record<CommandOrigin, readonly PublicOperation[]>> = {
   ui: PUBLIC_OPERATIONS,
   voice: AI_OPERATION_ALLOWLIST,
-  canvas: ["object.move", "object.resize", "object.rotate", "line.set_endpoints", "selection.scale", "selection.rotate", "text.update", "object.delete"],
+  canvas: ["object.move", "object.resize", "object.rotate", "line.set_endpoints", "selection.scale", "selection.rotate", "text.update", "object.delete", "image.crop"],
 };
 
 const ORIGIN_LABELS: Record<CommandOrigin, string> = {

@@ -41,6 +41,7 @@ describe("registries and permissions", () => {
       "group.create",
       "group.ungroup",
       "image.create",
+      "image.crop",
       "layer.bring_to_front",
       "layer.move_backward",
       "layer.move_forward",
@@ -88,6 +89,7 @@ describe("registries and permissions", () => {
       "selection.rotate",
       "text.update",
       "object.delete",
+      "image.crop",
     ]);
   });
 });

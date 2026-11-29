@@ -1,7 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
 import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
-import type { LeafObject, CircleObject, ImageObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
+import type { LeafObject, CircleObject, CropRect, ImageObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -172,11 +172,11 @@ export function rectProps(rect: RectangleObject): RectFabricProps {
   };
 }
 
-export type ImageShapeFabricProps = BaseProps & { width: number; height: number; assetId: string };
+export type ImageShapeFabricProps = BaseProps & { width: number; height: number; assetId: string; crop: CropRect | null };
 
 /** An image: its box and asset; no fill and no stroke. */
 export function imageShapeProps(image: ImageObject): ImageShapeFabricProps {
-  return { ...baseProps(image), fill: null, stroke: null, strokeWidth: 0, width: image.width, height: image.height, assetId: image.assetId };
+  return { ...baseProps(image), fill: null, stroke: null, strokeWidth: 0, width: image.width, height: image.height, assetId: image.assetId, crop: image.crop ?? null };
 }
 
 export type PolyShapeFabricProps = BaseProps & {

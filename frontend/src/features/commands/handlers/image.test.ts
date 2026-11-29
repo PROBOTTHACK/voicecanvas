@@ -72,6 +72,52 @@ describe("image.create", () => {
   });
 });
 
+describe("image.crop", () => {
+  const withImage = () => run(createEmptyDocument(), "image.create", { asset: asset({ width: 400, height: 200 }) }).document; // 400x200 at 340,440
+  const imageId = (doc: CanvasDocument) => doc.objects[0].id;
+
+  it("crops in place, resets back, stores a full crop as none, skips no-ops", () => {
+    const doc = withImage();
+    const id = imageId(doc);
+    const cropped = run(doc, "image.crop", { objectId: id, crop: { x: 0, y: 0, width: 200, height: 200 } });
+    expect(cropped.result).toMatchObject({ status: "success", message: "Cropped the image." });
+    expect(findLeaf(cropped.document, id)).toMatchObject({ x: 340, y: 440, width: 200, height: 200, crop: { x: 0, y: 0, width: 200, height: 200 } });
+    expect(run(cropped.document, "image.crop", { objectId: id, crop: { x: 0, y: 0, width: 200, height: 200 } }).result.status).toBe("skipped");
+    const reset = run(cropped.document, "image.crop", { objectId: id, crop: null });
+    expect(reset.result.message).toBe("Reset the crop.");
+    expect(findLeaf(reset.document, id)).toEqual(findLeaf(doc, id));
+    const full = run(cropped.document, "image.crop", { objectId: id, crop: { x: 0, y: 0, width: 400, height: 200 } });
+    expect("crop" in findLeaf(full.document, id)!).toBe(false);
+    expect(run(doc, "image.crop", { objectId: id, crop: null }).result).toMatchObject({ status: "skipped", message: "The image isn't cropped." });
+  });
+
+  it.each([
+    [{ crop: { x: 0, y: 0, width: 500, height: 200 } }, "The crop must stay inside the image and keep at least 1 px each way."],
+    [{ crop: { x: 0, y: 0, width: 0.4, height: 10 } }, "The crop must stay inside the image and keep at least 1 px each way."],
+    [{ crop: { x: 0, y: 0, width: 10 } }, "The crop must be a rectangle (x, y, width, height)."],
+    [{ crop: { x: 0, y: 0, width: 10, height: 10, z: 1 } }, "The crop must be a rectangle (x, y, width, height)."],
+    [{}, "Tell me which part of the image to keep."],
+  ])("rejects %j", (parameters, message) => {
+    const doc = withImage();
+    expect(run(doc, "image.crop", { objectId: imageId(doc), ...parameters }).result).toMatchObject({ status: "rejected", message });
+  });
+
+  it("only images; not when locked; undo restores exactly; the crop survives save/open", () => {
+    let doc = withImage();
+    const id = imageId(doc);
+    doc = run(doc, "shape.create", { shape: "rectangle" }, makeCtx(500)).document;
+    expect(run(doc, "image.crop", { objectId: doc.objects[1].id, crop: null }).result.message).toBe("Only images can be cropped.");
+    const locked = run(doc, "object.set_locked", { objectIds: [id], locked: true }).document;
+    expect(run(locked, "image.crop", { objectId: id, crop: { x: 0, y: 0, width: 10, height: 10 } }).result.message).toBe("That object is locked.");
+    const cropped = run(doc, "image.crop", { objectId: id, crop: { x: 10.123, y: 20, width: 100, height: 50 } }).document;
+    expect(findLeaf(cropped, id)).toMatchObject({ crop: { x: 10.12, y: 20, width: 100, height: 50 } });
+    expect(parseProject(serializeProject(cropped))).toEqual({ ok: true, value: cropped });
+    const outside = JSON.parse(JSON.stringify(cropped));
+    outside.objects[0].crop.width = 1000;
+    expect(validateDocument(outside)).toMatchObject({ ok: false, message: expect.stringMatching(/has a crop outside its image/) });
+  });
+});
+
 describe("asset.delete", () => {
   it("only while no object uses the upload", () => {
     const doc = run(createEmptyDocument(), "image.create", { asset: asset() }).document;

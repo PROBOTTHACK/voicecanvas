@@ -34,7 +34,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-6 | New shapes (triangle, polygon, star, line): **done** | L |
 | EX-7 | Freehand pencil: **done** | M |
 | EX-8 | Groups and multi-object resize/rotate (8a multi-object resize/rotate/flip: **done**; 8b groups: **done**) | XL |
-| EX-9 | Snapping and alignment guides | M |
+| EX-9 | Snapping and alignment guides (page and object edges/centers, guides, toggle, Alt to skip): **done** | M |
 | EX-10 | Save and reopen projects (schema version + migrations, local file + autosave) | M |
 | EX-11 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |
 | EX-12 | Images and cropping | L |

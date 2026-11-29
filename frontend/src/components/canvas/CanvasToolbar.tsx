@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Circle, Hexagon, MousePointer2, Pencil, Slash, Square, SquareRoundCorner, Star, Triangle, Type, type LucideIcon } from "lucide-react";
+import { Circle, Hexagon, Magnet, MousePointer2, Pencil, Slash, Square, SquareRoundCorner, Star, Triangle, Type, type LucideIcon } from "lucide-react";
 import { dispatchCommand } from "../../features/commands/dispatch";
 import type { CommandResult, PublicCommand } from "../../features/commands/types";
-import { setTool } from "../../features/tools/tools";
-import { selectTool, useToolStore, type Tool } from "../../store/toolStore";
+import { setSnapping, setTool } from "../../features/tools/tools";
+import { selectSnapping, selectTool, useToolStore, type Tool } from "../../store/toolStore";
 import { IconButton } from "../ui/IconButton";
 
 type ToolDefinition =
@@ -48,11 +48,14 @@ const TOOLS: ToolDefinition[] = [
  * Modes: Select and Pencil (draw freehand; see `usePencil`). Every shape and
  * Text is a one-click insert action: they dispatch a create command with
  * defaults, and the engine centers the object. Inserting returns to Select.
+ * The Snap toggle turns snapping to the page and other objects on or off
+ * (UI state; Alt skips it for one gesture).
  */
 export function CanvasToolbar() {
   const [status, setStatus] = useState<string | null>(null);
 
   const current = useToolStore(selectTool);
+  const snapping = useToolStore(selectSnapping);
 
   const insert = (command: PublicCommand) => {
     setTool("select");
@@ -74,6 +77,18 @@ export function CanvasToolbar() {
             className="w-full"
           />
         ))}
+      </div>
+      <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
+        <IconButton
+          icon={Magnet}
+          label="Snap to objects"
+          title={snapping ? "Snapping on (hold Alt while dragging to skip it)" : "Snapping off"}
+          active={snapping}
+          aria-pressed={snapping}
+          onClick={() => setSnapping(!snapping)}
+          size="sm"
+        />
+        <span className="text-xs text-muted">Snap {snapping ? "on" : "off"}</span>
       </div>
       <p role="status" className="mt-2 text-xs leading-snug text-danger empty:hidden">
         {status}

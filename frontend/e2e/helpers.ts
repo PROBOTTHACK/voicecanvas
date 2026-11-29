@@ -321,11 +321,19 @@ export const RECT_FILL = [99, 102, 241, 255];
 // Scenes
 // ---------------------------------------------------------------------------
 
-/** Opens the editor and waits for the canvas adapter and fonts. */
-export async function openEditor(page: Page): Promise<void> {
+/**
+ * Opens the editor and waits for the canvas adapter and fonts. Snapping
+ * (EX-9) is turned off through the app's own action unless `snapping` is
+ * true: the gesture specs measure exact pointer deltas, which a nearby snap
+ * line would change. `snapping.e2e.ts` keeps the default (on).
+ */
+export async function openEditor(page: Page, { snapping = false }: { snapping?: boolean } = {}): Promise<void> {
   await page.goto("/");
   await page.waitForFunction(() => window.__voicecanvasDebug__ !== undefined);
   await page.evaluate(() => document.fonts.ready);
+  if (!snapping) {
+    await page.evaluate(async () => (await import("/src/features/tools/tools.ts")).setSnapping(false));
+  }
 }
 
 /**

@@ -3,10 +3,12 @@ import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../f
 import type { CanvasDocument, CanvasObject, LeafObject, TextObject } from "../../types/document";
 import { findObject, flattenLeaves } from "../../features/document/tree";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
-import { canStretch } from "../../features/document/multiTransform";
+import { canStretch, isQuarterTurn } from "../../features/document/multiTransform";
+import type { Bounds } from "../../features/document/arrange";
+import { snapEdge, snapMove, SNAP_THRESHOLD_PX, type SnapGuides, type SnapLines } from "../../features/document/snapping";
 import { moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, type AnchorSide, type SelectionPose } from "./gestures";
-import { createFabricObject, layoutTextbox, updateFabricObject } from "./objectMapping";
-import { PageCanvas } from "./pageCanvas";
+import { createFabricObject, enableResizeSnapping, layoutTextbox, updateFabricObject } from "./objectMapping";
+import { PageCanvas, type ResizeSnap } from "./pageCanvas";
 import { DRAWING_HIT_TOLERANCE, LINE_END_ACTION, lineEndPoint, LineShape } from "./shapes";
 import { collectTextMeasurements, measurementSignature, type RenderedTextSize } from "./textMeasurement";
 
@@ -49,6 +51,11 @@ export interface FabricCanvasAdapterOptions {
   pointerSelectionAt?: (point: { x: number; y: number }, leafId: string | null) => string[];
   /** Double-click on a leaf: enter the selected group under it. True when it did (nothing else happens). */
   onEnterGroup?: (leafId: string) => boolean;
+  /**
+   * At the start of a gesture on these leaves: the lines it may snap to and
+   * the moving box (model bounds, document px). Null = no snapping.
+   */
+  snapContextFor?: (leafIds: string[]) => { lines: SnapLines; bounds: Bounds } | null;
   /**
    * Called once per completed canvas interaction (deferred to a microtask,
    * outside Fabric's event handling) with the document command it produced:
@@ -148,7 +155,11 @@ interface Gesture {
   cancelled: boolean;
   /** The target's pose when the gesture started (multi-selection scale/rotate). */
   start: SelectionPose & { angle: number };
+  /** Snapping for this gesture (null = off), fixed at its start. */
+  snap: { lines: SnapLines; bounds: Bounds } | null;
 }
+
+const NO_GUIDES: SnapGuides = { x: [], y: [] };
 
 /**
  * On-canvas text editing in progress. Like a gesture, Fabric owns the text
@@ -247,12 +258,15 @@ export class FabricCanvasAdapter {
       ),
       this.canvas.on("mouse:up", () => {
         this.gesture = null; // click without movement: no object:modified, nothing to commit
+        this.setGuides(NO_GUIDES);
       }),
+      this.canvas.on("object:moving", ({ target, e, transform }) => this.snapMoving(target, e, transform.original)),
       this.canvas.on("mouse:down:before", ({ e }) => this.handlePointerDown(e)),
       this.canvas.on("mouse:dblclick", ({ target, e }) => this.handleDoubleClick(target, e)),
       this.canvas.on("text:changed", ({ target }) => this.handleTextChanged(target)),
       this.canvas.on("text:editing:exited", ({ target }) => this.handleEditingExited(target)),
     );
+    this.canvas.snapResize = this.snapResizePointer;
     // Capture phase: runs before the editor's Escape-clears-selection shortcut.
     window.addEventListener("keydown", this.handleKeyDown, true);
     this.watchDevicePixelRatio();
@@ -448,6 +462,7 @@ export class FabricCanvasAdapter {
    */
   private configureGroupSelection(group: ActiveSelection, ids: readonly string[]): void {
     group.set(groupSelectionProps(this.anyLocked(ids)));
+    enableResizeSnapping(group.controls);
     const stretchable = canStretch(ids.map((id) => this.modelById.get(id)).filter((model) => model !== undefined));
     group.setControlsVisibility({ ml: stretchable, mr: stretchable, mt: stretchable, mb: stretchable });
   }
@@ -510,7 +525,10 @@ export class FabricCanvasAdapter {
       startHead: this.current?.basis.sourceOperationId ?? null,
       cancelled: false,
       start: { center: target.getCenterPoint(), scaleX: target.scaleX, scaleY: target.scaleY, angle: target.angle },
+      snap: null,
     };
+    // Locked targets never move, so they never snap.
+    if (!this.anyLocked(this.gesture.ids)) this.gesture.snap = this.options.snapContextFor?.(this.gesture.ids) ?? null;
     // Shift toggles proportional corner scaling, except for a selection with
     // an object rotated at an angle, which may only scale proportionally.
     this.canvas.uniScaleKey = this.proportionalOnly(target) ? null : "shiftKey";
@@ -525,6 +543,7 @@ export class FabricCanvasAdapter {
   private endGesture(target: FabricObject, original: GestureOrigin | undefined, action: string | undefined): void {
     const gesture = this.gesture;
     this.gesture = null;
+    this.setGuides(NO_GUIDES);
     if (this.disposed || !gesture || gesture.ids.length === 0) return;
     if (this.applyingModel) {
       // Our own model write ended Fabric's transform mid-gesture (e.g. undo/redo
@@ -638,6 +657,98 @@ export class FabricCanvasAdapter {
     // the store is unchanged, so put Fabric back to the model explicitly.
     if (status !== "success") this.reapplyModel(gesture.ids);
   }
+
+  // -------------------------------------------------------------------------
+  // Snapping (during a gesture; only the final position is committed)
+  // -------------------------------------------------------------------------
+
+  private setGuides(guides: SnapGuides): void {
+    const current = this.canvas.guides;
+    if (current.x.length === 0 && current.y.length === 0 && guides.x.length === 0 && guides.y.length === 0) return;
+    this.canvas.guides = guides;
+    this.canvas.requestRenderAll();
+  }
+
+  /** Snap guides currently drawn (diagnostics). */
+  snapGuides(): SnapGuides {
+    return { x: [...this.canvas.guides.x], y: [...this.canvas.guides.y] };
+  }
+
+  /** Snap distance in document px for the current zoom. */
+  private snapThreshold(): number {
+    return SNAP_THRESHOLD_PX / this.canvas.getZoom();
+  }
+
+  /**
+   * Fabric's `object:moving`: Fabric has placed the target from the pointer;
+   * the moving box (the model bounds at the start, shifted by the drag) snaps
+   * to the nearest lines and the target is nudged by the same offset. Alt
+   * skips snapping for this move. The committed `object.move` reads the
+   * final (snapped) position.
+   */
+  private snapMoving(target: FabricObject, e: TPointerEvent, original: GestureOrigin | undefined): void {
+    const snap = this.gesture?.snap;
+    if (this.disposed || !snap || !original || this.gesture?.cancelled || e.altKey) {
+      this.setGuides(NO_GUIDES);
+      return;
+    }
+    const dx0 = target.left - original.left;
+    const dy0 = target.top - original.top;
+    const b = snap.bounds;
+    const moved = { left: b.left + dx0, top: b.top + dy0, right: b.right + dx0, bottom: b.bottom + dy0 };
+    const { dx, dy, guides } = snapMove(moved, snap.lines, this.snapThreshold());
+    if (dx !== 0 || dy !== 0) {
+      target.set({ left: target.left + dx, top: target.top + dy });
+      target.setCoords();
+    }
+    this.setGuides(guides);
+  }
+
+  /**
+   * Resize handles: the dragged edges snap to the lines (axis-aligned boxes
+   * only: a multiple of 90°). An edge handle snaps its one coordinate. A
+   * proportional corner snaps whichever of its two edges is nearer a line,
+   * and the pointer is put on the exact corner of that proportional box, so
+   * Fabric's scale lands the edge on the line; a free corner (Shift) snaps
+   * both coordinates.
+   */
+  private readonly snapResizePointer: ResizeSnap = (pointer, control, transform, e) => {
+    const snap = this.gesture?.snap;
+    const angle = transform.target.angle;
+    if (this.disposed || !snap || this.gesture?.cancelled || e.altKey || !isQuarterTurn(angle)) {
+      this.setGuides(NO_GUIDES);
+      return pointer;
+    }
+    const odd = Math.abs(Math.round(angle / 90)) % 2 === 1;
+    const movesX = (odd ? control.y : control.x) !== 0;
+    const movesY = (odd ? control.x : control.y) !== 0;
+    const t = this.snapThreshold();
+    const sx = movesX ? snapEdge(pointer.x, snap.lines.x, t) : null;
+    const sy = movesY ? snapEdge(pointer.y, snap.lines.y, t) : null;
+    const proportional = movesX && movesY && !(this.canvas.uniScaleKey === "shiftKey" && e.shiftKey);
+    if (!proportional) {
+      this.setGuides({ x: sx && sx.guide !== null ? [sx.guide] : [], y: sy && sy.guide !== null ? [sy.guide] : [] });
+      return { x: sx?.value ?? pointer.x, y: sy?.value ?? pointer.y };
+    }
+    // Proportional corner: the anchor is the opposite corner of the start box.
+    const b = snap.bounds;
+    const w = b.right - b.left;
+    const h = b.bottom - b.top;
+    const right = pointer.x >= (b.left + b.right) / 2;
+    const down = pointer.y >= (b.top + b.bottom) / 2;
+    const ax = right ? b.left : b.right;
+    const ay = down ? b.top : b.bottom;
+    const dxLine = sx && sx.guide !== null ? Math.abs(sx.value - pointer.x) : Infinity;
+    const dyLine = sy && sy.guide !== null ? Math.abs(sy.value - pointer.y) : Infinity;
+    if (!Number.isFinite(dxLine) && !Number.isFinite(dyLine) || w <= 0 || h <= 0) {
+      this.setGuides(NO_GUIDES);
+      return pointer;
+    }
+    const useX = dxLine <= dyLine;
+    const k = useX ? Math.abs(sx!.value - ax) / w : Math.abs(sy!.value - ay) / h;
+    this.setGuides(useX ? { x: [sx!.value], y: [] } : { x: [], y: [sy!.value] });
+    return { x: ax + (right ? 1 : -1) * k * w, y: ay + (down ? 1 : -1) * k * h };
+  };
 
   /**
    * Re-applies the model to the given objects (after a cancelled/stale/

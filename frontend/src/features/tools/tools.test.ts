@@ -4,7 +4,7 @@ import { createInitialToolState, useToolStore } from "../../store/toolStore";
 import type { PathObject } from "../../types/document";
 import { dispatchCommand } from "../commands/dispatch";
 import { setSelection } from "../selection/selection";
-import { commitStroke, returnToSelectOnSelection, setPencilColor, setPencilWidth, setTool } from "./tools";
+import { commitStroke, returnToSelectOnSelection, setPencilColor, setPencilWidth, setSnapping, setTool } from "./tools";
 
 const state = () => useEditorStore.getState();
 
@@ -12,6 +12,17 @@ describe("tools", () => {
   beforeEach(() => {
     useEditorStore.setState(createInitialEditorState(), true);
     useToolStore.setState(createInitialToolState(), true);
+  });
+
+  it("snapping is on by default and toggles as UI state only (no document change, no history)", () => {
+    expect(useToolStore.getState().snapping).toBe(true);
+    const before = state();
+    setSnapping(false);
+    expect(useToolStore.getState().snapping).toBe(false);
+    setSnapping(true);
+    expect(useToolStore.getState().snapping).toBe(true);
+    expect(state().document).toBe(before.document);
+    expect(state().history).toBe(before.history);
   });
 
   it("entering Pencil clears the selection; the tool is not in the document or history", () => {

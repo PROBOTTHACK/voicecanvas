@@ -20,6 +20,11 @@ export function setTool(tool: Tool): void {
   useToolStore.setState({ tool });
 }
 
+/** Turns snapping on or off (UI state only). */
+export function setSnapping(on: boolean): void {
+  if (useToolStore.getState().snapping !== on) useToolStore.setState({ snapping: on });
+}
+
 /** A local (not command) field result, shaped like a command result for the Properties fields. */
 type FieldResult = { status: "success" | "rejected"; message: string };
 const fieldResult = (check: Check<unknown>): FieldResult => (check.ok ? { status: "success", message: "" } : { status: "rejected", message: check.message });

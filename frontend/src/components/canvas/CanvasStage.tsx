@@ -7,6 +7,7 @@ import {
   enterGroupFromCanvas,
   needsSelectionSync,
   pointerSelectionAt,
+  snapContextFor,
   renderBasisOf,
   selectFromCanvas,
   syncTextLayout,
@@ -45,6 +46,7 @@ export function CanvasStage() {
       onGestureCommitted: commitCanvasGesture,
       pointerSelectionAt,
       onEnterGroup: enterGroupFromCanvas,
+      snapContextFor,
     });
     adapterRef.current = adapter;
     const initial = useEditorStore.getState();

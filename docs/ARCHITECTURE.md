@@ -44,7 +44,7 @@ interface GroupObject {
 }
 type CanvasObject = LeafObject | GroupObject;
 ```
-The document is a tree (EX-8b). Every list (`objects`, a group's `children`) is in layer order, index 0 = bottom. A group's bounds are computed from its leaves; locked/hidden are inherited by everything inside. Lookups and edits go through `features/document/tree.ts` (`findObject`, `parentOf`, `flattenLeaves`, `replaceObjects`, `groupBounds`, `effectiveLocked`...). The canvas renders the leaves only, flat, in render order. See `types/document.ts` for the full field list. Future: images, SVG — don't pre-build.
+The document is a tree (EX-8b). Every list (`objects`, a group's `children`) is in layer order, index 0 = bottom. A group's bounds are computed from its leaves; locked/hidden are inherited by everything inside. Lookups and edits go through `features/document/tree.ts` (`findObject`, `parentOf`, `flattenLeaves`, `replaceObjects`, `groupBounds`, `effectiveLocked`...). The canvas renders the leaves only, flat, in render order. Snapping (EX-9) happens in the renderer during a gesture; only the gesture's final position is committed as one ordinary command, which the engine validates like any other. See `types/document.ts` for the full field list. Future: images, SVG — don't pre-build.
 
 ## State (Zustand)
 ```ts

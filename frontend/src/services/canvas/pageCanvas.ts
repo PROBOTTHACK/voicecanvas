@@ -1,4 +1,5 @@
-import { Canvas, type FabricObject, type Point, type TPointerEvent } from "fabric";
+import { Canvas, type Control, type FabricObject, type Point, type TPointerEvent, type Transform } from "fabric";
+import type { SnapGuides } from "../../features/document/snapping";
 
 /** The document page as drawn on the canvas (document px). */
 export interface PageAppearance {
@@ -7,6 +8,15 @@ export interface PageAppearance {
   /** Document background color. */
   color: string;
 }
+
+/** Snap guide color (pink, distinct from the indigo selection accent). */
+export const GUIDE_COLOR = "#EC4899";
+
+/**
+ * Snaps a resize handle's pointer (scene px) before Fabric's resize handler
+ * sees it; set by the adapter, called by the resize controls.
+ */
+export type ResizeSnap = (pointer: { x: number; y: number }, control: Control, transform: Transform, e: TPointerEvent) => { x: number; y: number };
 
 /** Page drop shadow on the workspace (CSS px, independent of zoom). */
 const PAGE_SHADOW = { color: "rgba(0, 0, 0, 0.5)", blur: 40, offsetY: 8 };
@@ -21,6 +31,10 @@ const PAGE_SHADOW = { color: "rgba(0, 0, 0, 0.5)", blur: 40, offsetY: 8 };
  */
 export class PageCanvas extends Canvas {
   page: PageAppearance = { width: 0, height: 0, color: "#FFFFFF" };
+  /** Snap guides drawn over the objects during a gesture (document px); empty otherwise. */
+  guides: SnapGuides = { x: [], y: [] };
+  /** Resize snapping hook (see `ResizeSnap`); null = no snapping. */
+  snapResize: ResizeSnap | null = null;
 
   /**
    * Fabric resolves a pointer-down's target before firing "mouse:down:before"
@@ -57,6 +71,28 @@ export class PageCanvas extends Canvas {
     ctx.rect(0, 0, width, height);
     ctx.clip();
     super._renderObjects(ctx, objects);
+    ctx.restore();
+    this.renderGuides(ctx);
+  }
+
+  /** Snap guides: 1 screen px lines across the page, above the objects, under the selection handles. */
+  private renderGuides(ctx: CanvasRenderingContext2D): void {
+    const { x, y } = this.guides;
+    if (x.length === 0 && y.length === 0) return;
+    const { width, height } = this.page;
+    ctx.save();
+    ctx.strokeStyle = GUIDE_COLOR;
+    ctx.lineWidth = 1 / this.getZoom();
+    ctx.beginPath();
+    for (const gx of x) {
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, height);
+    }
+    for (const gy of y) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(width, gy);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 

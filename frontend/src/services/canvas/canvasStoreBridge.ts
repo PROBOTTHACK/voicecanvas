@@ -1,10 +1,13 @@
 import { dispatchCommand, dispatchInternal } from "../../features/commands/dispatch";
 import { headOperationId } from "../../features/commands/history";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
-import { findObject, flattenLeaves } from "../../features/document/tree";
-import { enterGroupAt, liftCanvasSelection, pressTargetAt, selectionLeafIds } from "../../features/selection/groupSelection";
+import type { Bounds } from "../../features/document/arrange";
+import { snapLines, type SnapLines } from "../../features/document/snapping";
+import { findObject, flattenLeaves, objectBounds } from "../../features/document/tree";
+import { enteredGroupOf, enterGroupAt, liftCanvasSelection, pressTargetAt, selectionLeafIds } from "../../features/selection/groupSelection";
 import { setSelection } from "../../features/selection/selection";
 import { useEditorStore, type EditorState } from "../../store/editorStore";
+import { useToolStore } from "../../store/toolStore";
 import type { RenderBasis } from "./FabricCanvasAdapter";
 
 /** The store state a render corresponds to (revision + originating operation). */
@@ -82,6 +85,32 @@ export function enterGroupFromCanvas(leafId: string): boolean {
   if (!next) return false;
   setSelection(next);
   return true;
+}
+
+/** What a gesture snaps with: the candidate lines and the moving box at its start (model bounds, document px). */
+export interface SnapContext {
+  lines: SnapLines;
+  bounds: Bounds;
+}
+
+/**
+ * Snapping for a gesture on `leafIds` (null when snapping is off): lines from
+ * the page and the other visible objects at the selection's level, and the
+ * moving objects' combined model bounds (strokes excluded, like every other
+ * object's lines).
+ */
+export function snapContextFor(leafIds: readonly string[]): SnapContext | null {
+  if (!useToolStore.getState().snapping || leafIds.length === 0) return null;
+  const { document, selectedObjectIds } = useEditorStore.getState();
+  const leaves = leafIds.map((id) => findObject(document, id)).filter((object) => object !== undefined);
+  if (leaves.length === 0) return null;
+  const bounds = leaves.map(objectBounds).reduce((a, b) => ({
+    left: Math.min(a.left, b.left),
+    top: Math.min(a.top, b.top),
+    right: Math.max(a.right, b.right),
+    bottom: Math.max(a.bottom, b.bottom),
+  }));
+  return { lines: snapLines(document, leafIds, enteredGroupOf(document, selectedObjectIds)), bounds };
 }
 
 /** The leaves the canvas highlights for the store's selection. */

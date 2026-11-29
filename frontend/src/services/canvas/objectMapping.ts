@@ -3,6 +3,7 @@ import type { LeafObject, PolygonObject, StarObject, TextObject, TriangleObject 
 import { centerFor, controlVisibility, ellipseProps, lineShapeProps, pathShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
 import { createLineControls, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
 import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
+import { PageCanvas } from "./pageCanvas";
 
 /*
  * Model -> Fabric object construction/update. Property math lives in the pure
@@ -56,10 +57,37 @@ function preserveGrabOffset(control: PreservableControl): void {
   };
   control.actionHandler = (eventData, transform, x, y) => {
     // No recorded press (not started from this handle): Fabric's default behavior.
-    const pointer = withoutGrabOffset({ x, y }, offsets.get(transform) ?? { x: 0, y: 0 });
+    const pointer = snappedPointer(control, transform, eventData, withoutGrabOffset({ x, y }, offsets.get(transform) ?? { x: 0, y: 0 }));
     return actionHandler.call(control, eventData, transform, pointer.x, pointer.y);
   };
   control[GRAB_OFFSET_PRESERVED] = true;
+}
+
+/** The resize pointer after the canvas's snapping hook (unchanged without one). */
+function snappedPointer(control: Control, transform: Transform, eventData: Parameters<Control["actionHandler"]>[0], pointer: { x: number; y: number }) {
+  const canvas = transform.target.canvas;
+  return canvas instanceof PageCanvas && canvas.snapResize ? canvas.snapResize(pointer, control, transform, eventData) : pointer;
+}
+
+const RESIZE_SNAPPING = Symbol("resizeSnapping");
+type SnappableControl = Control & { [RESIZE_SNAPPING]?: true };
+
+/**
+ * Resize snapping for controls that don't preserve the grab offset (a
+ * multi-selection's own handles): the pointer goes through the canvas's
+ * snapping hook before Fabric's handler. Idempotent per control.
+ */
+export function enableResizeSnapping(controls: Record<string, Control>): void {
+  for (const key of RESIZE_CONTROL_KEYS) {
+    const control = controls[key] as SnappableControl | undefined;
+    if (!control || control[RESIZE_SNAPPING]) continue;
+    const { actionHandler } = control;
+    control.actionHandler = (eventData, transform, x, y) => {
+      const pointer = snappedPointer(control, transform, eventData, { x, y });
+      return actionHandler.call(control, eventData, transform, pointer.x, pointer.y);
+    };
+    control[RESIZE_SNAPPING] = true;
+  }
 }
 
 /**

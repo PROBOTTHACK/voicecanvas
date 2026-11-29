@@ -14,6 +14,8 @@ export interface VoiceCanvasDebugHook {
   renderedGeometry(): RenderedGeometry[];
   activeControls(): string[];
   activeControlPoints(): Record<string, { x: number; y: number }>;
+  /** Snap guides currently drawn (document px). */
+  snapGuides(): { x: number[]; y: number[] };
 }
 
 declare global {
@@ -36,6 +38,7 @@ export function exposeAdapterInDev(adapter: FabricCanvasAdapter): () => void {
     renderedGeometry: () => adapter.renderedGeometry(),
     activeControls: () => adapter.activeControls(),
     activeControlPoints: () => adapter.activeControlPoints(),
+    snapGuides: () => adapter.snapGuides(),
   };
   window.__voicecanvasDebug__ = hook;
   return () => {

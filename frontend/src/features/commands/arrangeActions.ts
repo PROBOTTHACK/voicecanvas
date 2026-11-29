@@ -41,6 +41,8 @@ export function hideSelection(): CommandResult | null {
   return objects.length === 0 ? null : setVisible(objects.map((object) => object.id), false);
 }
 
+export const renameProject = (name: string) => run({ operation: "document.rename", parameters: { name } });
+export const renameObject = (objectId: string, name: string) => run({ operation: "object.rename", parameters: { objectId, name } });
 export const groupObjects = (objectIds: readonly string[]) => run({ operation: "group.create", parameters: { objectIds: [...objectIds] } });
 export const ungroupObjects = (objectIds: readonly string[]) => run({ operation: "group.ungroup", parameters: { objectIds: [...objectIds] } });
 

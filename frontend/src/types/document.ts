@@ -43,6 +43,8 @@ export interface BaseCanvasObject {
   flipX?: boolean;
   /** Mirrored vertically in the object's own frame, before rotation (absent = false). */
   flipY?: boolean;
+  /** Custom layer name (absent = the automatic label: the type, or a text's content). */
+  name?: string;
 }
 
 export interface RectangleObject extends BaseCanvasObject {
@@ -132,6 +134,7 @@ export type LeafObjectType = LeafObject["type"];
 export interface GroupObject {
   id: string;
   type: "group";
+  /** Custom layer name (absent = "Group"). */
   name?: string;
   visible: boolean;
   locked: boolean;

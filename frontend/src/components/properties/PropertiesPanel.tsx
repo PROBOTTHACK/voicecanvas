@@ -1,7 +1,7 @@
 import { Group, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
 import { groupObjects, lockToggleValue, setLocked, ungroupObjects } from "../../features/commands/arrangeActions";
 import { deleteSelection } from "../../features/commands/deleteSelection";
-import { objectTypeLabel } from "../../features/document/objectLabel";
+import { objectTitle } from "../../features/document/objectLabel";
 import { allObjects, flattenLeaves, lockedInTree } from "../../features/document/tree";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
@@ -150,7 +150,7 @@ function ObjectProperties({ object, locked }: { object: LeafObject; locked: bool
   const reason = "Locked objects can't be moved, resized or rotated.";
   const common = { subject: id, decimals: 2, disabled: locked, disabledReason: reason };
   return (
-    <PanelSection title={objectTypeLabel(object.type)}>
+    <PanelSection title={objectTitle(object)}>
       <div className="grid grid-cols-2 gap-2">
         <NumberField id="geometry-x" label="X" value={object.x} onCommit={(x) => setObjectPosition(id, { x })} {...common} />
         <NumberField id="geometry-y" label="Y" value={object.y} onCommit={(y) => setObjectPosition(id, { y })} {...common} />
@@ -180,7 +180,7 @@ function SelectionProperties({ objects, locked }: { objects: CanvasObject[]; loc
   const common = { subject: ids.join(","), decimals: 2, disabled: locked, disabledReason: "One of these objects is locked, so they can't be moved or resized." };
   const group = objects.length === 1 && objects[0].type === "group" ? objects[0] : null;
   return (
-    <PanelSection title={group ? "Group" : "Selection"}>
+    <PanelSection title={group ? objectTitle(group) : "Selection"}>
       <p className="mb-2 text-sm text-muted">{group ? `${group.children.length} objects in this group` : `${objects.length} objects selected`}</p>
       <div className="grid grid-cols-2 gap-2">
         <NumberField id="selection-x" label="X" value={box.x} onCommit={(x) => setSelectionPosition(ids, { x })} {...common} />

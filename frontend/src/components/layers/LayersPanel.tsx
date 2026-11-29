@@ -3,7 +3,8 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, type LucideIcon
 import { dropIndex } from "../../features/document/arrange";
 import { layerRows, type LayerRow } from "../../features/document/layerRows";
 import { objectLabel } from "../../features/document/objectLabel";
-import { moveLayerTo, reorderLayers, setLocked, setVisible } from "../../features/commands/arrangeActions";
+import { moveLayerTo, renameObject, reorderLayers, setLocked, setVisible } from "../../features/commands/arrangeActions";
+import { InlineRename } from "../ui/InlineRename";
 import { setSelection, toggleSelection } from "../../features/selection/selection";
 import { selectObjects, selectSelectedIds, useEditorStore } from "../../store/editorStore";
 import { OBJECT_TYPE_ICONS } from "../ui/objectIcons";
@@ -26,6 +27,8 @@ const refocusRow = (id: string) =>
  * - Click selects; Shift+click adds or removes (selection-only, no history).
  *   Clicking a child row selects that child (as if the group were entered).
  *   Hidden layers, and layers in hidden groups, can't be selected.
+ * - Double-click a row or press F2 on it to rename it (`object.rename`; an
+ *   empty name restores the automatic label).
  * - Eye / lock toggles (one command each); shown on hover or focus, and always
  *   while hidden or locked.
  * - Drag a row to reorder it (`layer.move_to`); Alt+↑ / Alt+↓ on a focused row
@@ -39,6 +42,7 @@ export function LayersPanel() {
   const rows = layerRows(objects, collapsed);
   const rowById = new Map(rows.map((row) => [row.object.id, row]));
   const [dragged, setDragged] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const toggleExpanded = (id: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
@@ -71,6 +75,11 @@ export function LayersPanel() {
   };
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, id: string) => {
+    if (event.key === "F2" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      setRenaming(id);
+      return;
+    }
     if (!event.altKey || event.ctrlKey || event.metaKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     reorderLayers([id], event.key === "ArrowUp" ? "layer.move_forward" : "layer.move_backward");
@@ -100,7 +109,7 @@ export function LayersPanel() {
                 data-depth={depth}
                 aria-selected={selected}
                 aria-expanded={object.type === "group" ? row.expanded : undefined}
-                draggable={!object.locked}
+                draggable={!object.locked && renaming !== object.id}
                 onDragStart={(event) => {
                   event.dataTransfer.setData(DRAG_TYPE, object.id);
                   event.dataTransfer.effectAllowed = "move";
@@ -114,33 +123,49 @@ export function LayersPanel() {
                   drop === "above" ? "before:absolute before:inset-x-1 before:-top-px before:h-0.5 before:rounded before:bg-accent" : ""
                 } ${drop === "below" ? "after:absolute after:inset-x-1 after:-bottom-px after:h-0.5 after:rounded after:bg-accent" : ""}`}
               >
-                <button
-                  type="button"
-                  onClick={(event) => (event.shiftKey ? toggleSelection(object.id) : setSelection([object.id]))}
-                  onKeyDown={(event) => onRowKeyDown(event, object.id)}
-                  title={shownVisible ? `${label} (Alt+↑/↓ to reorder)` : `${label} (hidden)`}
-                  style={{ paddingLeft: `${8 + depth * 16 + (object.type === "group" ? 0 : 18)}px` }}
-                  className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-0 pr-14 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-                    selected ? "bg-accent-soft text-fg" : "text-muted hover:bg-hover hover:text-fg"
-                  } ${shownVisible ? "" : "opacity-50"}`}
-                >
-                  {object.type === "group" && (
-                    <span
-                      role="button"
-                      tabIndex={-1}
-                      aria-label={row.expanded ? `Collapse ${label}` : `Expand ${label}`}
-                      onClick={(event) => {
-                        event.stopPropagation(); // expanding is not selecting
-                        toggleExpanded(object.id);
+                {renaming === object.id ? (
+                  <div className="flex min-w-0 flex-1 items-center py-0.5 pr-14" style={{ paddingLeft: `${8 + depth * 16}px` }}>
+                    <InlineRename
+                      initial={object.name ?? ""}
+                      label={`Rename ${label}`}
+                      onCommit={(name) => renameObject(object.id, name)}
+                      onDone={() => {
+                        setRenaming(null);
+                        refocusRow(object.id);
                       }}
-                      className="-mr-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle hover:text-fg"
-                    >
-                      <Chevron size={12} strokeWidth={2} />
-                    </span>
-                  )}
-                  <Icon size={14} strokeWidth={1.75} className={`shrink-0 ${selected ? "text-accent" : "text-subtle"}`} />
-                  <span className="truncate">{label}</span>
-                </button>
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onDoubleClick={() => setRenaming(object.id)}
+                    onClick={(event) => (event.shiftKey ? toggleSelection(object.id) : setSelection([object.id]))}
+                    onKeyDown={(event) => onRowKeyDown(event, object.id)}
+                    title={shownVisible ? `${label} (Alt+↑/↓ to reorder)` : `${label} (hidden)`}
+                    style={{ paddingLeft: `${8 + depth * 16 + (object.type === "group" ? 0 : 18)}px` }}
+                    className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-0 pr-14 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                      selected ? "bg-accent-soft text-fg" : "text-muted hover:bg-hover hover:text-fg"
+                    } ${shownVisible ? "" : "opacity-50"}`}
+                  >
+                    {object.type === "group" && (
+                      <span
+                        role="button"
+                        tabIndex={-1}
+                        aria-label={row.expanded ? `Collapse ${label}` : `Expand ${label}`}
+                        onClick={(event) => {
+                          event.stopPropagation(); // expanding is not selecting
+                          toggleExpanded(object.id);
+                        }}
+                        onDoubleClick={(event) => event.stopPropagation()} // not a rename
+                        className="-mr-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle hover:text-fg"
+                      >
+                        <Chevron size={12} strokeWidth={2} />
+                      </span>
+                    )}
+                    <Icon size={14} strokeWidth={1.75} className={`shrink-0 ${selected ? "text-accent" : "text-subtle"}`} />
+                    <span className="truncate">{label}</span>
+                  </button>
+                )}
                 <div className="absolute right-1 flex items-center gap-0.5">
                   <RowToggle
                     on={object.locked}

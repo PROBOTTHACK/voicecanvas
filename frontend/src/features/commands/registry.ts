@@ -18,6 +18,7 @@ import {
 } from "./handlers/objectAppearance";
 import { documentSetBackgroundHandler } from "./handlers/documentSetBackground";
 import { groupCreateHandler, groupUngroupHandler } from "./handlers/group";
+import { documentRenameHandler, objectRenameHandler } from "./handlers/rename";
 import { objectChangeFillHandler } from "./handlers/objectChangeFill";
 import { objectDeleteHandler } from "./handlers/objectDelete";
 import { objectMoveHandler } from "./handlers/objectMove";
@@ -67,6 +68,8 @@ export const publicRegistry = {
   "selection.flip": selectionFlipHandler,
   "group.create": groupCreateHandler,
   "group.ungroup": groupUngroupHandler,
+  "document.rename": documentRenameHandler,
+  "object.rename": objectRenameHandler,
 } as const satisfies Record<PublicOperation, CommandHandler>;
 
 export const PUBLIC_OPERATIONS = Object.keys(publicRegistry) as PublicOperation[];

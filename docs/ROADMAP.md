@@ -18,7 +18,7 @@ Voice agent (later) ──────────────┘
 | AI Command Engine | The voice allowlist grows gradually from the existing commands; property modification, error handling, execution feedback |
 | Spatial Intelligence | Object references, context-aware selection, relative positioning ("make it blue", "move it next to the title") |
 | Typography & design AI | Typography and layout recommendations |
-| Persistence backend | FastAPI + PostgreSQL + Cloudflare R2 (local save/open comes earlier, in EX-10) |
+| Persistence backend | FastAPI + PostgreSQL + Cloudflare R2 (local save/open comes earlier, in EX-11) |
 | Polish | Complex voice instructions, ambiguity handling, error recovery, UI polish, performance, public prototype |
 
 ## Editor Expansion milestones
@@ -35,12 +35,14 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-7 | Freehand pencil: **done** | M |
 | EX-8 | Groups and multi-object resize/rotate (8a multi-object resize/rotate/flip: **done**; 8b groups: **done**) | XL |
 | EX-9 | Snapping and alignment guides (page and object edges/centers, guides, toggle, Alt to skip): **done** | M |
-| EX-10 | Save and reopen projects (schema version + migrations, local file + autosave) | M |
-| EX-11 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |
-| EX-12 | Images and cropping | L |
-| EX-13 | Multiple pages / artboards | L |
+| EX-10 | Renaming: project name, object and layer names: **done** | S |
+| EX-11 | Save and reopen projects (schema version + migrations, local file + autosave) | M |
+| EX-12 | Images from your device: Uploads panel (pick, drag-and-drop, paste); cropping as 12b | L |
+| EX-13 | Icon library: Lucide line icons, searchable panel, recolorable vector icons | M |
+| EX-14 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |
+| EX-15 | Multiple pages / artboards | L |
 
-**Proposed baseline before voice:** EX-1 to EX-10 (to be confirmed). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.
+**Proposed baseline before voice:** EX-1 to EX-13 (to be confirmed; order agreed 2026-11-29: renaming, save/reopen, images, icons). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.
 
 ## Voice first milestone
 Say "Create a red rectangle with width 350 and height 400 pixels" and see it appear. Support only a small command set first.

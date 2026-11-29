@@ -236,6 +236,18 @@ export interface GroupCreateParams {
 export interface GroupUngroupParams {
   objectIds: string[];
 }
+/** Rename the project (non-empty, trimmed, at most 100 characters). */
+export interface DocumentRenameParams {
+  name: string;
+}
+/** Rename an object or group; an empty name restores the automatic label. */
+export interface ObjectRenameParams {
+  objectId: string;
+  name: string;
+}
+export type DocumentRenameCommand = { operation: "document.rename"; parameters: DocumentRenameParams };
+export type ObjectRenameCommand = { operation: "object.rename"; parameters: ObjectRenameParams };
+
 export type GroupCreateCommand = { operation: "group.create"; parameters: GroupCreateParams };
 export type GroupUngroupCommand = { operation: "group.ungroup"; parameters: GroupUngroupParams };
 
@@ -278,7 +290,9 @@ export type PublicCommand =
   | SelectionRotateCommand
   | SelectionFlipCommand
   | GroupCreateCommand
-  | GroupUngroupCommand;
+  | GroupUngroupCommand
+  | DocumentRenameCommand
+  | ObjectRenameCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------

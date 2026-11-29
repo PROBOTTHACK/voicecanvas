@@ -16,9 +16,15 @@ export function objectTypeLabel(type: CanvasObjectType): string {
   return TYPE_LABELS[type];
 }
 
-/** Human-readable label for an object (text objects use their content). */
+/** Title for an object's Properties section: its custom name, else its type. */
+export function objectTitle(object: CanvasObject): string {
+  return object.name?.trim() || TYPE_LABELS[object.type];
+}
+
+/** Human-readable label for an object: its custom name, else its type (a text uses its content). */
 export function objectLabel(object: CanvasObject): string {
-  if (object.type === "group") return object.name?.trim() || TYPE_LABELS.group;
+  const name = object.name?.trim();
+  if (name) return name;
   if (object.type === "text") {
     const content = object.text.trim();
     return content.length > 0 ? content : TYPE_LABELS.text;

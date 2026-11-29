@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Download, Redo2, Undo2 } from "lucide-react";
+import { renameProject } from "../../features/commands/arrangeActions";
 import { redo, undo } from "../../features/commands/dispatch";
 import {
   selectCanRedo,
@@ -9,6 +11,7 @@ import {
   useEditorStore,
 } from "../../store/editorStore";
 import { IconButton } from "../ui/IconButton";
+import { InlineRename } from "../ui/InlineRename";
 
 export function EditorHeader() {
   const document = useEditorStore(selectDocument);
@@ -16,6 +19,7 @@ export function EditorHeader() {
   const canRedo = useEditorStore(selectCanRedo);
   const undoLabel = useEditorStore(selectUndoLabel);
   const redoLabel = useEditorStore(selectRedoLabel);
+  const [renaming, setRenaming] = useState(false);
 
   return (
     <header className="flex h-14 items-center justify-between border-b border-line bg-panel px-4">
@@ -25,7 +29,18 @@ export function EditorHeader() {
         </div>
         <span className="text-sm font-semibold tracking-tight">VoiceCanvas</span>
         <span className="h-4 w-px bg-line" aria-hidden />
-        <span className="truncate text-sm text-fg">{document.name}</span>
+        {renaming ? (
+          <InlineRename initial={document.name} label="Project name" onCommit={renameProject} onDone={() => setRenaming(false)} className="w-56" />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRenaming(true)}
+            title="Rename project"
+            className="truncate rounded-md px-1.5 py-0.5 text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            {document.name}
+          </button>
+        )}
         <span className="text-xs text-subtle">Not saved</span>
       </div>
 

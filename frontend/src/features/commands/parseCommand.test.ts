@@ -35,6 +35,7 @@ describe("parsePublicCommand", () => {
 describe("registries and permissions", () => {
   it("public registry contains exactly the public operations", () => {
     expect([...PUBLIC_OPERATIONS].sort()).toEqual([
+      "document.rename",
       "document.set_background",
       "group.create",
       "group.ungroup",
@@ -53,6 +54,7 @@ describe("registries and permissions", () => {
       "object.delete",
       "object.flip",
       "object.move",
+      "object.rename",
       "object.resize",
       "object.rotate",
       "object.set_locked",

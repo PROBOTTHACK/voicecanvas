@@ -39,7 +39,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 | EX-11 | Save and reopen projects (schema version + migrations, local file + autosave): **done** | M |
 | EX-12 | Images from your device: Uploads panel (pick, drag-and-drop, paste) and cropping: **done** (12a + 12b) | L |
 | EX-13 | Icon library: Lucide line icons, searchable panel, recolorable vector icons: **done** | M |
-| EX-14 | Export PNG/JPG/SVG (PDF needs a dependency) | S–M |
+| EX-14 | Export PNG/JPG/SVG from the Export panel (PDF needs a dependency): **done** | S–M |
 | EX-15 | Multiple pages / artboards | L |
 
 **Proposed baseline before voice:** EX-1 to EX-13 — all **done** (2026-11-29; still to be confirmed as the baseline; order agreed 2026-11-29: renaming, save/reopen, images, icons). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.

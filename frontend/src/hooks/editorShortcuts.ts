@@ -9,6 +9,7 @@ import { fitToScreen, zoomStep, zoomToActualSize } from "../features/viewport/na
 import { isCanvasTextEditing, isEditableTarget } from "./editableTarget";
 import { openProject, saveProject } from "../features/persistence/projectActions";
 import type { ShortcutKeyEvent } from "./historyShortcuts";
+import { toggleExportPanel } from "../features/export/exportActions";
 
 export type EditorShortcut =
   | "clear-selection"
@@ -29,6 +30,7 @@ export type EditorShortcut =
   | "save"
   | "save-as"
   | "open"
+  | "export"
   | "file-blocked"
   | "tool-select"
   | "tool-pencil";
@@ -61,6 +63,7 @@ const ZOOM_ACTIONS = {
  * - Ctrl/Cmd+B, I, U -> toggle bold, italic, underline of the selected text
  * - Ctrl/Cmd+S / Ctrl/Cmd+Shift+S / Ctrl/Cmd+O -> save / save as / open the
  *   project (also from panel fields; never the browser's own dialogs)
+ * - Ctrl/Cmd+Shift+E -> open / close the Export panel
  * - Ctrl/Cmd + = / − -> zoom in / out (instead of the browser's page zoom;
  *                       also while typing, since they never type anything)
  * - Shift+1 / Shift+0 -> zoom to fit / 100% (physical keys, any layout)
@@ -80,6 +83,7 @@ export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | nul
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     if (event.key === "=" || event.key === "+") return "zoom-in";
     if (event.key === "-" || event.key === "_") return "zoom-out";
+    if (event.code === "KeyE" && event.shiftKey) return isCanvasTextEditing(event.target) ? "file-blocked" : "export";
     if ((event.code === "KeyS" || (event.code === "KeyO" && !event.shiftKey)) && !event.altKey) {
       // Never the browser's Save page / Open file. Not while typing on-canvas
       // text (its edit isn't committed yet): then the key only does nothing.
@@ -122,6 +126,11 @@ export function useEditorShortcuts(): void {
         event.preventDefault();
         if (shortcut === "save" || shortcut === "save-as") void saveProject({ as: shortcut === "save-as" });
         if (shortcut === "open") void openProject();
+        return;
+      }
+      if (shortcut === "export") {
+        event.preventDefault();
+        toggleExportPanel();
         return;
       }
       if (shortcut === "tool-select" || shortcut === "tool-pencil") {

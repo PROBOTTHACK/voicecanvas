@@ -4,6 +4,19 @@ import { drawableImage } from "./imageCache";
 import type { CropRect, IconNode } from "../../types/document";
 
 /*
+ * SVG export (EX-14): each class also writes itself as SVG (`_toSVG`), drawn
+ * the same way as `_render`, inside Fabric's wrapper `<g transform>` (the
+ * "COMMON_PARTS" placeholder receives the style). Classes that paint with
+ * their own color props (lines, drawings, images, icons) put only the opacity
+ * in that style and paint with explicit attributes.
+ */
+const esc = (value: string | number) => util.string.escapeXml(String(value));
+const num = (value: number) => esc(util.toFixed(value, 4));
+const ownPaintStyle = (object: FabricObject) => `opacity: ${num(object.opacity)};${object.visible ? "" : " visibility: hidden;"}`;
+const dashAttr = (dash: number[] | null) => (dash && dash.length > 0 ? ` stroke-dasharray="${dash.map(num).join(" ")}"` : "");
+const EMPTY_SVG = ["<g ", "COMMON_PARTS", "></g>\n"];
+
+/*
  * Custom Fabric classes for the EX-6 shapes. Both draw inside their own
  * width x height box (like Fabric's Rect), so the rendered box always equals
  * the model box, and Fabric's selection, gestures and stroke handling work
@@ -34,6 +47,11 @@ export class PolyShape extends FabricObject {
     ctx.closePath();
     this._renderPaintInOrder(ctx);
   }
+
+  override _toSVG(): string[] {
+    const points = this.outline.map((p) => `${num((p.x - 0.5) * this.width)},${num((p.y - 0.5) * this.height)}`).join(" ");
+    return ["<polygon ", "COMMON_PARTS", `points="${points}" />\n`];
+  }
 }
 
 /** Screen pixels of extra hit area around a line (Fabric's `padding` is in screen px). */
@@ -63,6 +81,19 @@ export class LineShape extends FabricObject {
     ctx.stroke();
     ctx.restore();
   }
+
+  override getSvgStyles(): string {
+    return ownPaintStyle(this);
+  }
+
+  override _toSVG(): string[] {
+    const half = num(this.width / 2);
+    return [
+      "<line ",
+      "COMMON_PARTS",
+      `x1="-${half}" y1="0" x2="${half}" y2="0" fill="none" stroke="${esc(this.lineColor)}" stroke-width="${num(this.height)}" stroke-linecap="${esc(this.lineCap)}"${dashAttr(this.lineDash)} />\n`,
+    ];
+  }
 }
 
 /**
@@ -91,6 +122,31 @@ export class ImageShape extends FabricObject {
     const source = this.sourceRect();
     if (source) ctx.drawImage(image, source.x, source.y, source.width, source.height, -width / 2, -height / 2, width, height);
     else ctx.drawImage(image, -width / 2, -height / 2, width, height);
+  }
+
+  override getSvgStyles(): string {
+    return ownPaintStyle(this);
+  }
+
+  /**
+   * The image embedded as its data URL. A crop is a nested `<svg>` whose
+   * viewBox is the crop rectangle (source px), stretched over the box, so no
+   * clip path is needed. Nothing while the image isn't decoded (as on canvas).
+   */
+  override _toSVG(): string[] {
+    const image = drawableImage(this.assetId);
+    if (!image) return [...EMPTY_SVG];
+    const box = `x="${num(-this.width / 2)}" y="${num(-this.height / 2)}" width="${num(this.width)}" height="${num(this.height)}"`;
+    const href = esc(image.src);
+    const source = this.sourceRect();
+    if (!source) return ["<image ", "COMMON_PARTS", `${box} preserveAspectRatio="none" href="${href}" xlink:href="${href}" />\n`];
+    const viewBox = [source.x, source.y, source.width, source.height].map(num).join(" ");
+    return [
+      "<svg ",
+      "COMMON_PARTS",
+      `${box} viewBox="${viewBox}" preserveAspectRatio="none" overflow="hidden">`,
+      `<image x="0" y="0" width="${num(image.naturalWidth)}" height="${num(image.naturalHeight)}" preserveAspectRatio="none" href="${href}" xlink:href="${href}" /></svg>\n`,
+    ];
   }
 }
 
@@ -127,6 +183,27 @@ function iconPath(node: IconNode): Path2D {
       if (node.tag === "polygon") path.closePath();
       return path;
     }
+  }
+}
+
+/** One icon element as SVG (24-unit grid); painted by the enclosing group, filled dots filled. */
+function iconNodeSvg(node: IconNode, color: string): string {
+  switch (node.tag) {
+    case "path":
+      return `<path d="${esc(node.d)}" />`;
+    case "circle":
+      return `<circle cx="${num(node.cx)}" cy="${num(node.cy)}" r="${num(node.r)}"${node.filled ? ` fill="${esc(color)}"` : ""} />`;
+    case "ellipse":
+      return `<ellipse cx="${num(node.cx)}" cy="${num(node.cy)}" rx="${num(node.rx)}" ry="${num(node.ry)}" />`;
+    case "rect": {
+      const radii = `${node.rx !== undefined ? ` rx="${num(node.rx)}"` : ""}${node.ry !== undefined ? ` ry="${num(node.ry)}"` : ""}`;
+      return `<rect x="${num(node.x)}" y="${num(node.y)}" width="${num(node.width)}" height="${num(node.height)}"${radii} />`;
+    }
+    case "line":
+      return `<line x1="${num(node.x1)}" y1="${num(node.y1)}" x2="${num(node.x2)}" y2="${num(node.y2)}" />`;
+    case "polyline":
+    case "polygon":
+      return `<${node.tag} points="${esc(node.points)}" />`;
   }
 }
 
@@ -167,6 +244,21 @@ export class IconShape extends FabricObject {
       ctx.stroke(paths[i]);
     });
     ctx.restore();
+  }
+
+  override getSvgStyles(): string {
+    return ownPaintStyle(this);
+  }
+
+  override _toSVG(): string[] {
+    const grid = `scale(${num(this.width / 24)} ${num(this.height / 24)}) translate(-12 -12)`;
+    return [
+      "<g ",
+      "COMMON_PARTS",
+      `>\n<g transform="${grid}" fill="none" stroke="${esc(this.color)}" stroke-width="${num(this.lineWeight)}" stroke-linecap="round" stroke-linejoin="round">`,
+      ...this.nodes.map((node) => iconNodeSvg(node, this.color)),
+      "</g>\n</g>\n",
+    ];
   }
 }
 
@@ -289,22 +381,14 @@ export class PathShape extends FabricObject {
   declare drawWidth: number;
 
   override _render(ctx: CanvasRenderingContext2D): void {
-    const points = this.vertices.map(([x, y]) => [(x - 0.5) * this.width, (y - 0.5) * this.height] as const);
-    if (points.length === 0) return;
+    const segments = drawingSegments(this.vertices, this.width, this.height);
+    if (segments.length === 0) return;
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(points[0][0], points[0][1]);
-    if (points.length <= 2) {
-      const last = points[points.length - 1];
-      ctx.lineTo(last[0], last[1]); // two identical points: a dot (round cap)
-    } else {
-      for (let i = 1; i < points.length - 1; i++) {
-        const [cx, cy] = points[i];
-        const [nx, ny] = points[i + 1];
-        ctx.quadraticCurveTo(cx, cy, (cx + nx) / 2, (cy + ny) / 2);
-      }
-      const last = points[points.length - 1];
-      ctx.lineTo(last[0], last[1]);
+    for (const segment of segments) {
+      if (segment.kind === "M") ctx.moveTo(segment.x, segment.y);
+      else if (segment.kind === "L") ctx.lineTo(segment.x, segment.y);
+      else ctx.quadraticCurveTo(segment.cx, segment.cy, segment.x, segment.y);
     }
     ctx.lineWidth = this.drawWidth;
     ctx.lineJoin = "round";
@@ -314,6 +398,45 @@ export class PathShape extends FabricObject {
     ctx.stroke();
     ctx.restore();
   }
+
+  override getSvgStyles(): string {
+    return ownPaintStyle(this);
+  }
+
+  override _toSVG(): string[] {
+    const d = drawingSegments(this.vertices, this.width, this.height)
+      .map((segment) => (segment.kind === "Q" ? `Q ${num(segment.cx)} ${num(segment.cy)} ${num(segment.x)} ${num(segment.y)}` : `${segment.kind} ${num(segment.x)} ${num(segment.y)}`))
+      .join(" ");
+    if (!d) return [...EMPTY_SVG];
+    return [
+      "<path ",
+      "COMMON_PARTS",
+      `d="${d}" fill="none" stroke="${esc(this.lineColor)}" stroke-width="${num(this.drawWidth)}" stroke-linejoin="round" stroke-linecap="${esc(this.lineCap)}"${dashAttr(this.lineDash)} />\n`,
+    ];
+  }
+}
+
+export type DrawingSegment = { kind: "M"; x: number; y: number } | { kind: "L"; x: number; y: number } | { kind: "Q"; cx: number; cy: number; x: number; y: number };
+
+/**
+ * A drawing's outline (box-centered px): quadratic curves through the
+ * midpoints of `vertices` (box units), ending with a line to the last point;
+ * with two points just the line (two identical points: a dot, round cap).
+ */
+export function drawingSegments(vertices: readonly (readonly [number, number])[], width: number, height: number): DrawingSegment[] {
+  const points = vertices.map(([x, y]) => [(x - 0.5) * width, (y - 0.5) * height] as const);
+  if (points.length === 0) return [];
+  const segments: DrawingSegment[] = [{ kind: "M", x: points[0][0], y: points[0][1] }];
+  if (points.length > 2) {
+    for (let i = 1; i < points.length - 1; i++) {
+      const [cx, cy] = points[i];
+      const [nx, ny] = points[i + 1];
+      segments.push({ kind: "Q", cx, cy, x: (cx + nx) / 2, y: (cy + ny) / 2 });
+    }
+  }
+  const last = points[points.length - 1];
+  segments.push({ kind: "L", x: last[0], y: last[1] });
+  return segments;
 }
 
 /** Canvas-wide pixel tolerance for pixel hit-testing (only objects with `perPixelTargetFind`: drawings). */

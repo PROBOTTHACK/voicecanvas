@@ -99,6 +99,23 @@ export function flattenLeaves(source: CanvasObject | readonly CanvasObject[] | C
   return out;
 }
 
+/**
+ * The leaves that are drawn, in render order: hidden leaves and everything in
+ * a hidden group are left out (what an export of the page shows).
+ */
+export function visibleLeaves(document: CanvasDocument): LeafObject[] {
+  const out: LeafObject[] = [];
+  const visit = (objects: readonly CanvasObject[]) => {
+    for (const object of objects) {
+      if (!object.visible) continue;
+      if (isGroup(object)) visit(object.children);
+      else out.push(object);
+    }
+  };
+  visit(document.objects);
+  return out;
+}
+
 /** True when `id` is `ancestorId` or lies anywhere under it. */
 export function isWithin(document: CanvasDocument, id: string, ancestorId: string): boolean {
   return id === ancestorId || ancestorsOf(document, id).some((group) => group.id === ancestorId);

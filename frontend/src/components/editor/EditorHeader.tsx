@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Download, FilePlus2, FolderOpen, Redo2, Save, Undo2, X } from "lucide-react";
 import { dismissProjectMessage, newProject, openProject, saveProject, useProjectMessage } from "../../features/persistence/projectActions";
 import { renameProject } from "../../features/commands/arrangeActions";
@@ -15,6 +15,8 @@ import {
 } from "../../store/editorStore";
 import { IconButton } from "../ui/IconButton";
 import { InlineRename } from "../ui/InlineRename";
+import { toggleExportPanel, useExportPanel } from "../../features/export/exportActions";
+import { ExportPanel } from "./ExportPanel";
 
 const STATUS_LABELS: Record<SaveStatus, string> = {
   saved: "Saved",
@@ -31,6 +33,8 @@ export function EditorHeader() {
   const [renaming, setRenaming] = useState(false);
   const saveStatus = useEditorStore(selectSaveStatus);
   const problem = useProjectMessage((state) => state.message);
+  const exportOpen = useExportPanel((state) => state.open);
+  const exportButton = useRef<HTMLButtonElement>(null);
 
   return (
     <header className="relative flex h-14 items-center justify-between border-b border-line bg-panel px-4">
@@ -65,7 +69,7 @@ export function EditorHeader() {
         </div>
       )}
 
-      <div className="flex items-center gap-1">
+      <div className="relative flex items-center gap-1">
         <IconButton icon={FilePlus2} label="New project" onClick={() => newProject()} />
         <IconButton icon={FolderOpen} label="Open project" title="Open project (Ctrl/Cmd+O)" onClick={() => void openProject()} />
         <IconButton icon={Save} label="Save project" title="Save project (Ctrl/Cmd+S; Save As: Ctrl/Cmd+Shift+S)" onClick={() => void saveProject()} />
@@ -74,16 +78,19 @@ export function EditorHeader() {
         <IconButton icon={Undo2} label="Undo" title={undoLabel} disabled={!canUndo} onClick={() => undo()} />
         <IconButton icon={Redo2} label="Redo" title={redoLabel} disabled={!canRedo} onClick={() => redo()} />
         <span className="mx-2 h-5 w-px bg-line" aria-hidden />
-        {/* Export ships in EX-14. */}
         <button
+          ref={exportButton}
           type="button"
-          disabled
-          title="Export"
-          className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-accent"
+          title="Export (Ctrl/Cmd+Shift+E)"
+          aria-haspopup="dialog"
+          aria-expanded={exportOpen}
+          onClick={toggleExportPanel}
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Download size={16} strokeWidth={1.75} />
           Export
         </button>
+        {exportOpen && <ExportPanel anchor={exportButton} />}
       </div>
     </header>
   );

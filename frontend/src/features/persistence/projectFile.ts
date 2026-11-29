@@ -73,8 +73,12 @@ export function parseProject(text: string, migrations: Readonly<Record<number, M
 
 /** A safe file name for the project (`Spring poster.vcanvas`). */
 export function projectFileName(name: string): string {
+  return `${safeFileBase(name)}${PROJECT_EXTENSION}`;
+}
+
+/** A file name without extension for a project name (also used by export). */
+export function safeFileBase(name: string): string {
   // Characters file systems reject, and control characters, become spaces.
   const safe = Array.from(name, (char) => (char.charCodeAt(0) < 32 || '\\/:*?"<>|'.includes(char) ? " " : char)).join("");
-  const base = safe.replace(/\s+/g, " ").trim().slice(0, 80);
-  return `${base || "Untitled design"}${PROJECT_EXTENSION}`;
+  return safe.replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled design";
 }

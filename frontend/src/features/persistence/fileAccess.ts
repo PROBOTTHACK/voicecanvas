@@ -9,7 +9,7 @@ import { PROJECT_EXTENSION, PROJECT_MIME } from "./projectFile";
 
 /** The parts of the File System Access API used here (not in every TypeScript DOM lib). */
 interface WritableFile {
-  write(data: string): Promise<void>;
+  write(data: string | Blob): Promise<void>;
   close(): Promise<void>;
 }
 export interface ProjectFileHandle {
@@ -17,7 +17,8 @@ export interface ProjectFileHandle {
   createWritable(): Promise<WritableFile>;
   getFile(): Promise<File>;
 }
-interface PickerType {
+/** A file type offered by the system Save/Open dialogs. */
+export interface PickerType {
   description: string;
   accept: Record<string, string[]>;
 }
@@ -37,11 +38,20 @@ export type SaveOutcome = { kind: "saved"; handle: ProjectFileHandle | null } | 
  * Writes `text`: to `handle` when given (no dialog), else to a file the user
  * picks, else (no dialog API) as a download named `suggestedName`.
  */
-export async function saveFile(text: string, suggestedName: string, handle: ProjectFileHandle | null): Promise<SaveOutcome> {
+export function saveFile(text: string, suggestedName: string, handle: ProjectFileHandle | null): Promise<SaveOutcome> {
+  return saveBlob(new Blob([text], { type: PROJECT_MIME }), suggestedName, TYPES[0], handle);
+}
+
+/**
+ * Writes `blob`: to `handle` when given, else to a file the user picks in the
+ * system Save dialog (offering `type`), else as a download. Cancelling the
+ * dialog is not an error.
+ */
+export async function saveBlob(blob: Blob, suggestedName: string, type: PickerType, handle: ProjectFileHandle | null = null): Promise<SaveOutcome> {
   let target = handle;
   if (!target && fsa().showSaveFilePicker) {
     try {
-      target = await fsa().showSaveFilePicker!({ suggestedName, types: TYPES });
+      target = await fsa().showSaveFilePicker!({ suggestedName, types: [type] });
     } catch (error) {
       if (isAbort(error)) return { kind: "cancelled" };
       throw error;
@@ -49,11 +59,11 @@ export async function saveFile(text: string, suggestedName: string, handle: Proj
   }
   if (target) {
     const writable = await target.createWritable();
-    await writable.write(text);
+    await writable.write(blob);
     await writable.close();
     return { kind: "saved", handle: target };
   }
-  const url = URL.createObjectURL(new Blob([text], { type: PROJECT_MIME }));
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download = suggestedName;

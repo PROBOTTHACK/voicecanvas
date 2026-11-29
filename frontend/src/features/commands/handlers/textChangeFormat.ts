@@ -1,5 +1,6 @@
 import { findRegisteredFont, type FontDefinition, type FontStyle, type FontWeight } from "../../document/fonts";
 import type { TextAlign, TextObject } from "../../../types/document";
+import { flattenLeaves, replaceObjects } from "../../document/tree";
 import { resolveTargets } from "../targets";
 import {
   checkFlag,
@@ -145,15 +146,21 @@ export const textChangeFormatHandler: CommandHandler = {
 
     const targets = resolveTargets(document, params.objectIds);
     if (!targets.ok) return reject(targets.message);
-    if (targets.value.some((object) => object.type !== "text")) {
-      return reject(targets.value.length === 1 ? "Only text can be formatted." : "Only text can be formatted; one of those objects isn't text.");
+    const notText = targets.value.length === 1 ? "Only text can be formatted." : "Only text can be formatted; one of those objects isn't text.";
+    if (targets.value.some((object) => object.type !== "text" && object.type !== "group")) return reject(notText);
+    // A group stands for the texts inside it (other objects in it are skipped).
+    const texts: TextObject[] = [];
+    for (const target of targets.value) {
+      const inside = flattenLeaves(target).filter((leaf): leaf is TextObject => leaf.type === "text");
+      if (inside.length === 0) return reject(notText);
+      texts.push(...inside);
     }
     if (FORMAT_KEYS.every((key) => params[key] === undefined)) return reject("Tell me which text formatting to change.");
     const patch = readPatch(params);
     if (!patch.ok) return reject(patch.message);
 
     const updates = new Map<string, TextObject>();
-    for (const target of targets.value as TextObject[]) {
+    for (const target of texts) {
       const next = formatted(target, patch.value);
       if (!next.ok) return reject(next.message);
       if (!sameFormat(target, next.value)) updates.set(target.id, next.value);
@@ -165,7 +172,7 @@ export const textChangeFormatHandler: CommandHandler = {
     }
     return {
       kind: "applied",
-      document: { ...document, objects: document.objects.map((object) => updates.get(object.id) ?? object) },
+      document: replaceObjects(document, updates),
       targetIds: ids,
       message: ids.length === 1 ? "Updated the text formatting." : `Updated the formatting of ${ids.length} texts.`,
     };

@@ -1,3 +1,4 @@
+import { allObjects, flattenLeaves } from "../document/tree";
 import { useEditorStore } from "../../store/editorStore";
 import type { TextObject } from "../../types/document";
 import { dispatchCommand } from "./dispatch";
@@ -57,12 +58,14 @@ const SHORTCUT_TOGGLES: Record<TextFormatShortcut, (texts: readonly TextObject[]
 
 /**
  * Applies a formatting shortcut (Ctrl/Cmd+B, I, U) to the selected text
- * objects; other selected objects are left alone. Null when no text is
+ * objects, including the texts inside selected groups; other selected objects
+ * are left alone. Null when no text is
  * selected (the key then keeps its default behavior).
  */
 export function toggleSelectedTextFormat(shortcut: TextFormatShortcut): CommandResult | null {
   const { document, selectedObjectIds } = useEditorStore.getState();
-  const texts = document.objects.filter((object): object is TextObject => object.type === "text" && selectedObjectIds.includes(object.id));
+  const selected = allObjects(document).filter((object) => selectedObjectIds.includes(object.id));
+  const texts = flattenLeaves(selected).filter((object): object is TextObject => object.type === "text");
   if (texts.length === 0) return null;
   return changeTextFormat(
     texts.map((text) => text.id),

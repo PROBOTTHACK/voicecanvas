@@ -1,8 +1,9 @@
-import { unionBounds, visualBounds } from "../document/arrange";
+import { unionBounds } from "../document/arrange";
 import { DEFAULT_STROKE } from "../document/defaults";
 import { canStretch } from "../document/multiTransform";
+import { findLeaf, findObject, flattenLeaves, objectBounds } from "../document/tree";
 import { useEditorStore } from "../../store/editorStore";
-import type { CanvasObject, StrokeStyle } from "../../types/document";
+import type { CanvasObject, LeafObject, StrokeStyle } from "../../types/document";
 import { dispatchCommand } from "./dispatch";
 import type { CommandResult, PublicCommand } from "./types";
 
@@ -16,12 +17,12 @@ import type { CommandResult, PublicCommand } from "./types";
 
 const run = (command: PublicCommand): CommandResult => dispatchCommand({ command, origin: "ui" });
 
-function current(objectId: string): CanvasObject | undefined {
-  return useEditorStore.getState().document.objects.find((object) => object.id === objectId);
+function current(objectId: string): LeafObject | undefined {
+  return findLeaf(useEditorStore.getState().document, objectId);
 }
 
 /** The command that puts one object's unrotated top-left at (x, y); null fields keep their value. */
-export function positionCommand(object: CanvasObject, target: { x?: number; y?: number }): PublicCommand {
+export function positionCommand(object: LeafObject, target: { x?: number; y?: number }): PublicCommand {
   return {
     operation: "object.move",
     parameters: { objectIds: [object.id], dx: (target.x ?? object.x) - object.x, dy: (target.y ?? object.y) - object.y },
@@ -29,7 +30,7 @@ export function positionCommand(object: CanvasObject, target: { x?: number; y?: 
 }
 
 /** The command that sets one object's size with its top-left fixed (text and lines: width only). */
-export function sizeCommand(object: CanvasObject, target: { width?: number; height?: number }): PublicCommand {
+export function sizeCommand(object: LeafObject, target: { width?: number; height?: number }): PublicCommand {
   const width = target.width ?? object.width;
   if (object.type === "text" || object.type === "line") return { operation: "object.resize", parameters: { objectId: object.id, x: object.x, y: object.y, width } };
   return { operation: "object.resize", parameters: { objectId: object.id, x: object.x, y: object.y, width, height: target.height ?? object.height } };
@@ -65,11 +66,14 @@ export const flipObjects = (objectIds: readonly string[], axis: "horizontal" | "
 
 /** The combined visual (rotated) bounding box of several objects. */
 export function selectionBox(objects: readonly CanvasObject[]): { x: number; y: number; width: number; height: number } {
-  const b = unionBounds(objects.map(visualBounds));
+  const b = unionBounds(objects.map(objectBounds));
   return { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top };
 }
 
-const currentAll = (objectIds: readonly string[]) => useEditorStore.getState().document.objects.filter((object) => objectIds.includes(object.id));
+function currentAll(objectIds: readonly string[]): CanvasObject[] {
+  const document = useEditorStore.getState().document;
+  return objectIds.map((id) => findObject(document, id)).filter((object) => object !== undefined);
+}
 
 /** Moves several objects so their combined box's top-left lands at (x, y). */
 export function setSelectionPosition(objectIds: readonly string[], target: { x?: number; y?: number }): CommandResult {
@@ -87,7 +91,7 @@ export function setSelectionSize(objectIds: readonly string[], target: { width?:
   const box = selectionBox(objects);
   let sx = target.width !== undefined ? target.width / box.width : 1;
   let sy = target.height !== undefined ? target.height / box.height : 1;
-  if (!canStretch(objects)) {
+  if (!canStretch(flattenLeaves(objects))) {
     if (target.width === undefined) sx = sy;
     else sy = sx;
   }

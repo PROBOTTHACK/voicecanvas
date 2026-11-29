@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import type { CanvasDocument, CanvasObject } from "../../../types/document";
+import { flattenLeaves } from "../../document/tree";
 import { executeCommand } from "../engine";
 import { publicRegistry } from "../registry";
 import type { EngineContext } from "../types";
@@ -23,7 +24,7 @@ function scene(): CanvasDocument {
   return doc;
 }
 const lock = (doc: CanvasDocument, id: string) => ({ ...doc, objects: doc.objects.map((o) => (o.id === id ? { ...o, locked: true } : o)) });
-const at = (doc: CanvasDocument, index: number) => doc.objects[index];
+const at = (doc: CanvasDocument, index: number) => flattenLeaves(doc)[index];
 /** Everything except the listed keys is unchanged. */
 const sameExcept = (a: CanvasObject, b: CanvasObject, keys: string[]) => {
   const strip = (o: CanvasObject) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));

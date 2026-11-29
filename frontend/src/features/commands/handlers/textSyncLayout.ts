@@ -1,5 +1,5 @@
 import { TEXT_SIZE_TOLERANCE, textLayoutKey } from "../../document/textLayout";
-import type { CanvasObject } from "../../../types/document";
+import { findObject, mapLeaves } from "../../document/tree";
 import type { CommandHandler, HandlerOutcome, TextMeasurement } from "../types";
 import { DIMENSION_RULE, checkNumber, isPlainObject, type Check } from "../validation";
 
@@ -51,7 +51,7 @@ export const textSyncLayoutHandler: CommandHandler = {
 
     const updates = new Map<string, { width: number; height: number }>();
     for (const measurement of measurements.value) {
-      const target = document.objects.find((object) => object.id === measurement.objectId);
+      const target = findObject(document, measurement.objectId);
       if (!target || target.type !== "text") continue; // deleted or not text: ignore
       if (textLayoutKey(target) !== measurement.layoutKey) continue; // stale measurement
 
@@ -69,14 +69,14 @@ export const textSyncLayoutHandler: CommandHandler = {
       return { kind: "skipped", targetIds: [], message: "Text layout is already up to date." };
     }
 
-    const objects: CanvasObject[] = document.objects.map((object) => {
-      const size = updates.get(object.id);
-      return size === undefined ? object : { ...object, width: size.width, height: size.height };
+    const resized = mapLeaves(document, (leaf) => {
+      const size = updates.get(leaf.id);
+      return size === undefined ? leaf : { ...leaf, width: size.width, height: size.height };
     });
 
     return {
       kind: "applied",
-      document: { ...document, objects },
+      document: resized,
       targetIds: [...updates.keys()],
       message: "Updated text layout.",
     };

@@ -1,5 +1,6 @@
 import { roundCoordinate } from "../../document/geometry";
 import type { CanvasObject } from "../../../types/document";
+import { flattenLeaves, lockedInTree, mapObjectLeaves, replaceObjects } from "../../document/tree";
 import { resolveTargets } from "../targets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkNumber, LIMITS } from "../validation";
@@ -28,7 +29,7 @@ export const objectMoveHandler: CommandHandler = {
     const dy = checkNumber(params.dy, "The vertical move", rule);
     if (!dy.ok) return reject(dy.message);
 
-    if (targets.value.some((object) => object.locked)) return reject("That object is locked.");
+    if (targets.value.some((object) => lockedInTree(document, object))) return reject("That object is locked.");
 
     const deltaX = roundCoordinate(dx.value);
     const deltaY = roundCoordinate(dy.value);
@@ -37,19 +38,24 @@ export const objectMoveHandler: CommandHandler = {
       return { kind: "skipped", targetIds: ids, message: "Nothing moved." };
     }
 
+    // A group moves as one: every leaf under it gets the same delta.
+    const tooFar = targets.value.some((object) =>
+      flattenLeaves(object).some(
+        (leaf) => Math.abs(roundCoordinate(leaf.x + deltaX)) > LIMITS.maxCoordinate || Math.abs(roundCoordinate(leaf.y + deltaY)) > LIMITS.maxCoordinate,
+      ),
+    );
+    if (tooFar) return reject(`That would move the object too far off the canvas (limit ±${LIMITS.maxCoordinate} px).`);
     const moved = new Map<string, CanvasObject>();
     for (const object of targets.value) {
-      const x = roundCoordinate(object.x + deltaX);
-      const y = roundCoordinate(object.y + deltaY);
-      if (Math.abs(x) > LIMITS.maxCoordinate || Math.abs(y) > LIMITS.maxCoordinate) {
-        return reject(`That would move the object too far off the canvas (limit ±${LIMITS.maxCoordinate} px).`);
-      }
-      moved.set(object.id, { ...object, x, y });
+      moved.set(
+        object.id,
+        mapObjectLeaves(object, (leaf) => ({ ...leaf, x: roundCoordinate(leaf.x + deltaX), y: roundCoordinate(leaf.y + deltaY) })),
+      );
     }
 
     return {
       kind: "applied",
-      document: { ...document, objects: document.objects.map((object) => moved.get(object.id) ?? object) },
+      document: replaceObjects(document, moved),
       targetIds: ids,
       message: ids.length === 1 ? "Moved the object." : `Moved ${ids.length} objects.`,
     };

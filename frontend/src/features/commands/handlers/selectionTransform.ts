@@ -1,6 +1,7 @@
 import { unionBounds, visualBounds } from "../../document/arrange";
 import { canStretch, mirrorObject, rotateObjectAbout, scaleObject, type Point } from "../../document/multiTransform";
-import type { CanvasDocument, CanvasObject } from "../../../types/document";
+import type { CanvasDocument, CanvasObject, LeafObject } from "../../../types/document";
+import { flattenLeaves, lockedInTree, replaceObjects } from "../../document/tree";
 import { resolveTargets } from "../targets";
 import { FONT_SIZE_RULE } from "../textFormatRules";
 import type { CommandHandler, HandlerOutcome } from "../types";
@@ -12,7 +13,8 @@ import { NOUNS } from "./objectResize";
  * Transforming several objects as one (`selection.scale`, `selection.rotate`,
  * `selection.flip`). The engine computes every object's new geometry
  * (`features/document/multiTransform.ts`); the caller only says by how much
- * and about which point. Locked targets reject the whole command (a geometric
+ * and about which point. A group target stands for its leaves (a group has no
+ * box of its own). Locked targets reject the whole command (a geometric
  * change). Every result is validated before anything changes; one invalid
  * object rejects the command. Nothing changed after rounding = no-op.
  */
@@ -23,21 +25,30 @@ const LOCKED = (count: number) => (count === 1 ? "That object is locked." : "One
 /** Largest scale factor one command may apply (each way). */
 export const MAX_SCALE_FACTOR = 1000;
 
-function targetsOf(document: CanvasDocument, objectIds: unknown): Check<CanvasObject[]> {
+interface Targets {
+  /** The IDs as given (messages and `targetIds` count these). */
+  ids: string[];
+  /** The leaves transformed: the leaf targets plus every leaf under a group target. */
+  leaves: LeafObject[];
+}
+
+function targetsOf(document: CanvasDocument, objectIds: unknown): Check<Targets> {
   const targets = resolveTargets(document, objectIds);
   if (!targets.ok) return targets;
-  if (targets.value.some((object) => object.locked)) return { ok: false, message: LOCKED(targets.value.length) };
-  return targets;
+  const leaves = [...new Map(targets.value.flatMap((object) => flattenLeaves(object)).map((leaf) => [leaf.id, leaf])).values()];
+  const count = targets.value.length;
+  if (targets.value.some((object) => lockedInTree(document, object))) return { ok: false, message: LOCKED(count) };
+  return { ok: true, value: { ids: targets.value.map((object) => object.id), leaves } };
 }
 
 /** The selection's center: the middle of the union of the targets' visual (rotated) bounds. */
-function centerOfTargets(objects: readonly CanvasObject[]): Point {
+function centerOfTargets(objects: readonly LeafObject[]): Point {
   const b = unionBounds(objects.map(visualBounds));
   return { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 };
 }
 
 /** Checks a transformed object is still within the editor's limits. */
-function checkResult(object: CanvasObject): Check<CanvasObject> {
+function checkResult(object: LeafObject): Check<LeafObject> {
   const noun = NOUNS[object.type];
   const minWidth = object.type === "text" ? LIMITS.minTextWidth : LIMITS.minObjectSize;
   const checks = [
@@ -54,21 +65,21 @@ function checkResult(object: CanvasObject): Check<CanvasObject> {
 /** Applies `transform` to every target; rejects on the first invalid result, skips when nothing changed. */
 function applyToTargets(
   document: CanvasDocument,
-  targets: readonly CanvasObject[],
-  transform: (object: CanvasObject) => CanvasObject,
+  targets: Targets,
+  transform: (object: LeafObject) => LeafObject,
   messages: { applied: (count: number) => string; unchanged: string },
 ): HandlerOutcome {
   const updates = new Map<string, CanvasObject>();
-  for (const target of targets) {
+  for (const target of targets.leaves) {
     const next = checkResult(transform(target));
     if (!next.ok) return rejected(next.message);
     if (JSON.stringify(next.value) !== JSON.stringify(target)) updates.set(target.id, next.value);
   }
-  const ids = targets.map((object) => object.id);
+  const ids = targets.ids;
   if (updates.size === 0) return { kind: "skipped", targetIds: ids, message: messages.unchanged };
   return {
     kind: "applied",
-    document: { ...document, objects: document.objects.map((object) => updates.get(object.id) ?? object) },
+    document: replaceObjects(document, updates),
     targetIds: ids,
     message: messages.applied(ids.length),
   };
@@ -100,7 +111,7 @@ export const selectionScaleHandler: CommandHandler = {
     // Factors equal to within float noise are a uniform scale.
     const uniform = Math.abs(sx.value - sy.value) <= 1e-9 * Math.max(sx.value, sy.value);
     const ky = uniform ? sx.value : sy.value;
-    if (!uniform && !canStretch(targets.value)) {
+    if (!uniform && !canStretch(targets.value.leaves)) {
       return rejected("Objects rotated at an angle can only be scaled proportionally.");
     }
     return applyToTargets(document, targets.value, (object) => scaleObject(object, sx.value, ky, { x: ox.value, y: oy.value }), {
@@ -124,7 +135,7 @@ export const selectionRotateHandler: CommandHandler = {
     const angle = checkNumber(params.angle, "The rotation", { min: -MAX_ROTATION_INPUT, max: MAX_ROTATION_INPUT, unit: "degrees" });
     if (!angle.ok) return rejected(angle.message);
     if ((params.cx === undefined) !== (params.cy === undefined)) return rejected("Give both coordinates of the rotation center, or neither.");
-    let pivot = centerOfTargets(targets.value);
+    let pivot = centerOfTargets(targets.value.leaves);
     if (params.cx !== undefined) {
       const cx = checkNumber(params.cx, "The rotation center's x", POSITION_RULE);
       if (!cx.ok) return rejected(cx.message);
@@ -153,7 +164,7 @@ export const selectionFlipHandler: CommandHandler = {
     if (!axis.ok) return rejected(axis.message);
     const targets = targetsOf(document, params.objectIds);
     if (!targets.ok) return rejected(targets.message);
-    const center = centerOfTargets(targets.value);
+    const center = centerOfTargets(targets.value.leaves);
     return applyToTargets(document, targets.value, (object) => mirrorObject(object, axis.value, center), {
       applied: (count) => plural(count, `Flipped the object ${axis.value}ly.`, `Flipped # objects ${axis.value}ly.`),
       unchanged: "Nothing flipped.",

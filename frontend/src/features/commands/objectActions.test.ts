@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createInitialEditorState, useEditorStore } from "../../store/editorStore";
 import type { RectangleObject, TextObject } from "../../types/document";
+import { findLeaf } from "../document/tree";
 import { dispatchCommand } from "./dispatch";
 import { flipObjects, positionCommand, selectionBox, setObjectPosition, setObjectSize, setOpacityPercent, setSelectionPosition, setSelectionSize, sizeCommand } from "./objectActions";
 
@@ -39,7 +40,7 @@ describe("panel actions dispatch against the current store state", () => {
   beforeEach(() => useEditorStore.setState(createInitialEditorState(), true));
   const create = () =>
     dispatchCommand({ command: { operation: "shape.create", parameters: { shape: "rectangle", x: 10, y: 20, width: 100, height: 50 } }, origin: "ui" }).targetIds[0];
-  const object = (id: string) => useEditorStore.getState().document.objects.find((o) => o.id === id)!;
+  const object = (id: string) => findLeaf(useEditorStore.getState().document, id)!;
 
   it("position typed after another change still lands at the typed value", () => {
     const id = create();

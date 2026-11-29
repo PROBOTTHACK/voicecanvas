@@ -54,7 +54,8 @@ interface Model {
 }
 const model = (page: Page, id: string): Promise<Model> =>
   page.evaluate(async (id) => {
-    const o = (await import("/src/store/editorStore.ts")).useEditorStore.getState().document.objects.find((x) => x.id === id)!;
+    const { findLeaf } = await import("/src/features/document/tree.ts");
+    const o = findLeaf((await import("/src/store/editorStore.ts")).useEditorStore.getState().document, id)!;
     return {
       type: o.type,
       sides: o.type === "polygon" ? o.sides : undefined,

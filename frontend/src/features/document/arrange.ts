@@ -1,4 +1,4 @@
-import type { CanvasObject } from "../../types/document";
+import type { LeafObject } from "../../types/document";
 
 /*
  * Arrangement math (pure, Fabric-free): layer order on the ID list (index 0 =
@@ -13,7 +13,7 @@ export interface Bounds {
   bottom: number;
 }
 
-type Box = Pick<CanvasObject, "x" | "y" | "width" | "height" | "rotation">;
+type Box = Pick<LeafObject, "x" | "y" | "width" | "height" | "rotation">;
 
 /**
  * Axis-aligned bounding box of an object as it appears: its box rotated about
@@ -97,8 +97,12 @@ export interface Offset {
 
 /** How far each object moves so its visual bounds align with `reference` on one edge or center line. */
 export function alignOffsets(objects: readonly Box[], alignment: Alignment, reference: Bounds): Offset[] {
-  return objects.map((object) => {
-    const b = visualBounds(object);
+  return alignBoundsOffsets(objects.map(visualBounds), alignment, reference);
+}
+
+/** `alignOffsets` on precomputed visual bounds (e.g. a group's). */
+export function alignBoundsOffsets(bounds: readonly Bounds[], alignment: Alignment, reference: Bounds): Offset[] {
+  return bounds.map((b) => {
     switch (alignment) {
       case "left":
         return { dx: reference.left - b.left, dy: 0 };
@@ -123,8 +127,12 @@ export function alignOffsets(objects: readonly Box[], alignment: Alignment, refe
  * the objects overlap). Returns offsets in the given order.
  */
 export function distributeOffsets(objects: readonly Box[], axis: Axis): Offset[] {
-  const spans = objects.map((object, index) => {
-    const b = visualBounds(object);
+  return distributeBoundsOffsets(objects.map(visualBounds), axis);
+}
+
+/** `distributeOffsets` on precomputed visual bounds (e.g. a group's). */
+export function distributeBoundsOffsets(bounds: readonly Bounds[], axis: Axis): Offset[] {
+  const spans = bounds.map((b, index) => {
     return axis === "horizontal" ? { index, start: b.left, size: b.right - b.left } : { index, start: b.top, size: b.bottom - b.top };
   });
   const sorted = [...spans].sort((a, b) => a.start - b.start || a.index - b.index);
@@ -133,7 +141,7 @@ export function distributeOffsets(objects: readonly Box[], axis: Axis): Offset[]
   const totalSize = sorted.reduce((sum, span) => sum + span.size, 0);
   const gap = (last.start + last.size - first.start - totalSize) / (sorted.length - 1);
 
-  const offsets: Offset[] = objects.map(() => ({ dx: 0, dy: 0 }));
+  const offsets: Offset[] = bounds.map(() => ({ dx: 0, dy: 0 }));
   let cursor = first.start;
   for (const span of sorted) {
     const delta = cursor - span.start;

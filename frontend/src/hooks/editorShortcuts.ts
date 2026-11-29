@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { hideSelection, reorderSelection, toggleLockOfSelection, type LayerOrderOperation } from "../features/commands/arrangeActions";
+import { groupSelection, hideSelection, reorderSelection, toggleLockOfSelection, ungroupSelection, type LayerOrderOperation } from "../features/commands/arrangeActions";
 import { deleteSelection } from "../features/commands/deleteSelection";
 import { toggleSelectedTextFormat, type TextFormatShortcut } from "../features/commands/textFormatActions";
-import { clearSelection } from "../features/selection/selection";
+import { exitGroupOrClearSelection } from "../features/selection/selection";
 import { setTool } from "../features/tools/tools";
 import { useToolStore } from "../store/toolStore";
 import { fitToScreen, zoomStep, zoomToActualSize } from "../features/viewport/navigation";
@@ -23,6 +23,8 @@ export type EditorShortcut =
   | "layer-back"
   | "toggle-lock"
   | "hide"
+  | "group"
+  | "ungroup"
   | "tool-select"
   | "tool-pencil";
 
@@ -49,7 +51,7 @@ const ZOOM_ACTIONS = {
 
 /**
  * Maps a keydown to a non-history editor shortcut, or null.
- * - Escape           -> clear selection
+ * - Escape           -> leave the entered group (select it), else clear selection
  * - Delete/Backspace -> delete the selected objects
  * - Ctrl/Cmd+B, I, U -> toggle bold, italic, underline of the selected text
  * - Ctrl/Cmd + = / − -> zoom in / out (instead of the browser's page zoom;
@@ -59,6 +61,7 @@ const ZOOM_ACTIONS = {
  *   with Shift: to the front / back (physical bracket keys, any layout)
  * - Ctrl/Cmd+Shift+L -> lock / unlock the selection
  * - Ctrl/Cmd+Shift+H -> hide the selection
+ * - Ctrl/Cmd+G / Ctrl/Cmd+Shift+G -> group / ungroup the selection (physical G key, any layout)
  * - V / P            -> Select / Pencil tool (Escape also leaves the Pencil)
  * Ignored: other modifier combos, text-entry/contenteditable targets (so keys
  * keep editing text fields, including on-canvas text editing), IME
@@ -81,6 +84,7 @@ export function editorShortcutFor(event: ShortcutKeyEvent): EditorShortcut | nul
     if (event.code === "BracketLeft") return event.shiftKey ? "layer-back" : "layer-backward";
     if (event.shiftKey && event.key.toLowerCase() === "l") return "toggle-lock";
     if (event.shiftKey && event.key.toLowerCase() === "h") return "hide";
+    if (event.code === "KeyG") return event.shiftKey ? "ungroup" : "group";
   }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
     const format = FORMAT_KEYS[event.key.toLowerCase()];
@@ -99,7 +103,7 @@ export function useEditorShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const shortcut = editorShortcutFor(event);
-      if (shortcut === "clear-selection") clearSelection();
+      if (shortcut === "clear-selection") exitGroupOrClearSelection();
       if (shortcut === "tool-select" || shortcut === "tool-pencil") {
         // Ignored mid-gesture (a mouse button held), so a drag never changes meaning halfway.
         if (!pointerHeld) setTool(shortcut === "tool-pencil" ? "pencil" : "select");
@@ -118,6 +122,8 @@ export function useEditorShortcuts(): void {
       const layer = shortcut === null ? undefined : LAYER_OPERATIONS[shortcut];
       if (layer && reorderSelection(layer) !== null) event.preventDefault();
       if (shortcut === "toggle-lock" && toggleLockOfSelection() !== null) event.preventDefault();
+      if (shortcut === "group" && groupSelection() !== null) event.preventDefault();
+      if (shortcut === "ungroup" && ungroupSelection() !== null) event.preventDefault();
       if (shortcut === "hide" && hideSelection() !== null) event.preventDefault();
     };
     let pointerHeld = false;

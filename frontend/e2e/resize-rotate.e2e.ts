@@ -288,9 +288,8 @@ async function suite(page: Page, tag: string, viewport: { width: number; height:
     );
     const undone = await page.evaluate(async () => {
       const { useEditorStore } = await import("/src/store/editorStore.ts");
-      return useEditorStore
-        .getState()
-        .history.future[0].before.objects.map((o) => [o.id, o.x, o.y, o.width, o.height, o.rotation] as [string, number, number, number, number, number]);
+      const { flattenLeaves } = await import("/src/features/document/tree.ts");
+      return flattenLeaves(useEditorStore.getState().history.future[0].before).map((o) => [o.id, o.x, o.y, o.width, o.height, o.rotation] as [string, number, number, number, number, number]);
     });
     check(
       `${tag}: Ctrl+Z mid-resize: document equals the undone state`,

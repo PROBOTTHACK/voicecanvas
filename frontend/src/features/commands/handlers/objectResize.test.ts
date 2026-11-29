@@ -1,3 +1,4 @@
+import { flattenLeaves } from "../../document/tree";
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import type { CanvasDocument } from "../../../types/document";
@@ -36,7 +37,7 @@ describe("object.resize", () => {
     const outcome = resize(doc, { objectId: "obj-1", x: 5.004, y: 15.126, width: 180.555, height: 90 });
     expect(outcome.result).toMatchObject({ status: "success", targetIds: ["obj-1"], message: "Resized the rectangle." });
     expect(outcome.document.objects[0]).toEqual({ ...doc.objects[0], x: 5, y: 15.13, width: 180.56, height: 90 });
-    expect(outcome.document.objects[0].rotation).toBe(30);
+    expect(flattenLeaves(outcome.document)[0].rotation).toBe(30);
     expect(outcome.document.objects[1]).toBe(doc.objects[1]);
     expect(outcome.document.objects[2]).toBe(doc.objects[2]);
     expect(outcome.document.objects.map((o) => o.id)).toEqual(doc.objects.map((o) => o.id));

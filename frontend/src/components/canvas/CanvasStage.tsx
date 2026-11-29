@@ -3,7 +3,10 @@ import { useElementSize } from "../../hooks/useElementSize";
 import {
   commitCanvasGesture,
   needsReconcile,
+  canvasSelectionOf,
+  enterGroupFromCanvas,
   needsSelectionSync,
+  pointerSelectionAt,
   renderBasisOf,
   selectFromCanvas,
   syncTextLayout,
@@ -40,16 +43,18 @@ export function CanvasStage() {
       onTextLayoutMeasured: syncTextLayout,
       onSelectionChanged: selectFromCanvas,
       onGestureCommitted: commitCanvasGesture,
+      pointerSelectionAt,
+      onEnterGroup: enterGroupFromCanvas,
     });
     adapterRef.current = adapter;
     const initial = useEditorStore.getState();
     adapter.reconcile(initial.document, renderBasisOf(initial));
-    adapter.applySelection(initial.selectedObjectIds);
+    adapter.applySelection(canvasSelectionOf(initial));
     const unsubscribe = useEditorStore.subscribe((state, previous) => {
       const reconciled = needsReconcile(state, previous);
       if (reconciled) adapter.reconcile(state.document, renderBasisOf(state));
       // Document first, then selection (the selected objects must exist on the canvas).
-      if (needsSelectionSync(state, previous, reconciled)) adapter.applySelection(state.selectedObjectIds);
+      if (needsSelectionSync(state, previous, reconciled)) adapter.applySelection(canvasSelectionOf(state));
     });
     // Pencil tool -> draw mode (Fabric finds no targets; usePencil captures the strokes).
     adapter.setDrawMode(useToolStore.getState().tool === "pencil");

@@ -1,6 +1,7 @@
 import { ActiveSelection, cache, Rect, Textbox, type FabricObject, type TOriginX, type TPointerEvent } from "fabric";
 import type { CommandStatus, PublicCommand, TextSyncLayoutParams } from "../../features/commands/types";
-import type { CanvasDocument, CanvasObject, TextObject } from "../../types/document";
+import type { CanvasDocument, CanvasObject, LeafObject, TextObject } from "../../types/document";
+import { findObject, flattenLeaves } from "../../features/document/tree";
 import { fontSpec, INTERACTION_PROPS, SELECTION_ACCENT } from "./fabricProps";
 import { canStretch } from "../../features/document/multiTransform";
 import { moveDelta, resizedShapeBox, resizedTextBox, selectionScaleOf, type AnchorSide, type SelectionPose } from "./gestures";
@@ -33,10 +34,21 @@ export interface FabricCanvasAdapterOptions {
   onTextLayoutMeasured?: (parameters: TextSyncLayoutParams) => CommandStatus;
   /**
    * Called when the USER changes the selection on the canvas (click,
-   * Shift+click, marquee, click on empty canvas). Never called for selection
-   * changes the adapter applies itself (`applySelection`, reconcile).
+   * Shift+click, marquee, click on empty canvas) with the active leaf IDs.
+   * Never called for selection changes the adapter applies itself
+   * (`applySelection`, reconcile). May return the leaves to show instead
+   * (e.g. a whole group when one of its leaves was clicked).
    */
-  onSelectionChanged?: (ids: string[]) => void;
+  onSelectionChanged?: (ids: string[]) => string[] | void;
+  /**
+   * A press (no modifier) at a scene point (document px), on a leaf or on no
+   * object: the leaves that press selects when it grabs a group (anywhere in
+   * its box), so the press can drag them all. Empty: Fabric's default (the
+   * leaf alone, or a marquee on empty space).
+   */
+  pointerSelectionAt?: (point: { x: number; y: number }, leafId: string | null) => string[];
+  /** Double-click on a leaf: enter the selected group under it. True when it did (nothing else happens). */
+  onEnterGroup?: (leafId: string) => boolean;
   /**
    * Called once per completed canvas interaction (deferred to a microtask,
    * outside Fabric's event handling) with the document command it produced:
@@ -167,7 +179,7 @@ interface RenderSnapshot {
   basis: RenderBasis;
 }
 
-const isText = (object: CanvasObject): object is TextObject => object.type === "text";
+const isText = (object: LeafObject): object is TextObject => object.type === "text";
 
 /**
  * The only bridge between the document model and Fabric.js.
@@ -183,7 +195,10 @@ export class FabricCanvasAdapter {
   private readonly canvas: PageCanvas;
   private readonly options: FabricCanvasAdapterOptions;
   private readonly fabricById = new Map<string, FabricObject>();
-  private readonly modelById = new Map<string, CanvasObject>();
+  /** What each leaf is rendered from: the model leaf, or a copy carrying its groups' lock/visibility. */
+  private readonly modelById = new Map<string, LeafObject>();
+  /** Memo of those copies, so an unchanged leaf keeps the same render model across reconciles. */
+  private readonly inheritedById = new Map<string, { source: LeafObject; locked: boolean; visible: boolean; model: LeafObject }>();
   /** objectId -> signature of the last measurement that should not be resent. */
   private readonly lastSentLayout = new Map<string, string>();
   private current: RenderSnapshot | null = null;
@@ -233,6 +248,7 @@ export class FabricCanvasAdapter {
       this.canvas.on("mouse:up", () => {
         this.gesture = null; // click without movement: no object:modified, nothing to commit
       }),
+      this.canvas.on("mouse:down:before", ({ e }) => this.handlePointerDown(e)),
       this.canvas.on("mouse:dblclick", ({ target, e }) => this.handleDoubleClick(target, e)),
       this.canvas.on("text:changed", ({ target }) => this.handleTextChanged(target)),
       this.canvas.on("text:editing:exited", ({ target }) => this.handleEditingExited(target)),
@@ -257,13 +273,15 @@ export class FabricCanvasAdapter {
     if (this.disposed) return;
     this.current = { doc, basis };
     const editing = this.editing;
-    if (editing && doc.objects.find((object) => object.id === editing.id) !== editing.base) {
+    const leaves = this.renderModels(doc);
+    if (editing && findObject(doc, editing.id) !== editing.base) {
       // The text being edited was changed or removed elsewhere (undo, redo,
       // delete...): the typing was based on an outdated object. Discard it.
       this.cancelEditing();
     }
+    const nextById = new Map(leaves.map((leaf) => [leaf.id, leaf]));
     const restoreSelection = this.releaseGroupSelectionIf((id) => {
-      const next = doc.objects.find((object) => object.id === id);
+      const next = nextById.get(id);
       return next === undefined || next !== this.modelById.get(id);
     });
     this.applyingModel = true;
@@ -271,7 +289,7 @@ export class FabricCanvasAdapter {
       this.canvas.page = { width: doc.width, height: doc.height, color: doc.background };
 
       const present = new Set<string>();
-      for (const object of doc.objects) {
+      for (const object of leaves) {
         present.add(object.id);
         const existing = this.fabricById.get(object.id);
         if (!existing) {
@@ -298,10 +316,13 @@ export class FabricCanvasAdapter {
       for (const id of this.lastSentLayout.keys()) {
         if (!present.has(id)) this.lastSentLayout.delete(id);
       }
+      for (const id of this.inheritedById.keys()) {
+        if (!present.has(id)) this.inheritedById.delete(id);
+      }
 
-      // Layer order follows the document array (index 0 = bottom).
+      // Layer order follows the document's leaves in render order (index 0 = bottom).
       let index = 0;
-      for (const object of doc.objects) {
+      for (const object of leaves) {
         const fabricObject = this.fabricById.get(object.id);
         if (!fabricObject) continue;
         if (this.canvas.getObjects()[index] !== fabricObject) this.canvas.moveObjectTo(fabricObject, index);
@@ -313,6 +334,38 @@ export class FabricCanvasAdapter {
     restoreSelection();
     this.canvas.requestRenderAll();
     this.scheduleTextMeasurement();
+  }
+
+  /**
+   * The leaves in render order, each as it must look: a leaf inside a hidden
+   * group is hidden, one inside a locked group is locked (renderer-only
+   * copies; the document is never changed).
+   */
+  private renderModels(doc: CanvasDocument): LeafObject[] {
+    const out: LeafObject[] = [];
+    const visit = (objects: readonly CanvasObject[], locked: boolean, visible: boolean) => {
+      for (const object of objects) {
+        if (object.type === "group") {
+          visit(object.children, locked || object.locked, visible && object.visible);
+          continue;
+        }
+        if (!locked && visible) {
+          this.inheritedById.delete(object.id);
+          out.push(object);
+          continue;
+        }
+        const memo = this.inheritedById.get(object.id);
+        if (memo && memo.source === object && memo.locked === locked && memo.visible === visible) {
+          out.push(memo.model);
+          continue;
+        }
+        const model = { ...object, locked: object.locked || locked, visible: object.visible && visible };
+        this.inheritedById.set(object.id, { source: object, locked, visible, model });
+        out.push(model);
+      }
+    };
+    visit(doc.objects, false, true);
+    return out;
   }
 
   // -------------------------------------------------------------------------
@@ -361,8 +414,32 @@ export class FabricCanvasAdapter {
     const active = this.canvas.getActiveObject();
     if (active instanceof ActiveSelection) this.configureGroupSelection(active, this.activeObjectIds());
     if (this.applyingModel || this.disposed) return;
-    this.options.onSelectionChanged?.(this.activeObjectIds());
+    const shown = this.options.onSelectionChanged?.(this.activeObjectIds());
+    if (shown) this.applySelection(shown);
   };
+
+  /**
+   * Before Fabric handles a press: pressing a group (one of its objects, or
+   * the empty space inside its box) selects all its leaves first, so the same
+   * press drags the whole group. Presses inside the current selection, on a
+   * handle, with Shift, or that grab no group are left to Fabric (the store
+   * lifts Shift+click and marquee results to whole groups afterwards).
+   */
+  private handlePointerDown(e: TPointerEvent): void {
+    if (this.disposed || this.applyingModel || this.editing || this.drawMode || this.panMode !== "off" || !this.options.pointerSelectionAt) return;
+    if (e.shiftKey || ("button" in e && e.button !== 0)) return;
+    const { target } = this.canvas.findTarget(e);
+    if (target instanceof ActiveSelection || target?.findControl(this.canvas.getViewportPoint(e))) return;
+    const id = target ? this.idOf(target) : null;
+    if (target && id === null) return;
+    const { x, y } = this.canvas.getScenePoint(e);
+    const leaves = this.options.pointerSelectionAt({ x, y }, id);
+    if (leaves.length === 0 || sameIds(this.activeObjectIds(), this.renderedObjectIds().filter((rendered) => leaves.includes(rendered)))) return;
+    this.applySelection(leaves);
+    const shown = this.options.onSelectionChanged?.(this.activeObjectIds());
+    if (shown) this.applySelection(shown);
+    this.canvas.retarget(e);
+  }
 
   /**
    * Multi-selection handles: all of them, except the edge (stretch) handles
@@ -703,9 +780,17 @@ export class FabricCanvasAdapter {
     return { id, textbox: target, model };
   }
 
-  /** Double-click on a single selected text: edit it, starting with the word under the pointer. */
+  /**
+   * Double-click inside a selected group: enter it (select its child under
+   * the pointer). Otherwise, on a single selected text: edit it, starting
+   * with the word under the pointer.
+   */
   private handleDoubleClick(target: FabricObject | undefined, e: TPointerEvent): void {
-    if (this.disposed || this.editing || this.gesture || this.canvas.getActiveObject() !== target) return;
+    if (this.disposed || this.editing || this.gesture) return;
+    const leaf = target instanceof ActiveSelection ? this.canvas.searchPossibleTargets(target.getObjects(), this.canvas.getScenePoint(e)).target : target;
+    const leafId = leaf ? this.idOf(leaf) : null;
+    if (leafId !== null && this.options.onEnterGroup?.(leafId)) return;
+    if (this.canvas.getActiveObject() !== target) return;
     const text = this.editableText(target);
     // Fabric's own double-click handler runs next and selects the word under the pointer.
     if (text) this.startEditing(text.id, text.textbox, text.model, e);
@@ -924,7 +1009,7 @@ export class FabricCanvasAdapter {
    * Replaces a Fabric object whose class no longer matches the model type,
    * keeping its exact layer index (and thus document ordering).
    */
-  private replaceInPlace(object: CanvasObject, existing: FabricObject): void {
+  private replaceInPlace(object: LeafObject, existing: FabricObject): void {
     const index = this.canvas.getObjects().indexOf(existing);
     this.canvas.remove(existing);
     this.fabricById.delete(object.id);
@@ -942,7 +1027,7 @@ export class FabricCanvasAdapter {
   private scheduleTextMeasurement(): void {
     const snapshot = this.current;
     if (this.disposed || !snapshot || !this.options.onTextLayoutMeasured) return;
-    const texts = snapshot.doc.objects.filter(isText);
+    const texts = flattenLeaves(snapshot.doc).filter(isText);
     if (texts.length === 0) return;
     const generation = ++this.measurementGeneration;
     void this.measureText(generation, snapshot, texts);

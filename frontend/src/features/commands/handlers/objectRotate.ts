@@ -1,7 +1,11 @@
 import { normalizeRotation, roundCoordinate } from "../../document/geometry";
+import { lockedInTree, replaceObject } from "../../document/tree";
 import { resolveTargets } from "../targets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkNumber } from "../validation";
+
+/** A group has no box of its own: it is rotated/resized as a selection of its leaves. */
+export const GROUP_TRANSFORM_MESSAGE = "A group is resized and rotated as a whole selection. Select the group and use its handles or the Selection fields.";
 
 /** Largest rotation value accepted before normalization (degrees). */
 export const MAX_ROTATION_INPUT = 36000;
@@ -22,13 +26,14 @@ export const objectRotateHandler: CommandHandler = {
     const targets = resolveTargets(document, [params.objectId]);
     if (!targets.ok) return reject(targets.message);
     const target = targets.value[0];
+    if (target.type === "group") return reject(GROUP_TRANSFORM_MESSAGE);
     const degrees = checkNumber(params.rotation, "The rotation", {
       min: -MAX_ROTATION_INPUT,
       max: MAX_ROTATION_INPUT,
       unit: "degrees",
     });
     if (!degrees.ok) return reject(degrees.message);
-    if (target.locked) return reject("That object is locked.");
+    if (lockedInTree(document, target)) return reject("That object is locked.");
 
     // Round, normalize, round again: the modulo can reintroduce float noise
     // (405.13 % 360 = 45.129999…), and 359.999 must become 0, not 360.
@@ -39,10 +44,7 @@ export const objectRotateHandler: CommandHandler = {
     }
     return {
       kind: "applied",
-      document: {
-        ...document,
-        objects: document.objects.map((object) => (object.id === target.id ? { ...object, rotation } : object)),
-      },
+      document: replaceObject(document, target.id, { ...target, rotation }),
       targetIds: [target.id],
       message: "Rotated the object.",
     };

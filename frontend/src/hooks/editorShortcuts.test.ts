@@ -103,6 +103,21 @@ describe("editorShortcutFor", () => {
     expect(editorShortcutFor(event)).toBeNull();
   });
 
+  it("Ctrl/Cmd+G groups, Ctrl/Cmd+Shift+G ungroups (physical G key)", () => {
+    expect(editorShortcutFor(key("g", { ctrlKey: true, code: "KeyG" }))).toBe("group");
+    expect(editorShortcutFor(key("G", { metaKey: true, shiftKey: true, code: "KeyG" }))).toBe("ungroup");
+    expect(editorShortcutFor(key("п", { ctrlKey: true, code: "KeyG" }))).toBe("group"); // non-Latin layout
+  });
+
+  it.each([
+    ["Ctrl+G in an input", key("g", { ctrlKey: true, code: "KeyG", target: { tagName: "INPUT" } as unknown as EventTarget })],
+    ["Ctrl+G while editing text on the canvas", key("g", { ctrlKey: true, code: "KeyG", target: { tagName: "TEXTAREA" } as unknown as EventTarget })],
+    ["Ctrl+Alt+G", key("g", { ctrlKey: true, altKey: true, code: "KeyG" })],
+    ["G without Ctrl", key("g", { code: "KeyG" })],
+  ])("no group shortcut for %s", (_name, event) => {
+    expect(editorShortcutFor(event)).toBeNull();
+  });
+
   it("Delete and Backspace delete the selection", () => {
     expect(editorShortcutFor(key("Delete"))).toBe("delete-selection");
     expect(editorShortcutFor(key("Backspace"))).toBe("delete-selection");

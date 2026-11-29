@@ -31,6 +31,7 @@ interface MoveSnap {
 async function snap(page: Page): Promise<MoveSnap> {
   return page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
     const s = useEditorStore.getState();
     const hook = window.__voicecanvasDebug__!;
     const metrics = Object.fromEntries(hook.renderedTextMetrics().map((m) => [m.id, m]));
@@ -42,7 +43,7 @@ async function snap(page: Page): Promise<MoveSnap> {
       active: hook.activeObjectIds(),
       gestureActive: hook.gestureActive(),
       order: s.document.objects.map((o) => o.id),
-      objects: Object.fromEntries(s.document.objects.map((o) => [o.id, { type: o.type, x: o.x, y: o.y, w: o.width, h: o.height, r: o.rotation }])),
+      objects: Object.fromEntries(flattenLeaves(s.document).map((o) => [o.id, { type: o.type, x: o.x, y: o.y, w: o.width, h: o.height, r: o.rotation }])),
       textMetrics: metrics,
       scale: window.__voicecanvasDebug__!.view().zoom,
     };
@@ -236,8 +237,9 @@ test("dragging moves objects by exactly the pointer delta, one entry per gesture
   );
   const undoneDoc = await page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
     const st = useEditorStore.getState();
-    return st.history.future[0].before.objects.map((o) => [o.id, o.x, o.y] as [string, number, number]);
+    return flattenLeaves(st.history.future[0].before).map((o) => [o.id, o.x, o.y] as [string, number, number]);
   });
   check("Ctrl+Z mid-drag: document equals the undone state", undoneDoc.every(([id, x, y]) => s.objects[id].x === x && s.objects[id].y === y));
   for (const id of [R, C, T]) check(`after stale drag: ${LABEL[id]} rendered at model`, await renderedMatches(id));

@@ -1,10 +1,10 @@
 import { dispatchCommand } from "../../features/commands/dispatch";
 import type { CommandResult } from "../../features/commands/types";
-import type { CanvasObject } from "../../types/document";
+import type { LeafObject } from "../../types/document";
 import { ColorField } from "./ColorField";
 
 /** The shared fill of `objects`, or null when they differ. */
-function sharedFill(objects: CanvasObject[]): string | null {
+function sharedFill(objects: LeafObject[]): string | null {
   const first = objects[0].fill.toUpperCase();
   return objects.every((object) => object.fill.toUpperCase() === first) ? first : null;
 }
@@ -15,7 +15,7 @@ function sharedFill(objects: CanvasObject[]): string | null {
  * starts), exactly as a voice command will pass them. Locked objects can be
  * recolored: locking blocks geometry and deletion, not styling.
  */
-export function FillField({ objects }: { objects: CanvasObject[] }) {
+export function FillField({ objects }: { objects: LeafObject[] }) {
   const objectIds = objects.map((object) => object.id);
   const onCommit = (fill: string): CommandResult =>
     dispatchCommand({ command: { operation: "object.change_fill", parameters: { objectIds, fill } }, origin: "ui" });

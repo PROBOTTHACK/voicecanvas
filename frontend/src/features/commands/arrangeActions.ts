@@ -1,4 +1,5 @@
 import type { Alignment, Axis } from "../document/arrange";
+import { allObjects } from "../document/tree";
 import { useEditorStore } from "../../store/editorStore";
 import type { CanvasObject } from "../../types/document";
 import { dispatchCommand } from "./dispatch";
@@ -15,7 +16,7 @@ const run = (command: Parameters<typeof dispatchCommand>[0]["command"]): Command
 
 const selectedObjects = (): CanvasObject[] => {
   const { document, selectedObjectIds } = useEditorStore.getState();
-  return document.objects.filter((object) => selectedObjectIds.includes(object.id));
+  return allObjects(document).filter((object) => selectedObjectIds.includes(object.id));
 };
 
 export const reorderLayers = (objectIds: readonly string[], operation: LayerOrderOperation) => run({ operation, parameters: { objectIds: [...objectIds] } });
@@ -38,6 +39,21 @@ export function toggleLockOfSelection(): CommandResult | null {
 export function hideSelection(): CommandResult | null {
   const objects = selectedObjects();
   return objects.length === 0 ? null : setVisible(objects.map((object) => object.id), false);
+}
+
+export const groupObjects = (objectIds: readonly string[]) => run({ operation: "group.create", parameters: { objectIds: [...objectIds] } });
+export const ungroupObjects = (objectIds: readonly string[]) => run({ operation: "group.ungroup", parameters: { objectIds: [...objectIds] } });
+
+/** Ctrl/Cmd+G: groups the selection. Null with fewer than two selected objects. */
+export function groupSelection(): CommandResult | null {
+  const objects = selectedObjects();
+  return objects.length < 2 ? null : groupObjects(objects.map((object) => object.id));
+}
+
+/** Ctrl/Cmd+Shift+G: ungroups the selected groups (other selected objects are left alone). Null without a selected group. */
+export function ungroupSelection(): CommandResult | null {
+  const groups = selectedObjects().filter((object) => object.type === "group");
+  return groups.length === 0 ? null : ungroupObjects(groups.map((object) => object.id));
 }
 
 /** Ctrl/Cmd+] / [ (with Shift: to front / back). Null without a selection. */

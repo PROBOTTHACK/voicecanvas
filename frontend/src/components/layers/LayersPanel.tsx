@@ -1,6 +1,7 @@
 import { useState, type DragEvent, type KeyboardEvent } from "react";
-import { Eye, EyeOff, Lock, LockOpen, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, type LucideIcon } from "lucide-react";
 import { dropIndex } from "../../features/document/arrange";
+import { layerRows, type LayerRow } from "../../features/document/layerRows";
 import { objectLabel } from "../../features/document/objectLabel";
 import { moveLayerTo, reorderLayers, setLocked, setVisible } from "../../features/commands/arrangeActions";
 import { setSelection, toggleSelection } from "../../features/selection/selection";
@@ -20,20 +21,32 @@ const refocusRow = (id: string) =>
   requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[aria-label='Layers'] li[data-object-id='${id}'] button`)?.focus());
 
 /**
- * Layer list, topmost layer first.
+ * Layer tree, topmost layer first; a group's children are listed (indented)
+ * under it, and its chevron collapses or expands them (panel state only).
  * - Click selects; Shift+click adds or removes (selection-only, no history).
- *   Hidden layers can't be selected.
+ *   Clicking a child row selects that child (as if the group were entered).
+ *   Hidden layers, and layers in hidden groups, can't be selected.
  * - Eye / lock toggles (one command each); shown on hover or focus, and always
  *   while hidden or locked.
  * - Drag a row to reorder it (`layer.move_to`); Alt+↑ / Alt+↓ on a focused row
- *   moves it one step. Locked layers can't be reordered.
+ *   moves it one step. Only among its siblings: a drop onto a row of another
+ *   group (or the root) is not offered. Locked layers can't be reordered.
  */
 export function LayersPanel() {
   const objects = useEditorStore(selectObjects);
   const selectedIds = useEditorStore(selectSelectedIds);
-  const layers = [...objects].reverse();
-  const order = objects.map((object) => object.id);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const rows = layerRows(objects, collapsed);
+  const rowById = new Map(rows.map((row) => [row.object.id, row]));
   const [dragged, setDragged] = useState<string | null>(null);
+  const toggleExpanded = (id: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  /** Drops are offered only among the dragged row's siblings. */
+  const sameParent = (a: string, b: string) => rowById.get(a)?.parentId === rowById.get(b)?.parentId;
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
 
   const endDrag = () => {
@@ -42,7 +55,7 @@ export function LayersPanel() {
   };
 
   const onDragOver = (event: DragEvent<HTMLLIElement>, id: string) => {
-    if (!dragged || dragged === id) return;
+    if (!dragged || dragged === id || !sameParent(dragged, id)) return;
     event.preventDefault(); // allow the drop
     event.dataTransfer.dropEffect = "move";
     const rect = event.currentTarget.getBoundingClientRect();
@@ -52,7 +65,8 @@ export function LayersPanel() {
 
   const onDrop = (event: DragEvent<HTMLLIElement>, id: string) => {
     event.preventDefault();
-    if (dragged && dragged !== id && dropTarget) moveLayerTo(dragged, dropIndex(order, dragged, id, dropTarget.position));
+    const row = rowById.get(id);
+    if (dragged && dragged !== id && dropTarget && row && sameParent(dragged, id)) moveLayerTo(dragged, dropIndex(row.siblingOrder, dragged, id, dropTarget.position));
     endDrag();
   };
 
@@ -67,20 +81,25 @@ export function LayersPanel() {
     <section className="flex min-h-0 flex-1 flex-col" aria-label="Layers">
       <h2 className="px-4 pt-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">Layers</h2>
 
-      {layers.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="px-4 text-xs leading-relaxed text-subtle">No layers yet — add a shape or text.</p>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onDragLeave={(event) => event.currentTarget === event.target && setDropTarget(null)}>
-          {layers.map((object) => {
+          {rows.map((row: LayerRow) => {
+            const { object, depth } = row;
             const Icon = OBJECT_TYPE_ICONS[object.type];
             const selected = selectedIds.includes(object.id);
             const label = objectLabel(object);
             const drop = dropTarget?.id === object.id ? dropTarget.position : null;
+            const shownVisible = object.visible && !row.hiddenByGroup;
+            const Chevron = row.expanded ? ChevronDown : ChevronRight;
             return (
               <li
                 key={object.id}
                 data-object-id={object.id}
+                data-depth={depth}
                 aria-selected={selected}
+                aria-expanded={object.type === "group" ? row.expanded : undefined}
                 draggable={!object.locked}
                 onDragStart={(event) => {
                   event.dataTransfer.setData(DRAG_TYPE, object.id);
@@ -99,11 +118,26 @@ export function LayersPanel() {
                   type="button"
                   onClick={(event) => (event.shiftKey ? toggleSelection(object.id) : setSelection([object.id]))}
                   onKeyDown={(event) => onRowKeyDown(event, object.id)}
-                  title={object.visible ? `${label} (Alt+↑/↓ to reorder)` : `${label} (hidden)`}
-                  className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-0 pr-14 pl-2 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                  title={shownVisible ? `${label} (Alt+↑/↓ to reorder)` : `${label} (hidden)`}
+                  style={{ paddingLeft: `${8 + depth * 16 + (object.type === "group" ? 0 : 18)}px` }}
+                  className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md py-0 pr-14 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
                     selected ? "bg-accent-soft text-fg" : "text-muted hover:bg-hover hover:text-fg"
-                  } ${object.visible ? "" : "opacity-50"}`}
+                  } ${shownVisible ? "" : "opacity-50"}`}
                 >
+                  {object.type === "group" && (
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      aria-label={row.expanded ? `Collapse ${label}` : `Expand ${label}`}
+                      onClick={(event) => {
+                        event.stopPropagation(); // expanding is not selecting
+                        toggleExpanded(object.id);
+                      }}
+                      className="-mr-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded text-subtle hover:text-fg"
+                    >
+                      <Chevron size={12} strokeWidth={2} />
+                    </span>
+                  )}
                   <Icon size={14} strokeWidth={1.75} className={`shrink-0 ${selected ? "text-accent" : "text-subtle"}`} />
                   <span className="truncate">{label}</span>
                 </button>

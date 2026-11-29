@@ -38,7 +38,8 @@ interface Fills {
 async function fills(page: Page): Promise<Fills> {
   return page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
-    const model = Object.fromEntries(useEditorStore.getState().document.objects.map((o) => [o.id, o.fill]));
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
+    const model = Object.fromEntries(flattenLeaves(useEditorStore.getState().document).map((o) => [o.id, o.fill]));
     const rendered = Object.fromEntries(window.__voicecanvasDebug__!.renderedGeometry().map((g) => [g.id, g.fill]));
     return { model, rendered, background: useEditorStore.getState().document.background };
   });

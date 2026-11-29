@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createInitialEditorState, useEditorStore } from "../../store/editorStore";
 import type { TextObject } from "../../types/document";
+import { flattenLeaves } from "../document/tree";
 import { textLayoutKey } from "../document/textLayout";
 import { HISTORY_LIMIT } from "./history";
 import { deleteSelection } from "./deleteSelection";
@@ -65,7 +66,7 @@ describe("dispatchCommand: operation ids and results", () => {
 
   it("repeated identical creates make separate objects with unique IDs at the same position", () => {
     const results = [createRect(), createRect(), createRect()];
-    const objects = state().document.objects;
+    const objects = flattenLeaves(state().document);
     expect(objects).toHaveLength(3);
     const ids = objects.map((o) => o.id);
     expect(new Set(ids).size).toBe(3);
@@ -322,7 +323,7 @@ describe("object.resize / object.rotate via dispatcher", () => {
 
   it("no-op resize/rotate are skipped: no entry, no revision change", () => {
     const a = createRect().targetIds[0];
-    const object = state().document.objects[0];
+    const object = flattenLeaves(state().document)[0];
     const before = state();
     expect(resize({ objectId: a, x: object.x, y: object.y, width: object.width, height: object.height }).status).toBe("skipped");
     expect(rotate(a, object.rotation + 360).status).toBe("skipped");
@@ -570,11 +571,11 @@ describe("object.change_fill via dispatcher", () => {
     const before = state();
 
     expect(recolor([a, b], "#ff0000")).toMatchObject({ status: "success", operation: "object.change_fill", targetIds: [a, b] });
-    expect(state().document.objects.map((o) => o.fill)).toEqual(["#FF0000", "#FF0000"]);
+    expect(flattenLeaves(state().document).map((o) => o.fill)).toEqual(["#FF0000", "#FF0000"]);
     expect(state().selectedObjectIds).toEqual([a, b]);
     expect(state().history.past).toHaveLength(before.history.past.length + 1);
     expect(state().history.past.at(-1)).toMatchObject({ selectionBefore: [a, b], selectionAfter: [a, b] });
-    expect(textHeight()).toBe(before.document.objects[1].height); // fill never changes text layout
+    expect(textHeight()).toBe(flattenLeaves(before.document)[1].height); // fill never changes text layout
     const recolored = state().document;
 
     undo();
@@ -614,10 +615,10 @@ describe("object.change_fill via dispatcher", () => {
 
   it("only the UI may recolor (not canvas gestures, not voice yet)", () => {
     const a = createRect().targetIds[0];
-    const fillBefore = state().document.objects[0].fill;
+    const fillBefore = flattenLeaves(state().document)[0].fill;
     expect(recolor([a], "#FF0000", "canvas")).toMatchObject({ status: "rejected" });
     expect(recolor([a], "#FF0000", "voice")).toMatchObject({ status: "rejected" });
-    expect(state().document.objects[0].fill).toBe(fillBefore);
+    expect(flattenLeaves(state().document)[0].fill).toBe(fillBefore);
   });
 });
 

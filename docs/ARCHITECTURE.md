@@ -37,9 +37,14 @@ interface TextObject extends BaseCanvasObject {
   fontStyle?: "normal" | "italic"; textAlign?: "left" | "center" | "right";
   lineHeight?: number; letterSpacing?: number;
 }
-type CanvasObject = RectangleObject | CircleObject | TextObject;
+type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject;
+interface GroupObject {
+  id: string; type: "group"; name?: string; visible: boolean; locked: boolean;
+  children: CanvasObject[]; // bottom to top; no stored box
+}
+type CanvasObject = LeafObject | GroupObject;
 ```
-Array order = layer order. Future: images, SVG, groups, lines, paths — don't pre-build.
+The document is a tree (EX-8b). Every list (`objects`, a group's `children`) is in layer order, index 0 = bottom. A group's bounds are computed from its leaves; locked/hidden are inherited by everything inside. Lookups and edits go through `features/document/tree.ts` (`findObject`, `parentOf`, `flattenLeaves`, `replaceObjects`, `groupBounds`, `effectiveLocked`...). The canvas renders the leaves only, flat, in render order. See `types/document.ts` for the full field list. Future: images, SVG — don't pre-build.
 
 ## State (Zustand)
 ```ts

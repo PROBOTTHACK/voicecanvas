@@ -1,6 +1,8 @@
 import { roundCoordinate } from "../../document/geometry";
 import type { CanvasObject, CanvasObjectType } from "../../../types/document";
+import { lockedInTree, replaceObject } from "../../document/tree";
 import { resolveTargets } from "../targets";
+import { GROUP_TRANSFORM_MESSAGE } from "./objectRotate";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkNumber, LIMITS, POSITION_RULE } from "../validation";
 
@@ -14,6 +16,7 @@ export const NOUNS: Record<CanvasObjectType, string> = {
   line: "line",
   path: "drawing",
   text: "text box",
+  group: "group",
 };
 
 /**
@@ -35,6 +38,7 @@ export const objectResizeHandler: CommandHandler = {
     const targets = resolveTargets(document, [params.objectId]);
     if (!targets.ok) return reject(targets.message);
     const target = targets.value[0];
+    if (target.type === "group") return reject(GROUP_TRANSFORM_MESSAGE);
     const label = NOUNS[target.type];
     const isText = target.type === "text";
     // Width-only: a text's height follows its content; a line's height is its stroke width.
@@ -60,7 +64,7 @@ export const objectResizeHandler: CommandHandler = {
     const y = checkNumber(params.y, `The ${label}'s y position`, POSITION_RULE);
     if (!y.ok) return reject(y.message);
 
-    if (target.locked) return reject("That object is locked.");
+    if (lockedInTree(document, target)) return reject("That object is locked.");
 
     const box = {
       x: roundCoordinate(x.value),
@@ -80,7 +84,7 @@ export const objectResizeHandler: CommandHandler = {
 
     return {
       kind: "applied",
-      document: { ...document, objects: document.objects.map((object) => (object.id === target.id ? resized : object)) },
+      document: replaceObject(document, target.id, resized),
       targetIds: [target.id],
       message: `Resized the ${label}.`,
     };

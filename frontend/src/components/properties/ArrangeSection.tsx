@@ -38,11 +38,10 @@ const ALIGN: { value: Alignment; label: string; icon: LucideIcon }[] = [
 /**
  * Layer order, align and distribute for the selection. Each button is one
  * command. These move objects, so they are disabled while a locked object is
- * selected. A single object aligns to the page; several align to each other.
+ * selected (or inside a locked group). A single object aligns to the page; several align to each other.
  */
-export function ArrangeSection({ objects }: { objects: CanvasObject[] }) {
+export function ArrangeSection({ objects, locked }: { objects: CanvasObject[]; locked: boolean }) {
   const ids = objects.map((object) => object.id);
-  const locked = objects.some((object) => object.locked);
   const lockedTitle = "Unlock the selection to arrange it.";
   const toPage = objects.length === 1;
 

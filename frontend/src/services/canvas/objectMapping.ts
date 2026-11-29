@@ -1,5 +1,5 @@
 import { Ellipse, Rect, Textbox, type Control, type FabricObject, type Transform } from "fabric";
-import type { CanvasObject, PolygonObject, StarObject, TextObject, TriangleObject } from "../../types/document";
+import type { LeafObject, PolygonObject, StarObject, TextObject, TriangleObject } from "../../types/document";
 import { centerFor, controlVisibility, ellipseProps, lineShapeProps, pathShapeProps, polyShapeProps, rectProps, textboxProps, type ControlKey } from "./fabricProps";
 import { createLineControls, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
 import { grabOffset, handleOrigin, withoutGrabOffset } from "./gestures";
@@ -70,7 +70,7 @@ function preserveGrabOffset(control: PreservableControl): void {
  *   mid-edge, so a re-wrapping text box grows downward from a fixed top while
  *   dragging, like the model (x/y fixed, height measured).
  */
-export function configureResizeControls(controls: Record<string, Control>, type: CanvasObject["type"]): void {
+export function configureResizeControls(controls: Record<string, Control>, type: LeafObject["type"]): void {
   for (const key of RESIZE_CONTROL_KEYS) {
     const control = controls[key];
     if (control) preserveGrabOffset(control);
@@ -81,7 +81,7 @@ export function configureResizeControls(controls: Record<string, Control>, type:
   }
 }
 
-function configureControls(target: FabricObject, object: CanvasObject): FabricObject {
+function configureControls(target: FabricObject, object: LeafObject): FabricObject {
   target.setControlsVisibility(controlVisibility(object.type));
   configureResizeControls(target.controls, object.type);
   return target;
@@ -93,12 +93,12 @@ function configureControls(target: FabricObject, object: CanvasObject): FabricOb
  * then replaces it at the same layer index). One entry per model type, so a
  * new type can't be forgotten (the compiler checks the table is complete).
  */
-interface TypeRenderer<T extends CanvasObject> {
+interface TypeRenderer<T extends LeafObject> {
   create(object: T): FabricObject;
   update(target: FabricObject, object: T): boolean;
 }
 
-type RendererTable = { [K in CanvasObject["type"]]: TypeRenderer<Extract<CanvasObject, { type: K }>> };
+type RendererTable = { [K in LeafObject["type"]]: TypeRenderer<Extract<LeafObject, { type: K }>> };
 
 /** Shared by triangle, polygon and star: a PolyShape with the type's outline. */
 const polyShapeRenderer: TypeRenderer<TriangleObject | PolygonObject | StarObject> = {
@@ -171,12 +171,12 @@ const RENDERERS: RendererTable = {
   },
 };
 
-function rendererFor<T extends CanvasObject>(object: T): TypeRenderer<T> {
+function rendererFor<T extends LeafObject>(object: T): TypeRenderer<T> {
   return RENDERERS[object.type] as unknown as TypeRenderer<T>;
 }
 
 /** Creates the Fabric object for a model object. */
-export function createFabricObject(object: CanvasObject): FabricObject | null {
+export function createFabricObject(object: LeafObject): FabricObject | null {
   return rendererFor(object).create(object);
 }
 
@@ -185,6 +185,6 @@ export function createFabricObject(object: CanvasObject): FabricObject | null {
  * Returns false when the Fabric object's class no longer matches the model
  * type; the adapter then replaces it at the same layer index.
  */
-export function updateFabricObject(target: FabricObject, object: CanvasObject): boolean {
+export function updateFabricObject(target: FabricObject, object: LeafObject): boolean {
   return rendererFor(object).update(target, object);
 }

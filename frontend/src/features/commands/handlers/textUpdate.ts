@@ -1,3 +1,4 @@
+import { lockedInTree, replaceObject } from "../../document/tree";
 import { resolveTargets } from "../targets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkTextContent } from "./textCreate";
@@ -24,17 +25,14 @@ export const textUpdateHandler: CommandHandler = {
     if (params.text === undefined) return reject("Tell me what the text should say.");
     const text = checkTextContent(params.text);
     if (!text.ok) return reject(text.message);
-    if (target.locked) return reject("That text is locked.");
+    if (lockedInTree(document, target)) return reject("That text is locked.");
 
     if (text.value === target.text) {
       return { kind: "skipped", targetIds: [target.id], message: "The text is unchanged." };
     }
     return {
       kind: "applied",
-      document: {
-        ...document,
-        objects: document.objects.map((object) => (object.id === target.id ? { ...target, text: text.value } : object)),
-      },
+      document: replaceObject(document, target.id, { ...target, text: text.value }),
       targetIds: [target.id],
       message: "Updated the text.",
     };

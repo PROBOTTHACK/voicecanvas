@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CanvasObject, LineObject, RectangleObject, TextObject } from "../../types/document";
+import type { LeafObject, LineObject, RectangleObject, TextObject } from "../../types/document";
 import { canStretch, mirrorObject, rotateObjectAbout, scaleObject } from "./multiTransform";
 import { lineEndpoints } from "./shapeGeometry";
 
@@ -7,7 +7,7 @@ const base = { opacity: 1, visible: true, locked: false, fill: "#000000" };
 const rect = (over: Partial<RectangleObject> = {}): RectangleObject => ({ ...base, id: "r", type: "rectangle", x: 100, y: 100, width: 200, height: 100, rotation: 0, cornerRadius: 0, ...over });
 const text: TextObject = { ...base, id: "t", type: "text", x: 0, y: 0, width: 300, height: 60, rotation: 0, text: "Hi", fontFamily: "Inter", fontSize: 40, fontWeight: "400", letterSpacing: 2 };
 const line: LineObject = { ...base, id: "l", type: "line", x: 0, y: 48, width: 100, height: 4, rotation: 30, stroke: "#000000", strokeWidth: 4 };
-const center = (o: CanvasObject) => ({ x: o.x + o.width / 2, y: o.y + o.height / 2 });
+const center = (o: LeafObject) => ({ x: o.x + o.width / 2, y: o.y + o.height / 2 });
 
 describe("scaleObject", () => {
   it("uniform: position and size scale about the fixed point; stroke and rotation kept", () => {

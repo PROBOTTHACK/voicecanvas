@@ -1,3 +1,4 @@
+import { flattenLeaves } from "../../document/tree";
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import type { CanvasDocument } from "../../../types/document";
@@ -38,8 +39,8 @@ describe("object.move", () => {
     const doc = scene();
     const outcome = run(doc, "object.move", { objectIds: ["obj-3", "obj-1", "obj-2"], dx: 33.33, dy: 44.44 });
     expect(outcome.result).toMatchObject({ status: "success", targetIds: ["obj-1", "obj-2", "obj-3"], message: "Moved 3 objects." });
-    const [a, b, c] = outcome.document.objects;
-    const [a0, b0, c0] = doc.objects;
+    const [a, b, c] = flattenLeaves(outcome.document);
+    const [a0, b0, c0] = flattenLeaves(doc);
     const fix = (n: number) => Number(n.toFixed(6));
     expect([a.x - a0.x, b.x - b0.x, c.x - c0.x].map(fix)).toEqual([33.33, 33.33, 33.33]);
     expect([a.y - a0.y, b.y - b0.y, c.y - c0.y].map(fix)).toEqual([44.44, 44.44, 44.44]);
@@ -50,7 +51,7 @@ describe("object.move", () => {
 
   it("rounds to 0.01 px and treats a zero delta as a no-op", () => {
     const doc = scene();
-    expect(run(doc, "object.move", { objectIds: ["obj-1"], dx: 1.234567, dy: 0 }).document.objects[0].x).toBe(11.23);
+    expect(flattenLeaves(run(doc, "object.move", { objectIds: ["obj-1"], dx: 1.234567, dy: 0 }).document)[0].x).toBe(11.23);
     const noop = run(doc, "object.move", { objectIds: ["obj-1"], dx: 0.004, dy: -0.004 });
     expect(noop.result.status).toBe("skipped");
     expect(noop.document).toBe(doc);

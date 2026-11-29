@@ -15,6 +15,8 @@ export interface ExecutionOutcome {
   document: CanvasDocument;
   result: CommandResult;
   createdObjectId: string | null;
+  /** The selection the handler asks for after a success (null = keep the current one). */
+  selection: string[] | null;
 }
 
 /**
@@ -34,6 +36,7 @@ export function executeCommand(
   const reject = (message: string): ExecutionOutcome => ({
     document,
     createdObjectId: null,
+    selection: null,
     result: { ...base, status: "rejected", targetIds: [], message },
   });
 
@@ -53,12 +56,14 @@ export function executeCommand(
         return {
           document,
           createdObjectId: null,
+          selection: null,
           result: { ...base, status: "skipped", targetIds: outcome.targetIds, message: outcome.message },
         };
       case "applied":
         return {
           document: { ...outcome.document, updatedAt: ctx.now() },
           createdObjectId: outcome.createdObjectId ?? null,
+          selection: outcome.selection ?? null,
           result: { ...base, status: "success", targetIds: outcome.targetIds, message: outcome.message },
         };
     }
@@ -66,6 +71,7 @@ export function executeCommand(
     return {
       document,
       createdObjectId: null,
+      selection: null,
       result: { ...base, status: "failed", targetIds: [], message: FAILED_MESSAGE },
     };
   }

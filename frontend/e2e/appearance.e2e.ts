@@ -50,8 +50,9 @@ interface Look {
 async function looks(page: Page): Promise<Record<string, Look>> {
   return page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
     return Object.fromEntries(
-      useEditorStore.getState().document.objects.map((o) => [
+      flattenLeaves(useEditorStore.getState().document).map((o) => [
         o.id,
         {
           opacity: o.opacity,

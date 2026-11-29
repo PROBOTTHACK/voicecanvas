@@ -43,14 +43,16 @@ const tool = (page: Page, name: string) => page.getByRole("toolbar", { name: "To
 /** A drawing's points in document px (from its box-relative vertices). */
 const drawingPoints = (page: Page, id: string): Promise<Pt[]> =>
   page.evaluate(async (id) => {
-    const o = (await import("/src/store/editorStore.ts")).useEditorStore.getState().document.objects.find((x) => x.id === id)!;
+    const { findLeaf } = await import("/src/features/document/tree.ts");
+    const o = findLeaf((await import("/src/store/editorStore.ts")).useEditorStore.getState().document, id)!;
     if (o.type !== "path") return [];
     return o.vertices.map(([vx, vy]) => ({ x: o.x + vx * o.width, y: o.y + vy * o.height }));
   }, id);
 
 const drawingStyle = (page: Page, id: string) =>
   page.evaluate(async (id) => {
-    const o = (await import("/src/store/editorStore.ts")).useEditorStore.getState().document.objects.find((x) => x.id === id)!;
+    const { findLeaf } = await import("/src/features/document/tree.ts");
+    const o = findLeaf((await import("/src/store/editorStore.ts")).useEditorStore.getState().document, id)!;
     return { type: o.type, stroke: o.stroke, strokeWidth: o.strokeWidth };
   }, id);
 

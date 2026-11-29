@@ -1,3 +1,4 @@
+import { flattenLeaves } from "../../document/tree";
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import type { CanvasDocument } from "../../../types/document";
@@ -43,7 +44,7 @@ describe("object.rotate", () => {
     ];
     for (const [input, expected] of cases) {
       const outcome = rotate(scene(), { objectId: "obj-2", rotation: input });
-      expect(outcome.document.objects[1].rotation).toBe(expected);
+      expect(flattenLeaves(outcome.document)[1].rotation).toBe(expected);
     }
   });
 

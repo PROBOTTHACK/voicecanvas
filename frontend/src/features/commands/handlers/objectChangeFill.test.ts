@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import { textLayoutKey } from "../../document/textLayout";
 import type { CanvasDocument, TextObject } from "../../../types/document";
+import { flattenLeaves } from "../../document/tree";
 import { executeCommand } from "../engine";
 import { publicRegistry } from "../registry";
 import type { EngineContext } from "../types";
@@ -25,7 +26,7 @@ function scene(): CanvasDocument {
   return doc;
 }
 
-const fills = (doc: CanvasDocument) => doc.objects.map((o) => o.fill);
+const fills = (doc: CanvasDocument) => flattenLeaves(doc).map((o) => o.fill);
 const fill = (doc: CanvasDocument, parameters: unknown) => run(doc, "object.change_fill", parameters);
 const lock = (doc: CanvasDocument, ...lockedIds: string[]) => ({
   ...doc,

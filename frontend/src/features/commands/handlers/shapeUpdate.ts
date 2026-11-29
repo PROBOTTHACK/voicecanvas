@@ -1,4 +1,5 @@
 import { lineBox, POLYGON_SIDES, STAR_INNER_RADIUS, STAR_POINTS } from "../../document/shapeGeometry";
+import { lockedInTree, replaceObject } from "../../document/tree";
 import { patchTargets } from "../patchTargets";
 import { resolveTargets } from "../targets";
 import type { CommandHandler, HandlerOutcome } from "../types";
@@ -74,7 +75,7 @@ export const lineSetEndpointsHandler: CommandHandler = {
     const length = Math.hypot(x2 - x1, y2 - y1);
     if (length < LIMITS.minObjectSize) return reject("A line needs two different end points.");
     if (length > LIMITS.maxDimension) return reject(`A line can't be longer than ${LIMITS.maxDimension} px.`);
-    if (line.locked) return reject("That object is locked.");
+    if (lockedInTree(document, line)) return reject("That object is locked.");
 
     const box = lineBox({ x1, y1, x2, y2 }, line.strokeWidth);
     if (box.x === line.x && box.y === line.y && box.width === line.width && box.rotation === line.rotation) {
@@ -82,7 +83,7 @@ export const lineSetEndpointsHandler: CommandHandler = {
     }
     return {
       kind: "applied",
-      document: { ...document, objects: document.objects.map((object) => (object.id === line.id ? { ...line, ...box } : object)) },
+      document: replaceObject(document, line.id, { ...line, ...box }),
       targetIds: [line.id],
       message: "Moved the line's ends.",
     };

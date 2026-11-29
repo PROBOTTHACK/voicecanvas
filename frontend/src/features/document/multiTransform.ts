@@ -1,4 +1,4 @@
-import type { CanvasObject } from "../../types/document";
+import type { LeafObject } from "../../types/document";
 import { normalizeRotation, roundCoordinate } from "./geometry";
 import { lineBox, lineEndpoints } from "./shapeGeometry";
 
@@ -20,13 +20,13 @@ function cleanRotation(degrees: number): number {
   return r === 360 ? 0 : r;
 }
 
-const centerOf = (o: CanvasObject): Point => ({ x: o.x + o.width / 2, y: o.y + o.height / 2 });
+const centerOf = (o: LeafObject): Point => ({ x: o.x + o.width / 2, y: o.y + o.height / 2 });
 
 /** True when the object is rotated by a multiple of 90° (its box stays axis-aligned). */
 export const isQuarterTurn = (rotation: number) => Math.abs(rotation / 90 - Math.round(rotation / 90)) < 1e-9;
 
 /** Whether every object can be stretched on one axis without skewing. */
-export function canStretch(objects: readonly CanvasObject[]): boolean {
+export function canStretch(objects: readonly LeafObject[]): boolean {
   return objects.every((o) => o.type === "line" || isQuarterTurn(o.rotation));
 }
 
@@ -50,7 +50,7 @@ function boxAround(center: Point, width: number, height: number) {
  * (corner radii are clamped to the new box, as on resize). Text height is
  * scaled as an estimate; the renderer re-measures it (`text.sync_layout`).
  */
-export function scaleObject(o: CanvasObject, sx: number, sy: number, origin: Point): CanvasObject {
+export function scaleObject(o: LeafObject, sx: number, sy: number, origin: Point): LeafObject {
   const map = (p: Point): Point => ({ x: origin.x + (p.x - origin.x) * sx, y: origin.y + (p.y - origin.y) * sy });
   if (o.type === "line") {
     const ends = lineEndpoints(o);
@@ -82,7 +82,7 @@ export function scaleObject(o: CanvasObject, sx: number, sy: number, origin: Poi
 }
 
 /** Rotates one object by `degrees` (clockwise) about `pivot`: its center moves around the pivot and its own rotation adds up. */
-export function rotateObjectAbout(o: CanvasObject, degrees: number, pivot: Point): CanvasObject {
+export function rotateObjectAbout(o: LeafObject, degrees: number, pivot: Point): LeafObject {
   const radians = (degrees * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -99,7 +99,7 @@ export function rotateObjectAbout(o: CanvasObject, degrees: number, pivot: Point
  * toggles and its rotation is negated, which is the exact mirror image of the
  * rotated object.
  */
-export function mirrorObject(o: CanvasObject, axis: "horizontal" | "vertical", axisAt: Point): CanvasObject {
+export function mirrorObject(o: LeafObject, axis: "horizontal" | "vertical", axisAt: Point): LeafObject {
   const c = centerOf(o);
   const center = axis === "horizontal" ? { x: 2 * axisAt.x - c.x, y: c.y } : { x: c.x, y: 2 * axisAt.y - c.y };
   const key = axis === "horizontal" ? "flipX" : "flipY";
@@ -110,5 +110,5 @@ export function mirrorObject(o: CanvasObject, axis: "horizontal" | "vertical", a
     x: roundCoordinate(center.x - o.width / 2),
     y: roundCoordinate(center.y - o.height / 2),
     rotation: cleanRotation(-o.rotation),
-  } as CanvasObject;
+  } as LeafObject;
 }

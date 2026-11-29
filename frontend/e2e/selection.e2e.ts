@@ -25,6 +25,7 @@ interface SelectionSnap {
 async function snap(page: Page): Promise<SelectionSnap> {
   return page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
     const s = useEditorStore.getState();
     const upper = document.querySelector<HTMLCanvasElement>("canvas.upper-canvas")!;
     const d = upper.getContext("2d")!.getImageData(0, 0, upper.width, upper.height).data;
@@ -43,7 +44,7 @@ async function snap(page: Page): Promise<SelectionSnap> {
       layersSelected: [...document.querySelectorAll<HTMLElement>("[data-object-id]")]
         .filter((li) => li.getAttribute("aria-selected") === "true")
         .map((li) => li.dataset.objectId!),
-      objects: s.document.objects.map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
+      objects: flattenLeaves(s.document).map((o) => ({ id: o.id, type: o.type, x: o.x, y: o.y })),
       properties: document.querySelector('aside[aria-label="Properties"] h2')?.textContent ?? null,
       propertiesText: document.querySelector('aside[aria-label="Properties"]')?.textContent ?? "",
       upperInk: ink,

@@ -1,7 +1,7 @@
 import type { EllipseProps, RectProps, TextboxProps } from "fabric";
 import { DEFAULT_STROKE_WIDTH, DEFAULT_TEXT } from "../../features/document/defaults";
 import { shapeOutline, type Point as ShapePoint } from "../../features/document/shapeGeometry";
-import type { CanvasObject, CircleObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
+import type { LeafObject, CircleObject, LineObject, PathObject, PolygonObject, RectangleObject, StarObject, StrokeStyle, TextObject, TriangleObject } from "../../types/document";
 
 /*
  * Pure model -> Fabric property mapping (type-only Fabric imports, so it is
@@ -71,7 +71,7 @@ export type ControlKey = "tl" | "tr" | "bl" | "br" | "ml" | "mr" | "mt" | "mb" |
  * rotation. Text: width handles (ml/mr, Fabric's Textbox `resizing`) and
  * rotation only; its height follows its content.
  */
-export function controlVisibility(type: CanvasObject["type"]): Record<ControlKey, boolean> {
+export function controlVisibility(type: LeafObject["type"]): Record<ControlKey, boolean> {
   if (type === "line") {
     // Lines replace Fabric's handles with their own end handles (see `createLineControls`).
     return { tl: false, tr: false, bl: false, br: false, mt: false, mb: false, ml: false, mr: false, mtr: false };
@@ -131,7 +131,7 @@ export function strokeDash(style: StrokeStyle | undefined, width: number): { str
   return { strokeDashArray: null, strokeLineCap: "butt" };
 }
 
-export function baseProps(object: CanvasObject): BaseProps {
+export function baseProps(object: LeafObject): BaseProps {
   const hasStroke = object.stroke !== undefined;
   const strokeWidth = hasStroke ? (object.strokeWidth ?? DEFAULT_STROKE_WIDTH) : 0;
   return {

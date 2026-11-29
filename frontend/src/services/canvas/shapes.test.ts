@@ -1,6 +1,6 @@
 import { Ellipse, Point, Rect, Textbox } from "fabric";
 import { describe, expect, it } from "vitest";
-import type { CanvasObject, LineObject, PathObject, StarObject } from "../../types/document";
+import type { LeafObject, LineObject, PathObject, StarObject } from "../../types/document";
 import { lineShapeProps, pathShapeProps, polyShapeProps } from "./fabricProps";
 import { createFabricObject, updateFabricObject } from "./objectMapping";
 import { draggedLine, LINE_HIT_PADDING, LineShape, PathShape, PolyShape } from "./shapes";
@@ -73,7 +73,7 @@ describe("draggedLine (line end handles)", () => {
 
 describe("renderer table", () => {
   const box = { ...base, id: "x", rotation: 0, opacity: 1 };
-  const objects: [CanvasObject, unknown][] = [
+  const objects: [LeafObject, unknown][] = [
     [{ ...box, type: "rectangle", cornerRadius: 0 }, Rect],
     [{ ...box, type: "circle" }, Ellipse],
     [{ ...box, type: "triangle" }, PolyShape],
@@ -85,7 +85,7 @@ describe("renderer table", () => {
   it.each(objects)("creates and updates %o with the right Fabric class", (object, cls) => {
     const fabric = createFabricObject(object)!;
     expect(fabric).toBeInstanceOf(cls as typeof Rect);
-    expect(updateFabricObject(fabric, { ...object, width: 333 } as CanvasObject)).toBe(true);
+    expect(updateFabricObject(fabric, { ...object, width: 333 } as LeafObject)).toBe(true);
     expect(fabric.width).toBe(333);
   });
 

@@ -9,6 +9,7 @@ const TYPE_LABELS: Record<CanvasObjectType, string> = {
   line: "Line",
   path: "Drawing",
   text: "Text",
+  group: "Group",
 };
 
 export function objectTypeLabel(type: CanvasObjectType): string {
@@ -17,6 +18,7 @@ export function objectTypeLabel(type: CanvasObjectType): string {
 
 /** Human-readable label for an object (text objects use their content). */
 export function objectLabel(object: CanvasObject): string {
+  if (object.type === "group") return object.name?.trim() || TYPE_LABELS.group;
   if (object.type === "text") {
     const content = object.text.trim();
     return content.length > 0 ? content : TYPE_LABELS.text;

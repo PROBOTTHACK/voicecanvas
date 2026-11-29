@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../document/createDocument";
 import { textLayoutKey } from "../document/textLayout";
 import type { CanvasDocument, TextObject } from "../../types/document";
+import { flattenLeaves } from "../document/tree";
 import { executeCommand, FAILED_MESSAGE } from "./engine";
 import { internalRegistry } from "./internalRegistry";
 import { publicRegistry } from "./registry";
@@ -238,7 +239,7 @@ describe("text.sync_layout (internal handler)", () => {
     expect(grown).toEqual({ ...text, width: text.width + 120 }); // x/y unchanged
 
     expect(at(text.width + 0.5, text.height).result.status).toBe("skipped"); // within tolerance
-    const narrower = at(text.width - 200, text.height + 10).document.objects[0];
+    const narrower = flattenLeaves(at(text.width - 200, text.height + 10).document)[0];
     expect(narrower).toEqual({ ...text, height: text.height + 10 }); // width never shrinks
     expect(narrower.x).toBe(text.x);
     expect(narrower.y).toBe(text.y);

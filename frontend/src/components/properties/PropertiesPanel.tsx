@@ -1,9 +1,10 @@
-import { Lock, LockOpen, Trash2 } from "lucide-react";
-import { lockToggleValue, setLocked } from "../../features/commands/arrangeActions";
+import { Group, Lock, LockOpen, Trash2, Ungroup } from "lucide-react";
+import { groupObjects, lockToggleValue, setLocked, ungroupObjects } from "../../features/commands/arrangeActions";
 import { deleteSelection } from "../../features/commands/deleteSelection";
 import { objectTypeLabel } from "../../features/document/objectLabel";
+import { allObjects, flattenLeaves, lockedInTree } from "../../features/document/tree";
 import { selectDocument, selectSelectedIds, useEditorStore } from "../../store/editorStore";
-import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
+import { STROKE_ONLY_TYPES, STROKED_TYPES, type CanvasObject, type LeafObject, type PolygonObject, type StarObject, type TextObject } from "../../types/document";
 import { PanelSection } from "../ui/PanelSection";
 import { selectionBox, setObjectPosition, setObjectRotation, setObjectSize, setSelectionPosition, setSelectionSize } from "../../features/commands/objectActions";
 import { AppearanceSection, StrokeSection } from "./AppearanceSections";
@@ -20,18 +21,23 @@ import { TextSection } from "./TextSection";
  * Contextual properties. Edits dispatch commands, never mutate the store
  * directly: the document background; for the selection, position/size/
  * rotation (single object), typography, fill, stroke, opacity, corner radius,
- * flip and delete.
+ * flip, group/ungroup and delete. Geometric edits are disabled while anything
+ * selected is locked, itself, through a containing group, or inside it.
  */
 export function PropertiesPanel() {
   const document = useEditorStore(selectDocument);
   const selectedIds = useEditorStore(selectSelectedIds);
-  const selected = document.objects.filter((object) => selectedIds.includes(object.id));
-  const texts = selected.filter((object): object is TextObject => object.type === "text");
-  const stroked = selected.filter((object) => (STROKED_TYPES as readonly string[]).includes(object.type));
+  // The selected objects (groups included) and the leaves they stand for:
+  // styling sections edit the leaves, geometry and arrangement the objects.
+  const selected = allObjects(document).filter((object) => selectedIds.includes(object.id));
+  const leaves = flattenLeaves(selected);
+  const locked = selected.some((object) => lockedInTree(document, object));
+  const texts = leaves.filter((object): object is TextObject => object.type === "text");
+  const stroked = leaves.filter((object) => (STROKED_TYPES as readonly string[]).includes(object.type));
   // Lines and drawings: their color is their stroke.
-  const filled = selected.filter((object) => !(STROKE_ONLY_TYPES as readonly string[]).includes(object.type));
+  const filled = leaves.filter((object) => !(STROKE_ONLY_TYPES as readonly string[]).includes(object.type));
   const tool = useToolStore(selectTool);
-  const shapeParams = selected.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
+  const shapeParams = leaves.filter((object): object is PolygonObject | StarObject => object.type === "polygon" || object.type === "star");
 
   if (selected.length === 0) {
     return (
@@ -52,10 +58,10 @@ export function PropertiesPanel() {
   // color survives shift-clicking another object.
   return (
     <>
-      {selected.length === 1 ? (
-        <ObjectProperties object={selected[0]} />
+      {selected.length === 1 && selected[0].type !== "group" ? (
+        <ObjectProperties object={selected[0]} locked={locked} />
       ) : (
-        <SelectionProperties objects={selected} />
+        <SelectionProperties objects={selected} locked={locked} />
       )}
       {texts.length > 0 && <TextSection texts={texts} />}
       {shapeParams.length > 0 && <ShapeSection shapes={shapeParams} />}
@@ -65,16 +71,20 @@ export function PropertiesPanel() {
         </PanelSection>
       )}
       {stroked.length > 0 && <StrokeSection shapes={stroked} />}
-      <AppearanceSection objects={selected} />
-      <ArrangeSection objects={selected} />
-      <SelectionActions objects={selected} />
+      <AppearanceSection objects={leaves} locked={locked} />
+      <ArrangeSection objects={selected} locked={locked} />
+      <SelectionActions objects={selected} locked={locked} />
     </>
   );
 }
 
+const ACTION_BUTTON =
+  "flex flex-1 items-center gap-2 rounded-md bg-panel-raised px-2.5 py-1.5 text-xs text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-panel-raised disabled:hover:text-muted";
+
 /** Actions on the current selection. Each dispatches a command; no logic lives here. */
-function SelectionActions({ objects }: { objects: CanvasObject[] }) {
-  const locked = objects.some((object) => object.locked);
+function SelectionActions({ objects, locked }: { objects: CanvasObject[]; locked: boolean }) {
+  const groups = objects.filter((object) => object.type === "group");
+  const canGroup = objects.length > 1 && !locked;
   const label = objects.length === 1 ? "Delete" : `Delete ${objects.length} objects`;
   const lockNext = lockToggleValue(objects);
   const LockIcon = lockNext ? Lock : LockOpen;
@@ -90,6 +100,30 @@ function SelectionActions({ objects }: { objects: CanvasObject[] }) {
         <LockIcon size={14} strokeWidth={1.75} />
         <span>{lockLabel}</span>
       </button>
+      {(objects.length > 1 || groups.length > 0) && (
+        <div className="mb-2 flex gap-2">
+          <button
+            type="button"
+            onClick={() => groupObjects(objects.map((object) => object.id))}
+            disabled={!canGroup}
+            title={locked ? "Locked objects can't be grouped." : objects.length < 2 ? "Select at least two objects to group." : "Group (Ctrl/Cmd+G)"}
+            className={ACTION_BUTTON}
+          >
+            <Group size={14} strokeWidth={1.75} />
+            <span>Group</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => ungroupObjects(groups.map((group) => group.id))}
+            disabled={groups.length === 0 || groups.some((group) => group.locked)}
+            title={groups.length === 0 ? "Select a group to ungroup it." : "Ungroup (Ctrl/Cmd+Shift+G)"}
+            className={ACTION_BUTTON}
+          >
+            <Ungroup size={14} strokeWidth={1.75} />
+            <span>Ungroup</span>
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={() => deleteSelection()}
@@ -111,9 +145,8 @@ function SelectionActions({ objects }: { objects: CanvasObject[] }) {
  * content, so it is shown read-only. Locked objects show their geometry
  * without editing it (the commands would reject it anyway).
  */
-function ObjectProperties({ object }: { object: CanvasObject }) {
+function ObjectProperties({ object, locked }: { object: LeafObject; locked: boolean }) {
   const id = object.id;
-  const locked = object.locked;
   const reason = "Locked objects can't be moved, resized or rotated.";
   const common = { subject: id, decimals: 2, disabled: locked, disabledReason: reason };
   return (
@@ -141,14 +174,14 @@ function ObjectProperties({ object }: { object: CanvasObject }) {
  * box. Size scales them all with the box's top-left fixed; proportional only
  * when one of them is rotated at an angle.
  */
-function SelectionProperties({ objects }: { objects: CanvasObject[] }) {
+function SelectionProperties({ objects, locked }: { objects: CanvasObject[]; locked: boolean }) {
   const ids = objects.map((object) => object.id);
   const box = selectionBox(objects);
-  const locked = objects.some((object) => object.locked);
   const common = { subject: ids.join(","), decimals: 2, disabled: locked, disabledReason: "One of these objects is locked, so they can't be moved or resized." };
+  const group = objects.length === 1 && objects[0].type === "group" ? objects[0] : null;
   return (
-    <PanelSection title="Selection">
-      <p className="mb-2 text-sm text-muted">{objects.length} objects selected</p>
+    <PanelSection title={group ? "Group" : "Selection"}>
+      <p className="mb-2 text-sm text-muted">{group ? `${group.children.length} objects in this group` : `${objects.length} objects selected`}</p>
       <div className="grid grid-cols-2 gap-2">
         <NumberField id="selection-x" label="X" value={box.x} onCommit={(x) => setSelectionPosition(ids, { x })} {...common} />
         <NumberField id="selection-y" label="Y" value={box.y} onCommit={(y) => setSelectionPosition(ids, { y })} {...common} />

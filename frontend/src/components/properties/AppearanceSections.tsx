@@ -2,7 +2,7 @@ import { FlipHorizontal2, FlipVertical2, Minus, Plus } from "lucide-react";
 import { sharedValue } from "../../features/commands/textFormatActions";
 import { addStroke, changeStroke, flipObjects, setCornerRadius, setOpacityPercent } from "../../features/commands/objectActions";
 import { DEFAULT_STROKE_WIDTH } from "../../features/document/defaults";
-import type { CanvasObject, RectangleObject, StrokeStyle } from "../../types/document";
+import type { LeafObject, RectangleObject, StrokeStyle } from "../../types/document";
 import { IconButton } from "../ui/IconButton";
 import { PanelSection } from "../ui/PanelSection";
 import { ColorField } from "./ColorField";
@@ -27,7 +27,7 @@ const STYLES: { value: StrokeStyle; label: string }[] = [
  * no stroke yet: an "Add stroke" button. Otherwise color, width and style,
  * plus a remove button. Each control is one `object.change_stroke`.
  */
-export function StrokeSection({ shapes }: { shapes: CanvasObject[] }) {
+export function StrokeSection({ shapes }: { shapes: LeafObject[] }) {
   const ids = shapes.map((shape) => shape.id);
   const subject = ids.join(",");
   const stroked = shapes.filter((shape) => shape.stroke !== undefined);
@@ -93,14 +93,14 @@ export function StrokeSection({ shapes }: { shapes: CanvasObject[] }) {
 /**
  * Opacity (any objects), corner radius (when only rectangles are selected) and
  * flip. Opacity and corner radius are styling (allowed on locked objects);
- * flipping is geometric (disabled while any selected object is locked).
+ * flipping is geometric (disabled while any selected object is locked, also
+ * through a group: `locked`).
  */
-export function AppearanceSection({ objects }: { objects: CanvasObject[] }) {
+export function AppearanceSection({ objects, locked }: { objects: LeafObject[]; locked: boolean }) {
   const ids = objects.map((object) => object.id);
   const subject = ids.join(",");
   const opacity = sharedValue(objects.map((object) => Math.round(object.opacity * 10000) / 100));
   const rectangles = objects.every((object) => object.type === "rectangle") ? (objects as RectangleObject[]) : null;
-  const locked = objects.some((object) => object.locked);
   const flipTitle = (label: string) => (locked ? "Locked objects can't be flipped." : label);
 
   return (

@@ -1,5 +1,6 @@
 import { DEFAULT_STROKE } from "../../document/defaults";
-import { STROKED_TYPES, type CanvasObject } from "../../../types/document";
+import { STROKED_TYPES, type LeafObject } from "../../../types/document";
+import { GROUP_TRANSFORM_MESSAGE } from "./objectRotate";
 import { patchTargets, withoutKeys } from "../patchTargets";
 import type { CommandHandler, HandlerOutcome } from "../types";
 import { checkColor, checkEnum, checkNumber, OPACITY_RULE, STROKE_STYLES, STROKE_WIDTH_RULE, type Check } from "../validation";
@@ -10,7 +11,7 @@ import { checkColor, checkEnum, checkNumber, OPACITY_RULE, STROKE_STYLES, STROKE
  * locked objects; flipping is a geometric change and is not.
  */
 
-const STROKED: readonly CanvasObject["type"][] = STROKED_TYPES;
+const STROKED: readonly LeafObject["type"][] = STROKED_TYPES;
 const LOCKED_GEOMETRY = ["That object is locked.", "One of those objects is locked, so nothing changed."] as const;
 
 const rejected = (message: string): HandlerOutcome => ({ kind: "rejected", message });
@@ -52,7 +53,7 @@ export const objectChangeStrokeHandler: CommandHandler = {
         if (width && !width.ok) return width;
         if (style && !style.ok) return style;
         if (!color && object.stroke === undefined) return { ok: false, message: "Add a stroke color first." };
-        let next: CanvasObject = { ...object };
+        let next: LeafObject = { ...object };
         if (color) next.stroke = color.value;
         if (width) next.strokeWidth = width.value;
         else if (next.strokeWidth === undefined) next.strokeWidth = DEFAULT_STROKE.width;
@@ -141,6 +142,8 @@ export const objectFlipHandler: CommandHandler = {
     if (!axis.ok) return rejected(axis.message);
     const key = axis.value === "horizontal" ? "flipX" : "flipY";
     return patchTargets(document, params.objectIds, {
+      groups: "reject",
+      groupMessage: GROUP_TRANSFORM_MESSAGE,
       lockedMessage: LOCKED_GEOMETRY,
       patch: (object) => ({ ok: true, value: object[key] ? withoutKeys(object, [key]) : { ...object, [key]: true } }),
       changedKeys: [key],

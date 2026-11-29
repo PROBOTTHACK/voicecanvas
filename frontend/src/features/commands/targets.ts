@@ -1,10 +1,12 @@
 import type { CanvasDocument, CanvasObject } from "../../types/document";
+import { allObjects } from "../document/tree";
 import type { Check } from "./validation";
 
 /**
  * Resolves the objects a command acts on by stable ID. Rejects empty lists,
  * non-string or duplicate IDs, and IDs that don't exist (e.g. deleted), with
- * user-facing messages. Returned objects are in layer order.
+ * user-facing messages. IDs may name objects anywhere in the tree (groups or
+ * leaves). Returned objects are in tree order (parents first, bottom to top).
  */
 export function resolveTargets(document: CanvasDocument, ids: unknown): Check<CanvasObject[]> {
   if (!Array.isArray(ids) || ids.length === 0) {
@@ -17,7 +19,7 @@ export function resolveTargets(document: CanvasDocument, ids: unknown): Check<Ca
   if (wanted.size !== ids.length) {
     return { ok: false, message: "The same object was listed more than once." };
   }
-  const targets = document.objects.filter((object) => wanted.has(object.id));
+  const targets = allObjects(document).filter((object) => wanted.has(object.id));
   if (targets.length !== wanted.size) {
     return { ok: false, message: "I couldn't find that object. Select it again." };
   }

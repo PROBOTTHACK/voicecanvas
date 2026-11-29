@@ -1,4 +1,4 @@
-import { Canvas, type FabricObject, type Point } from "fabric";
+import { Canvas, type FabricObject, type Point, type TPointerEvent } from "fabric";
 
 /** The document page as drawn on the canvas (document px). */
 export interface PageAppearance {
@@ -21,6 +21,17 @@ const PAGE_SHADOW = { color: "rgba(0, 0, 0, 0.5)", blur: 40, offsetY: 8 };
  */
 export class PageCanvas extends Canvas {
   page: PageAppearance = { width: 0, height: 0, color: "#FFFFFF" };
+
+  /**
+   * Fabric resolves a pointer-down's target before firing "mouse:down:before"
+   * and caches it for the event. After that handler changes the active object
+   * (pressing a group's leaf selects the whole group), the target is found
+   * again so the press grabs the new selection.
+   */
+  retarget(e: TPointerEvent): void {
+    this._targetInfo = undefined;
+    this._targetInfo = this.findTarget(e);
+  }
 
   override _renderBackground(ctx: CanvasRenderingContext2D): void {
     const { width, height, color } = this.page;

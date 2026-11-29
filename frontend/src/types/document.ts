@@ -6,6 +6,10 @@
  * `x`/`y` is the top-left of the object's UNROTATED box; `rotation`
  * (degrees, clockwise) is applied about the box center.
  * Array order of `CanvasDocument.objects` is layer order (index 0 = bottom).
+ *
+ * The document is a tree: a `GroupObject` holds `children` (bottom to top) and
+ * has no stored box; its bounds are computed from its descendants (see
+ * `features/document/tree.ts`). Everything else is a `LeafObject`.
  */
 
 export interface CanvasDocument {
@@ -21,7 +25,7 @@ export interface CanvasDocument {
 
 export interface BaseCanvasObject {
   id: string;
-  type: CanvasObjectType;
+  type: LeafObjectType;
   x: number;
   y: number;
   width: number;
@@ -39,7 +43,6 @@ export interface BaseCanvasObject {
   flipX?: boolean;
   /** Mirrored vertically in the object's own frame, before rotation (absent = false). */
   flipY?: boolean;
-  parentId?: string;
 }
 
 export interface RectangleObject extends BaseCanvasObject {
@@ -117,15 +120,34 @@ export type StrokeStyle = "solid" | "dashed" | "dotted";
 /** Horizontal text alignment; `justify` spreads words (last line stays left-aligned). */
 export type TextAlign = "left" | "center" | "right" | "justify";
 
-export type CanvasObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject;
+/** An object with its own box: everything except a group. */
+export type LeafObject = RectangleObject | CircleObject | TriangleObject | PolygonObject | StarObject | LineObject | PathObject | TextObject;
+
+export type LeafObjectType = LeafObject["type"];
+
+/**
+ * Several objects treated as one. No stored position, size or rotation: its
+ * bounds are the union of its descendants' bounds. Nested groups are allowed.
+ */
+export interface GroupObject {
+  id: string;
+  type: "group";
+  name?: string;
+  visible: boolean;
+  locked: boolean;
+  /** Bottom to top; never empty. */
+  children: CanvasObject[];
+}
+
+export type CanvasObject = LeafObject | GroupObject;
 
 export type CanvasObjectType = CanvasObject["type"];
 
 /** Closed shapes: a fill and an optional stroke. */
-export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon", "star"] as const satisfies readonly CanvasObjectType[];
+export const CLOSED_SHAPE_TYPES = ["rectangle", "circle", "triangle", "polygon", "star"] as const satisfies readonly LeafObjectType[];
 
 /** Objects whose stroke the Stroke section edits (a line's stroke is the line itself). */
-export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line", "path"] as const satisfies readonly CanvasObjectType[];
+export const STROKED_TYPES = [...CLOSED_SHAPE_TYPES, "line", "path"] as const satisfies readonly LeafObjectType[];
 
 /** Objects whose look is only their stroke: no fill, the stroke can't be removed. */
-export const STROKE_ONLY_TYPES = ["line", "path"] as const satisfies readonly CanvasObjectType[];
+export const STROKE_ONLY_TYPES = ["line", "path"] as const satisfies readonly LeafObjectType[];

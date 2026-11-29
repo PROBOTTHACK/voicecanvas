@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import { lineEndpoints } from "../../document/shapeGeometry";
-import type { CanvasDocument, CanvasObject, LineObject, PathObject } from "../../../types/document";
+import type { CanvasDocument, LeafObject, LineObject, PathObject } from "../../../types/document";
+import { findLeaf } from "../../document/tree";
 import { executeCommand } from "../engine";
 import { publicRegistry } from "../registry";
 import type { EngineContext } from "../types";
@@ -86,7 +87,7 @@ function scene(): CanvasDocument {
   doc = run(doc, "shape.create", { shape: "rectangle" }, ctx).document;
   return doc;
 }
-const get = (doc: CanvasDocument, id: string) => doc.objects.find((o) => o.id === id)!;
+const get = (doc: CanvasDocument, id: string) => findLeaf(doc, id)!;
 const lock = (doc: CanvasDocument, id: string) => ({ ...doc, objects: doc.objects.map((o) => (o.id === id ? { ...o, locked: true } : o)) });
 
 describe("shape.update", () => {
@@ -164,7 +165,7 @@ describe("existing commands on the new shapes", () => {
     const doc = scene();
     const aligned = run(doc, "layout.align", { objectIds: ["obj-1", "obj-2", "obj-3", "obj-4"], align: "left" });
     expect(aligned.result.status).toBe("success");
-    const lefts = ["obj-1", "obj-2", "obj-3"].map((id) => (get(aligned.document, id) as CanvasObject).x);
+    const lefts = ["obj-1", "obj-2", "obj-3"].map((id) => (get(aligned.document, id) as LeafObject).x);
     expect(new Set(lefts).size).toBe(1);
   });
 

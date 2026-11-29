@@ -1,6 +1,7 @@
 import { useEditorStore, type EditorState } from "../../store/editorStore";
 import type { CanvasDocument } from "../../types/document";
 import { createId } from "../../utils/id";
+import { findObject } from "../document/tree";
 import { normalizeSelection } from "../selection/selection";
 import { executeCommand } from "./engine";
 import { amendEntryAfter, headOperationId, recordEntry, redoHistory, undoHistory } from "./history";
@@ -50,7 +51,7 @@ function rememberOperation(state: EditorState, operationId: string): readonly st
 /** Drops the last-created reference when that object is missing from `document`. */
 function pruneLastCreated(state: EditorState, document: CanvasDocument): string | null {
   const id = state.lastCreatedObjectId;
-  return id !== null && document.objects.some((object) => object.id === id) ? id : null;
+  return id !== null && findObject(document, id) !== undefined ? id : null;
 }
 
 /**
@@ -95,7 +96,7 @@ export function dispatchCommand(request: CommandRequest<PublicCommand>): Command
   const { result } = outcome;
   if (result.status !== "success") return result;
 
-  const selectionAfter = normalizeSelection(outcome.document, state.selectedObjectIds);
+  const selectionAfter = normalizeSelection(outcome.document, outcome.selection ?? state.selectedObjectIds);
   useEditorStore.setState({
     document: outcome.document,
     documentRevision: state.documentRevision + 1,

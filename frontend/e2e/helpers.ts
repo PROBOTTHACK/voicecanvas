@@ -122,6 +122,7 @@ export interface Snap {
 export async function snap(page: Page): Promise<Snap> {
   return page.evaluate(async () => {
     const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const { flattenLeaves } = await import("/src/features/document/tree.ts");
     const s = useEditorStore.getState();
     const hook = window.__voicecanvasDebug__!;
     const upper = document.querySelector("canvas.upper-canvas")!.getBoundingClientRect();
@@ -137,7 +138,7 @@ export async function snap(page: Page): Promise<Snap> {
       activeControls: hook.activeControls(),
       order: s.document.objects.map((o) => o.id),
       objects: Object.fromEntries(
-        s.document.objects.map((o) => [
+        flattenLeaves(s.document).map((o) => [
           o.id,
           {
             type: o.type,

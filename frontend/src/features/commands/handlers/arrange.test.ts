@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createEmptyDocument } from "../../document/createDocument";
 import { createInitialEditorState, useEditorStore } from "../../../store/editorStore";
 import type { CanvasDocument } from "../../../types/document";
+import { findLeaf } from "../../document/tree";
 import { dispatchCommand, redo, undo } from "../dispatch";
 import { executeCommand } from "../engine";
 import { publicRegistry } from "../registry";
@@ -26,7 +27,7 @@ function scene(): CanvasDocument {
 }
 const ids = (doc: CanvasDocument) => doc.objects.map((o) => o.id);
 const lock = (doc: CanvasDocument, id: string) => ({ ...doc, objects: doc.objects.map((o) => (o.id === id ? { ...o, locked: true } : o)) });
-const get = (doc: CanvasDocument, id: string) => doc.objects.find((o) => o.id === id)!;
+const get = (doc: CanvasDocument, id: string) => findLeaf(doc, id)!;
 
 describe("object.set_locked / object.set_visible", () => {
   it("toggle the flag for several objects; nothing else changes; no-op when unchanged", () => {

@@ -228,6 +228,17 @@ export interface SelectionFlipParams {
   axis: "horizontal" | "vertical";
 }
 
+/** Group two or more objects that share a parent. */
+export interface GroupCreateParams {
+  objectIds: string[];
+}
+/** Dissolve groups; their children take their place. */
+export interface GroupUngroupParams {
+  objectIds: string[];
+}
+export type GroupCreateCommand = { operation: "group.create"; parameters: GroupCreateParams };
+export type GroupUngroupCommand = { operation: "group.ungroup"; parameters: GroupUngroupParams };
+
 export type SelectionScaleCommand = { operation: "selection.scale"; parameters: SelectionScaleParams };
 export type SelectionRotateCommand = { operation: "selection.rotate"; parameters: SelectionRotateParams };
 export type SelectionFlipCommand = { operation: "selection.flip"; parameters: SelectionFlipParams };
@@ -265,7 +276,9 @@ export type PublicCommand =
   | LineSetEndpointsCommand
   | SelectionScaleCommand
   | SelectionRotateCommand
-  | SelectionFlipCommand;
+  | SelectionFlipCommand
+  | GroupCreateCommand
+  | GroupUngroupCommand;
 export type PublicOperation = PublicCommand["operation"];
 
 // ---------------------------------------------------------------------------
@@ -345,6 +358,8 @@ export type HandlerOutcome =
       targetIds: string[];
       message: string;
       createdObjectId?: string;
+      /** The selection afterwards (normalized by the dispatcher); unchanged when omitted. */
+      selection?: string[];
     }
   | { kind: "skipped"; targetIds: string[]; message: string }
   | { kind: "rejected"; message: string };

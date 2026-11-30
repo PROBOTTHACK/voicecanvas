@@ -41,7 +41,10 @@
           "y": 800,
           "width": 600,
           "height": 77,
-          "color": "#111111"
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
         }
       ]
     }

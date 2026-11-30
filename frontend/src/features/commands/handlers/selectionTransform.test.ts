@@ -24,6 +24,17 @@ const byId = (doc: CanvasDocument, id: string) => doc.objects.find((o) => o.id =
 const ids = ["obj-1", "obj-2"];
 
 describe("selection.scale", () => {
+  it("without an origin, scales about the center of the targets (V-5, for voice)", () => {
+    // A (100,100 200x100) alone: center (200, 150) stays put.
+    const one = run(scene(), "selection.scale", { objectIds: ["obj-1"], sx: 2 });
+    expect(one.result.status).toBe("success");
+    expect(byId(one.document, "obj-1")).toMatchObject({ x: 0, y: 50, width: 400, height: 200 });
+    // A and B together: the union (100,100)-(500,400) has center (300, 250).
+    const both = run(scene(), "selection.scale", { objectIds: ids, sx: 0.5 });
+    expect(byId(both.document, "obj-1")).toMatchObject({ x: 200, y: 175, width: 100, height: 50 });
+    expect(byId(both.document, "obj-2")).toMatchObject({ x: 350, y: 275, width: 50, height: 50 });
+  });
+
   it("scales positions and sizes about the fixed point, one step for all", () => {
     const outcome = run(scene(), "selection.scale", { objectIds: ids, sx: 2, sy: 2, originX: 100, originY: 100 });
     expect(outcome.result).toMatchObject({ status: "success", message: "Resized 2 objects." });
@@ -49,7 +60,7 @@ describe("selection.scale", () => {
 
   it.each([
     [{ objectIds: ids, sx: 0, originX: 0, originY: 0 }, "The horizontal scale must be at least 0.001."],
-    [{ objectIds: ids, sx: 2, originX: 0 }, "The scale origin's y must be a number."],
+    [{ objectIds: ids, sx: 2, originX: 0 }, "Give both coordinates of the scale origin, or neither."],
     [{ objectIds: ids, sx: 0.001, originX: 0, originY: 0 }, "The rectangle's width must be at least 1 px."],
     [{ objectIds: ids, sx: 100, originX: 0, originY: 0 }, "The rectangle's width can't be more than 10000 px."],
   ])("%j -> %s", (parameters, message) => {

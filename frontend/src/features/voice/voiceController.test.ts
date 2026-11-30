@@ -146,8 +146,8 @@ describe("voiceController", () => {
   it("an operation the engine refuses changes nothing and shows the engine's reason", async () => {
     const agent = manualAgent();
     configureVoice({ speech, agent: agent.client });
-    submitText("delete everything");
-    agent.pending[0].resolve({ status: "ready", operations: [{ operation: "object.delete", parameters: { objectIds: ["x"] } }] });
+    submitText("unlock everything");
+    agent.pending[0].resolve({ status: "ready", operations: [{ operation: "object.set_locked", parameters: { objectIds: ["x"], locked: false } }] });
     await flush();
     expect(useEditorStore.getState().history.past).toHaveLength(0);
     expect(voice()).toMatchObject({ status: "failed", message: "That action isn't available from voice commands yet." });

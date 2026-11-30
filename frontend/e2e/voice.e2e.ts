@@ -230,3 +230,79 @@ test("voice: references and clarification buttons", async ({ page }) => {
 
   checkConsoleClean(log);
 });
+
+/** V-5: transforms by intent (the engine computes the geometry), delete, voice undo, layer order. */
+test("voice: rotate by, scale, delete, undo by voice, bring to front", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = trackConsole(page);
+  type Body = { transcript: string; context: { pronounTargets: string[]; objects: { id: string; type: string }[] } };
+  await page.route("**/api/agent/interpret", async (route: Route) => {
+    const body = route.request().postDataJSON() as Body;
+    const it = body.context.pronounTargets;
+    const op = (operation: string, parameters: Record<string, unknown> = {}) => route.fulfill({ json: { status: "ready", operations: [{ operation, parameters }] } });
+    switch (body.transcript) {
+      case "rotate it by 45 degrees":
+        return op("selection.rotate", { objectIds: it, angle: 45 });
+      case "make it twice as big":
+        return op("selection.scale", { objectIds: it, sx: 2 });
+      case "delete it":
+        return op("object.delete", { objectIds: it });
+      case "undo":
+        return op("history.undo");
+      case "bring the circle to the front": {
+        const circle = body.context.objects.find((o) => o.type === "circle")!;
+        return op("layer.bring_to_front", { objectIds: [circle.id] });
+      }
+      default:
+        return route.fulfill({ json: { status: "unsupported", message: "Not in this test." } });
+    }
+  });
+  await openEditor(page);
+
+  const ids = await page.evaluate(async () => {
+    const { dispatchCommand } = await import("/src/features/commands/dispatch.ts");
+    const make = (parameters: Record<string, unknown>) =>
+      dispatchCommand({ command: { operation: "shape.create", parameters } as never, origin: "ui" }).targetIds[0];
+    return {
+      circle: make({ shape: "circle", x: 600, y: 600, width: 200, height: 200 }),
+      rect: make({ shape: "rectangle", x: 100, y: 100, width: 300, height: 200 }),
+    };
+  });
+  const doc = () =>
+    page.evaluate(async () => {
+      const { useEditorStore } = await import("/src/store/editorStore.ts");
+      const s = useEditorStore.getState();
+      return { objects: s.document.objects.map((o) => ({ ...o })) as unknown as { id: string; x: number; y: number; width: number; height: number; rotation: number }[], past: s.history.past.length };
+    });
+  const bar = page.getByRole("region", { name: "Voice" });
+  const input = bar.getByRole("textbox", { name: "Voice command" });
+  const say = async (text: string, result: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+    await bar.getByText(result).waitFor();
+  };
+
+  await select(page, ids.rect);
+  const before = await doc();
+
+  await say("rotate it by 45 degrees", "Rotated the object.");
+  let rect = (await doc()).objects.find((o) => o.id === ids.rect)!;
+  check("rotated by 45 about its own centre", rect.rotation === 45 && rect.x === 100 && rect.y === 100, JSON.stringify(rect));
+
+  await say("make it twice as big", "Resized the object.");
+  rect = (await doc()).objects.find((o) => o.id === ids.rect)!;
+  check("twice as big, centre kept (250, 200)", rect.width === 600 && rect.height === 400 && rect.x + rect.width / 2 === 250 && rect.y + rect.height / 2 === 200, JSON.stringify(rect));
+
+  await say("delete it", "Deleted the object.");
+  check("deleted", !(await doc()).objects.some((o) => o.id === ids.rect));
+
+  await say("undo", "Undid");
+  check("voice undo brings it back", (await doc()).objects.some((o) => o.id === ids.rect));
+
+  await say("bring the circle to the front", "Brought to the front.");
+  const order = (await doc()).objects.map((o) => o.id);
+  check("the circle is on top", order.at(-1) === ids.circle, JSON.stringify(order));
+  check("three voice entries remain after the undo (rotate, scale, bring to front)", (await doc()).past === before.past + 3);
+
+  checkConsoleClean(log);
+});

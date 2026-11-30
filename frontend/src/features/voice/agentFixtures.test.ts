@@ -6,6 +6,8 @@ import { createEmptyDocument } from "../document/createDocument";
 import { DEFAULT_OBJECT_STATE, DEFAULT_TEXT } from "../document/defaults";
 import { buildEditorContext } from "./editorContext";
 import { runAgentOperations } from "./runAgentOperations";
+import { dispatchCommand, undo } from "../commands/dispatch";
+import { AI_OPERATION_ALLOWLIST } from "../commands/permissions";
 
 /**
  * The agent contract from the frontend side: the same files pytest validates with the
@@ -26,16 +28,38 @@ const fixtures = Object.values(
 
 /** A document object matching one context line (fixtures use plain, unrotated leaves). */
 function objectFrom(entry: ContextObject): CanvasObject {
-  const box = { id: entry.id, x: entry.x, y: entry.y, width: entry.width, height: entry.height, ...DEFAULT_OBJECT_STATE };
+  const box = {
+    id: entry.id,
+    x: entry.x,
+    y: entry.y,
+    width: entry.width,
+    height: entry.height,
+    ...DEFAULT_OBJECT_STATE,
+    ...(entry.opacity !== undefined ? { opacity: entry.opacity } : {}),
+  };
   const fill = entry.color ?? "#000000";
+  const stroke = entry.stroke !== undefined ? { stroke: entry.stroke, strokeWidth: entry.strokeWidth ?? 2 } : {};
   switch (entry.type) {
     case "rectangle":
-      return { ...box, type: "rectangle", fill, cornerRadius: 0 };
+      return { ...box, ...stroke, type: "rectangle", fill, cornerRadius: entry.cornerRadius ?? 0 };
     case "circle":
-      return { ...box, type: "circle", fill };
+      return { ...box, ...stroke, type: "circle", fill };
+    case "star":
+      return { ...box, ...stroke, type: "star", fill, points: entry.points ?? 5, innerRadius: 0.5 };
+    case "polygon":
+      return { ...box, ...stroke, type: "polygon", fill, sides: entry.sides ?? 6 };
     case "text": {
       const { width: _width, ...text } = DEFAULT_TEXT;
-      return { ...box, ...text, type: "text", text: entry.label, fill };
+      return {
+        ...box,
+        ...text,
+        type: "text",
+        text: entry.label,
+        fill,
+        ...(entry.fontFamily !== undefined ? { fontFamily: entry.fontFamily } : {}),
+        ...(entry.fontSize !== undefined ? { fontSize: entry.fontSize } : {}),
+        ...(entry.fontWeight !== undefined ? { fontWeight: entry.fontWeight } : {}),
+      };
     }
     default:
       throw new Error(`fixture scene: unsupported type ${entry.type}`);
@@ -73,12 +97,21 @@ describe("shared agent fixtures", () => {
     const operations = new Set(
       ready.flatMap((f) => (f.response as { operations: { operation: string }[] }).operations.map((op) => op.operation)),
     );
-    expect([...operations].sort()).toEqual(["document.set_background", "object.change_fill", "shape.create", "text.create"]);
+    expect([...operations].sort()).toEqual([...AI_OPERATION_ALLOWLIST, "history.undo", "history.redo"].filter((op) => op !== "group.ungroup" && op !== "layer.move_forward" && op !== "layer.move_backward" && op !== "selection.flip").sort());
   });
 
   it.each(ready.map((f) => [f.name, f] as const))("%s: runs through the engine as voice in one undo step", (_name, fixture) => {
     loadScene(fixture.request);
-    const response = fixture.response as { operations: readonly unknown[] };
+    const response = fixture.response as { operations: readonly { operation: string }[] };
+    const intent = response.operations[0].operation;
+    if (intent === "history.undo" || intent === "history.redo") {
+      // Give it something to undo (and, for redo, to redo).
+      dispatchCommand({ command: { operation: "document.set_background", parameters: { color: "#000000" } }, origin: "ui" });
+      if (intent === "history.redo") undo();
+      expect(runAgentOperations(response.operations)).toMatchObject({ ok: true, tone: "success" });
+      expect(useEditorStore.getState().document.background).toBe(intent === "history.undo" ? "#FFFFFF" : "#000000");
+      return;
+    }
     const outcome = runAgentOperations(response.operations);
     expect(outcome).toMatchObject({ ok: true, tone: "success" });
     const { history } = useEditorStore.getState();

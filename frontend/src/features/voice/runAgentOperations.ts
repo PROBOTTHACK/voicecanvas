@@ -1,9 +1,18 @@
-import { dispatchCommand } from "../commands/dispatch";
+import { dispatchCommand, redo, undo } from "../commands/dispatch";
 import type { PublicCommand } from "../commands/types";
 
 export type ExecutionOutcome =
   | { ok: true; tone: "success" | "info"; message: string }
   | { ok: false; message: string };
+
+/** "history.undo" / "history.redo" (with no parameters, or empty ones), else null. */
+function historyIntentOf(operation: unknown): "history.undo" | "history.redo" | null {
+  if (typeof operation !== "object" || operation === null) return null;
+  const { operation: name, parameters, ...rest } = operation as Record<string, unknown>;
+  if (name !== "history.undo" && name !== "history.redo") return null;
+  const emptyParameters = parameters === undefined || (typeof parameters === "object" && parameters !== null && Object.keys(parameters).length === 0);
+  return emptyParameters && Object.keys(rest).length === 0 ? name : null;
+}
 
 export const ONE_AT_A_TIME_MESSAGE = "One change at a time for now. Try asking for each thing separately.";
 
@@ -16,6 +25,12 @@ export const ONE_AT_A_TIME_MESSAGE = "One change at a time for now. Try asking f
  */
 export function runAgentOperations(operations: readonly unknown[]): ExecutionOutcome {
   if (operations.length !== 1) return { ok: false, message: ONE_AT_A_TIME_MESSAGE };
+  const history = historyIntentOf(operations[0]);
+  if (history !== null) {
+    // "Undo" / "redo" by voice run the editor's own undo/redo (not a command, no new entry).
+    const result = history === "history.undo" ? undo() : redo();
+    return { ok: true, tone: result.status === "success" ? "success" : "info", message: result.message };
+  }
   const result = dispatchCommand({ command: operations[0] as PublicCommand, origin: "voice" });
   switch (result.status) {
     case "success":

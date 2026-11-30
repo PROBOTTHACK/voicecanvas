@@ -1,0 +1,61 @@
+{
+  "name": "undo",
+  "request": {
+    "transcript": "Undo that",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1"
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "history.undo",
+        "parameters": {}
+      }
+    ]
+  }
+}

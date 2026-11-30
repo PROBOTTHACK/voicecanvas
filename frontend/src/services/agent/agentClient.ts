@@ -20,6 +20,21 @@ export interface ContextObject {
   color?: string;
   locked?: true;
   selected?: true;
+  /** Only when meaningful (not the default), so "make it bigger" or "rotate it back" can be answered. */
+  rotation?: number;
+  opacity?: number;
+  /** A closed shape's border. */
+  stroke?: string;
+  strokeWidth?: number;
+  cornerRadius?: number;
+  sides?: number;
+  points?: number;
+  /** Text: the font family as registered (e.g. "Lora Variable"). */
+  fontFamily?: string;
+  fontSize?: number;
+  fontWeight?: string;
+  fontStyle?: "italic";
+  textAlign?: string;
 }
 
 /** What the agent may know about the design (built by `buildEditorContext`). */

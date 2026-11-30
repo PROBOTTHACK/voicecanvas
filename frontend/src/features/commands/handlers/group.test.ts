@@ -232,8 +232,9 @@ describe("group commands through the dispatcher", () => {
     expect(allObjects(afterUngroup).map((o) => o.id)).toEqual([a, b, c].sort((x, y) => rootIds(afterUngroup).indexOf(x) - rootIds(afterUngroup).indexOf(y)));
   });
 
-  it("only the editor UI may group (not canvas, not voice)", () => {
+  it("the canvas may not group; voice may (V-5)", () => {
     const [a, b] = [create(), create()];
-    for (const origin of ["canvas", "voice"] as const) expect(send("group.create", [a, b], origin).status).toBe("rejected");
+    expect(send("group.create", [a, b], "canvas").status).toBe("rejected");
+    expect(send("group.create", [a, b], "voice").status).toBe("success");
   });
 });

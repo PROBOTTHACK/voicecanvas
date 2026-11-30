@@ -1,0 +1,50 @@
+{
+  "name": "remove-border",
+  "request": {
+    "transcript": "Remove the border",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [
+        "rect-1"
+      ],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1",
+          "selected": true,
+          "stroke": "#000000",
+          "strokeWidth": 4
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "object.change_stroke",
+        "parameters": {
+          "objectIds": [
+            "rect-1"
+          ],
+          "stroke": null
+        }
+      }
+    ]
+  }
+}

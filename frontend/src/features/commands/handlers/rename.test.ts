@@ -82,7 +82,7 @@ describe("object.rename", () => {
 describe("renaming through the dispatcher", () => {
   beforeEach(() => useEditorStore.setState(createInitialEditorState(), true));
 
-  it("one entry each, undo/redo exact; only the editor UI may rename", () => {
+  it("one entry each, undo/redo exact; the canvas may not rename, voice may (V-5)", () => {
     const id = dispatchCommand({ command: { operation: "shape.create", parameters: { shape: "rectangle" } }, origin: "ui" }).targetIds[0];
     const start = useEditorStore.getState();
     expect(dispatchCommand({ command: { operation: "document.rename", parameters: { name: "Poster" } }, origin: "ui" }).status).toBe("success");
@@ -95,7 +95,8 @@ describe("renaming through the dispatcher", () => {
     redo();
     redo();
     expect(useEditorStore.getState().document).toBe(end.document);
-    for (const origin of ["canvas", "voice"] as const) {
+    expect(dispatchCommand({ command: { operation: "object.rename", parameters: { objectId: id, name: "By voice" } }, origin: "voice" }).status).toBe("success");
+    for (const origin of ["canvas"] as const) {
       expect(dispatchCommand({ command: { operation: "document.rename", parameters: { name: "X" } }, origin }).status).toBe("rejected");
       expect(dispatchCommand({ command: { operation: "object.rename", parameters: { objectId: id, name: "X" } }, origin }).status).toBe("rejected");
     }

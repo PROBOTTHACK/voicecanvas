@@ -182,11 +182,13 @@ describe("via the dispatcher", () => {
     expect(useEditorStore.getState().document).toBe(before.document);
   });
 
-  it("only the editor UI may arrange (not canvas, not voice)", () => {
+  it("the canvas may not arrange or lock; voice may arrange (V-5) but never lock", () => {
     const a = create();
+    expect(dispatchCommand({ command: { operation: "layer.send_to_back", parameters: { objectIds: [a] } }, origin: "canvas" }).status).toBe("rejected");
     for (const origin of ["canvas", "voice"] as const) {
-      expect(dispatchCommand({ command: { operation: "layer.send_to_back", parameters: { objectIds: [a] } }, origin }).status).toBe("rejected");
       expect(dispatchCommand({ command: { operation: "object.set_locked", parameters: { objectIds: [a], locked: true } }, origin }).status).toBe("rejected");
     }
+    create();
+    expect(dispatchCommand({ command: { operation: "layer.send_to_back", parameters: { objectIds: [a] } }, origin: "voice" }).status).not.toBe("rejected");
   });
 });

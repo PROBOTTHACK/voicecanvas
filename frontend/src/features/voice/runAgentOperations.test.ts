@@ -25,7 +25,7 @@ describe("runAgentOperations", () => {
   });
 
   it.each([
-    ["an operation outside the voice allowlist", { operation: "object.delete", parameters: { objectIds: ["a"] } }, "That action isn't available from voice commands yet."],
+    ["an operation outside the voice allowlist", { operation: "object.set_visible", parameters: { objectIds: ["a"], visible: false } }, "That action isn't available from voice commands yet."],
     ["an unknown operation", { operation: "eval", parameters: { code: "alert(1)" } }, "That action isn't supported."],
     ["a malformed operation", "shape.create", "The command is malformed."],
     ["invalid parameters", { operation: "shape.create", parameters: { shape: "rectangle", width: -5 } }, undefined],
@@ -35,6 +35,20 @@ describe("runAgentOperations", () => {
     if (message) expect(outcome.message).toBe(message);
     expect(state().document.objects).toHaveLength(0);
     expect(state().history.past).toHaveLength(0);
+  });
+
+  it("'undo' and 'redo' by voice run the editor's undo/redo (no new entry)", () => {
+    runAgentOperations([rect]);
+    expect(runAgentOperations([{ operation: "history.undo", parameters: {} }])).toMatchObject({ ok: true, tone: "success" });
+    expect(state().document.objects).toHaveLength(0);
+    expect(runAgentOperations([{ operation: "history.redo" }])).toMatchObject({ ok: true, tone: "success" });
+    expect(state().document.objects).toHaveLength(1);
+    expect(state().history.past).toHaveLength(1);
+    expect(runAgentOperations([{ operation: "history.redo" }])).toMatchObject({ ok: true, tone: "info" });
+  });
+
+  it("a history intent with parameters is not a history intent (the engine rejects it)", () => {
+    expect(runAgentOperations([{ operation: "history.undo", parameters: { steps: 5 } }])).toMatchObject({ ok: false });
   });
 
   it("runs exactly one operation", () => {

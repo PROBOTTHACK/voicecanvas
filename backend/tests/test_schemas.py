@@ -16,7 +16,7 @@ def ready(operation: str, parameters: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_fixtures_exist() -> None:
-    assert len(FIXTURES) >= 12
+    assert len(FIXTURES) >= 38
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)
@@ -55,7 +55,7 @@ def test_nulls_from_the_model_are_dropped() -> None:
 @pytest.mark.parametrize(
     "bad",
     [
-        ready("object.delete", {"objectIds": ["a"]}),  # not in the allowlist
+        ready("object.set_locked", {"objectIds": ["a"], "locked": False}),  # never for voice
         ready("shape.create", {"shape": "rectangle", "onClick": "alert(1)"}),  # unknown field
         ready("shape.create", {"shape": "hexagon"}),
         ready("shape.create", {"shape": "rectangle", "fill": "red"}),  # not hex

@@ -96,10 +96,11 @@ describe("dispatchCommand: boundaries", () => {
   });
 
   it("rejects public operations not permitted for the origin (voice: only the AI allowlist)", () => {
-    const result = dispatchCommand({ origin: "voice", command: { operation: "document.rename", parameters: { name: "Hacked" } } });
+    const a = createRect().targetIds[0];
+    const result = dispatchCommand({ origin: "voice", command: { operation: "object.set_locked", parameters: { objectIds: [a], locked: true } } });
     expect(result).toMatchObject({ status: "rejected", origin: "voice", message: "That action isn't available from voice commands yet." });
-    expect(state().document.name).not.toBe("Hacked");
-    expect(state().history.past).toHaveLength(0);
+    expect(state().document.objects[0].locked).toBe(false);
+    expect(state().history.past).toHaveLength(1);
   });
 
   it("voice may create shapes (V-3 allowlist), recorded with origin voice", () => {
@@ -274,9 +275,9 @@ describe("object.move via dispatcher", () => {
     expect(state().documentRevision).toBe(before.documentRevision);
   });
 
-  it("voice cannot move objects (AI allowlist empty)", () => {
+  it("voice may move objects (V-5)", () => {
     const a = createRect().targetIds[0];
-    expect(move([a], 5, 5, "voice")).toMatchObject({ status: "rejected" });
+    expect(move([a], 5, 5, "voice")).toMatchObject({ status: "success", origin: "voice" });
   });
 });
 
@@ -338,10 +339,10 @@ describe("object.resize / object.rotate via dispatcher", () => {
     expect(state().documentRevision).toBe(before.documentRevision);
   });
 
-  it("voice cannot resize or rotate (AI allowlist empty)", () => {
+  it("voice may resize and rotate (V-5)", () => {
     const a = createRect().targetIds[0];
-    expect(resize({ objectId: a, x: 0, y: 0, width: 10, height: 10 }, "voice")).toMatchObject({ status: "rejected" });
-    expect(rotate(a, 10, "voice")).toMatchObject({ status: "rejected" });
+    expect(resize({ objectId: a, x: 0, y: 0, width: 10, height: 10 }, "voice")).toMatchObject({ status: "success", origin: "voice" });
+    expect(rotate(a, 10, "voice")).toMatchObject({ status: "success", origin: "voice" });
   });
 
   it("a text resize and its measured-height sync are one undo step", () => {
@@ -549,11 +550,11 @@ describe("object.delete via dispatcher", () => {
     expect(state().documentRevision).toBe(before.documentRevision);
   });
 
-  it("voice may not delete; the canvas may (an emptied text box)", () => {
-    const a = createRect().targetIds[0];
-    expect(del([a], "voice")).toMatchObject({ status: "rejected" });
+  it("voice (V-5) and the canvas (an emptied text box) may delete", () => {
+    const [a, b] = [createRect().targetIds[0], createRect().targetIds[0]];
+    expect(del([a], "voice")).toMatchObject({ status: "success", origin: "voice" });
     expect(state().document.objects).toHaveLength(1);
-    expect(del([a], "canvas")).toMatchObject({ status: "success", origin: "canvas" });
+    expect(del([b], "canvas")).toMatchObject({ status: "success", origin: "canvas" });
     expect(state().document.objects).toHaveLength(0);
   });
 
@@ -663,9 +664,9 @@ describe("text.update via dispatcher (on-canvas editing)", () => {
     expect(textHeight()).toBe(40);
   });
 
-  it("voice can't edit text yet; the UI and the canvas can", () => {
+  it("voice (V-5), the UI and the canvas may edit text", () => {
     const t = createText("Hello").targetIds[0];
-    expect(edit(t, "By voice", "voice")).toMatchObject({ status: "rejected" });
+    expect(edit(t, "By voice", "voice")).toMatchObject({ status: "success", origin: "voice" });
     expect(edit(t, "By the canvas", "canvas")).toMatchObject({ status: "success" });
     expect(edit(t, "By the UI", "ui")).toMatchObject({ status: "success" });
   });

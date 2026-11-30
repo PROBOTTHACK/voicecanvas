@@ -1,0 +1,65 @@
+{
+  "name": "space-evenly",
+  "request": {
+    "transcript": "Space the circles evenly",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "circle-a",
+          "type": "circle",
+          "label": "Circle",
+          "x": 100,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-b",
+          "type": "circle",
+          "label": "Circle",
+          "x": 300,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-c",
+          "type": "circle",
+          "label": "Circle",
+          "x": 780,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "layout.distribute",
+        "parameters": {
+          "objectIds": [
+            "circle-a",
+            "circle-b",
+            "circle-c"
+          ],
+          "axis": "horizontal"
+        }
+      }
+    ]
+  }
+}

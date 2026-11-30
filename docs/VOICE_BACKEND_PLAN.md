@@ -130,7 +130,7 @@ Start with **one `POST` per utterance**: it is simpler to build, test and rate-l
   - golden tests cover the reference rules (with the fake provider and fixtures);
   - an e2e test covers "make it blue" with a single selection, and the clarification flow with three candidates.
 
-### V-5 — Growing the allowlist (M)
+### V-5 — Growing the allowlist (M) — built 2026-11-30
 - **Add, one group at a time, each with fixtures and golden utterances:**
   - `object.change_fill`, `object.change_opacity`, `object.change_stroke`, `object.change_corner_radius`;
   - `object.rotate`, `object.resize`;

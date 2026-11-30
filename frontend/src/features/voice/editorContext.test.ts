@@ -44,6 +44,18 @@ describe("buildEditorContext", () => {
     expect(objects[2]).toMatchObject({ type: "text", label: "Summer Sale", color: "#111111" });
   });
 
+  it("details only when not the default: rotation, opacity, border, corners, points, fonts (V-5)", () => {
+    const plain = rect();
+    const fancy = rect({ rotation: 30, opacity: 0.456, stroke: "#000000", strokeWidth: 4, cornerRadius: 8 });
+    const star = run({ operation: "shape.create", parameters: { shape: "star", points: 7 } } as PublicCommand);
+    const t = run({ operation: "text.create", parameters: { text: "Hi", fontFamily: "Lora Variable", fontSize: 48, fontWeight: "400", fontStyle: "italic", textAlign: "center" } } as PublicCommand);
+    const byId = Object.fromEntries(buildEditorContext(state()).objects.map((o) => [o.id, o]));
+    for (const key of ["rotation", "opacity", "stroke", "strokeWidth", "cornerRadius", "fontFamily"]) expect(byId[plain]).not.toHaveProperty(key);
+    expect(byId[fancy]).toMatchObject({ rotation: 30, opacity: 0.46, stroke: "#000000", strokeWidth: 4, cornerRadius: 8 });
+    expect(byId[star]).toMatchObject({ points: 7 });
+    expect(byId[t]).toMatchObject({ fontFamily: "Lora Variable", fontSize: 48, fontWeight: "400", fontStyle: "italic", textAlign: "center" });
+  });
+
   it("a line's colour is its stroke; labels are custom names, one line, truncated", () => {
     const line = run({ operation: "shape.create", parameters: { shape: "line", stroke: "#00ff00" } } as PublicCommand);
     const long = text(`A very\n long ${"word ".repeat(30)}`);

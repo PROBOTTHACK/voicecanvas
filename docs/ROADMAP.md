@@ -46,7 +46,7 @@ In dependency and priority order. Each ships with unit tests and a Playwright sp
 
 **Proposed baseline before voice:** EX-1 to EX-13 — all **done** (2026-11-29; still to be confirmed as the baseline; order agreed 2026-11-29: renaming, save/reopen, images, icons). Open decisions are listed with the roadmap proposal: per-object vs per-range text formatting, command granularity, locked-text content editing, deleting emptied text, font set, and the exact baseline.
 
-**Manual editor complete (2026-11-30):** EX-1 to EX-16, merged to `main`. Voice and the backend follow [`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md) (V-1 to V-8); state at handoff in [`HANDOFF.md`](HANDOFF.md). On `feat/voice-agent`: V-1 to V-3 committed; V-4 (references and clarification, voice recolouring) built, awaiting review.
+**Manual editor complete (2026-11-30):** EX-1 to EX-16, merged to `main`. Voice and the backend follow [`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md) (V-1 to V-8); state at handoff in [`HANDOFF.md`](HANDOFF.md). On `feat/voice-agent`: V-1 to V-4 committed; V-5 (the voice allowlist covers almost every editor command, voice undo/redo) built, awaiting review.
 
 ## Voice first milestone
 Say "Create a red rectangle with width 350 and height 400 pixels" and see it appear. Support only a small command set first.

@@ -76,9 +76,49 @@ describe("registries and permissions", () => {
     ]);
   });
 
-  it("keeps the AI allowlist separate from the UI registry, with only what was granted (V-3, V-4)", () => {
+  it("keeps the AI allowlist separate from the UI registry, with only what was granted (V-3 to V-5)", () => {
     // Every addition is a deliberate, reviewed change (and needs the backend schema too).
-    expect(AI_OPERATION_ALLOWLIST).toEqual(["shape.create", "text.create", "document.set_background", "object.change_fill"]);
+    expect(AI_OPERATION_ALLOWLIST).toEqual([
+      // V-3: creating, the page background
+      "shape.create",
+      "text.create",
+      "document.set_background",
+      // V-4: recolouring what the user refers to
+      "object.change_fill",
+      // V-5: style
+      "object.change_stroke",
+      "object.change_opacity",
+      "object.change_corner_radius",
+      "shape.update",
+      // V-5: transform (sizes and angles computed by the engine)
+      "object.move",
+      "object.rotate",
+      "selection.rotate",
+      "object.resize",
+      "selection.scale",
+      "object.flip",
+      "selection.flip",
+      // V-5: text, delete, names
+      "text.update",
+      "text.change_format",
+      "object.delete",
+      "object.rename",
+      // V-5: arrange
+      "layer.bring_to_front",
+      "layer.send_to_back",
+      "layer.move_forward",
+      "layer.move_backward",
+      "layout.align",
+      "layout.distribute",
+      "group.create",
+      "group.ungroup",
+      // V-5: the page
+      "document.resize",
+      "document.rename",
+    ]);
+    for (const never of ["object.set_locked", "object.set_visible", "image.create", "image.crop", "icon.create", "icon.update", "asset.delete", "line.set_endpoints", "layer.move_to"]) {
+      expect(AI_OPERATION_ALLOWLIST).not.toContain(never);
+    }
     expect(AI_OPERATION_ALLOWLIST.every((operation) => PUBLIC_OPERATIONS.includes(operation))).toBe(true);
     expect(ORIGIN_PERMISSIONS.voice).toBe(AI_OPERATION_ALLOWLIST);
     expect(ORIGIN_PERMISSIONS.ui).toEqual(PUBLIC_OPERATIONS);

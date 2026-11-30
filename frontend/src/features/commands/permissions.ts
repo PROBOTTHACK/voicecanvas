@@ -6,9 +6,47 @@ import type { CommandOrigin, PublicOperation } from "./types";
  * from the public UI registry: an operation is only exposed to the AI when it
  * is explicitly added here. It grows one group at a time (docs/VOICE_BACKEND_PLAN.md);
  * the backend's schemas (`backend/app/agent/schemas.py`) mirror it.
- * V-3: creating shapes and text, and the page background. V-4: recolouring (`object.change_fill`).
+ * Never for voice: locking/hiding (no unlocking by voice), images, icons and uploads
+ * (voice can't supply files), line end points, raw layer indexes.
  */
-export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = ["shape.create", "text.create", "document.set_background", "object.change_fill"];
+export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [
+  // V-3: creating, the page background
+  "shape.create",
+  "text.create",
+  "document.set_background",
+  // V-4: recolouring what the user refers to
+  "object.change_fill",
+  // V-5: style
+  "object.change_stroke",
+  "object.change_opacity",
+  "object.change_corner_radius",
+  "shape.update",
+  // V-5: transform (sizes and angles computed by the engine)
+  "object.move",
+  "object.rotate",
+  "selection.rotate",
+  "object.resize",
+  "selection.scale",
+  "object.flip",
+  "selection.flip",
+  // V-5: text, delete, names
+  "text.update",
+  "text.change_format",
+  "object.delete",
+  "object.rename",
+  // V-5: arrange
+  "layer.bring_to_front",
+  "layer.send_to_back",
+  "layer.move_forward",
+  "layer.move_backward",
+  "layout.align",
+  "layout.distribute",
+  "group.create",
+  "group.ungroup",
+  // V-5: the page
+  "document.resize",
+  "document.rename",
+];
 
 /**
  * Public operations each origin may dispatch. The canvas may only send what

@@ -7,7 +7,7 @@ only make bad answers fail early (and trigger a retry); the browser re-validates
 operation in its command engine and stays the final authority.
 """
 
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, model_validator
 from pydantic.alias_generators import to_camel
@@ -57,6 +57,19 @@ class ContextObject(ContractModel):
     color: Annotated[str, StringConstraints(max_length=30)] | None = None
     locked: Literal[True] | None = None
     selected: Literal[True] | None = None
+    # Only when meaningful (the browser leaves defaults out).
+    rotation: float | None = None
+    opacity: float | None = None
+    stroke: Annotated[str, StringConstraints(max_length=30)] | None = None
+    stroke_width: float | None = None
+    corner_radius: float | None = None
+    sides: int | None = None
+    points: int | None = None
+    font_family: Annotated[str, StringConstraints(max_length=60)] | None = None
+    font_size: float | None = None
+    font_weight: Annotated[str, StringConstraints(max_length=10)] | None = None
+    font_style: Literal["italic"] | None = None
+    text_align: Annotated[str, StringConstraints(max_length=10)] | None = None
 
 
 class EditorContext(ContractModel):
@@ -160,8 +173,31 @@ class SetBackground(ContractModel):
     parameters: SetBackgroundParams
 
 
+ObjectIds = Annotated[list[ObjectId], Field(min_length=1, max_length=50)]
+Axis = Literal["horizontal", "vertical"]
+# The fonts bundled with the editor (frontend/src/features/document/fonts.ts).
+FontFamily = Literal[
+    "Inter Variable",
+    "Roboto Variable",
+    "Montserrat Variable",
+    "Playfair Display Variable",
+    "Lora Variable",
+    "Oswald Variable",
+    "JetBrains Mono Variable",
+    "Caveat Variable",
+]
+Degrees = Annotated[float, Field(ge=-36_000, le=36_000)]
+
+
+class Empty(ContractModel):
+    """Operations without parameters."""
+
+
+# Styling --------------------------------------------------------------------------------
+
+
 class ChangeFillParams(ContractModel):
-    object_ids: Annotated[list[ObjectId], Field(min_length=1, max_length=50)]
+    object_ids: ObjectIds
     fill: HexColor
 
 
@@ -170,24 +206,355 @@ class ChangeFill(ContractModel):
     parameters: ChangeFillParams
 
 
-VoiceOperation = Annotated[
-    ShapeCreate | TextCreate | SetBackground | ChangeFill,
-    Field(discriminator="operation"),
-]
+class ChangeStrokeParams(ContractModel):
+    object_ids: ObjectIds
+    # null removes the border.
+    stroke: HexColor | None = Field(default=None)
+    stroke_width: Annotated[float, Field(ge=0, le=1000)] | None = None
+    stroke_style: Literal["solid", "dashed", "dotted"] | None = None
 
-ALLOWED_OPERATIONS = (
-    "shape.create",
-    "text.create",
-    "document.set_background",
-    "object.change_fill",
+    @model_validator(mode="after")
+    def something_to_change(self) -> Self:
+        if not ({"stroke", "stroke_width", "stroke_style"} & self.model_fields_set):
+            raise ValueError("give stroke, strokeWidth or strokeStyle")
+        return self
+
+    def to_params(self) -> dict[str, Any]:
+        # `stroke: null` (remove the border) must survive; other nulls are left out.
+        params = self.model_dump(by_alias=True, exclude_unset=True, mode="json")
+        return {k: v for k, v in params.items() if v is not None or k == "stroke"}
+
+
+class ChangeStroke(ContractModel):
+    operation: Literal["object.change_stroke"]
+    parameters: ChangeStrokeParams
+
+    def to_wire(self) -> dict[str, Any]:
+        return {"operation": self.operation, "parameters": self.parameters.to_params()}
+
+
+class ChangeOpacityParams(ContractModel):
+    object_ids: ObjectIds
+    opacity: Opacity
+
+
+class ChangeOpacity(ContractModel):
+    operation: Literal["object.change_opacity"]
+    parameters: ChangeOpacityParams
+
+
+class ChangeCornerRadiusParams(ContractModel):
+    object_ids: ObjectIds
+    corner_radius: Annotated[float, Field(ge=0, le=5000)]
+
+
+class ChangeCornerRadius(ContractModel):
+    operation: Literal["object.change_corner_radius"]
+    parameters: ChangeCornerRadiusParams
+
+
+class ShapeUpdateParams(ContractModel):
+    object_ids: ObjectIds
+    sides: Annotated[int, Field(ge=3, le=12)] | None = None
+    points: Annotated[int, Field(ge=3, le=12)] | None = None
+    inner_radius: Annotated[float, Field(ge=0.1, le=0.9)] | None = None
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> Self:
+        if self.sides is None and self.points is None and self.inner_radius is None:
+            raise ValueError("give sides, points or innerRadius")
+        return self
+
+
+class ShapeUpdate(ContractModel):
+    operation: Literal["shape.update"]
+    parameters: ShapeUpdateParams
+
+
+# Transform ------------------------------------------------------------------------------
+
+
+class MoveParams(ContractModel):
+    object_ids: ObjectIds
+    dx: Annotated[float, Field(ge=-10_000, le=10_000)]
+    dy: Annotated[float, Field(ge=-10_000, le=10_000)]
+
+
+class Move(ContractModel):
+    operation: Literal["object.move"]
+    parameters: MoveParams
+
+
+class RotateToParams(ContractModel):
+    object_id: ObjectId
+    rotation: Degrees
+
+
+class RotateTo(ContractModel):
+    operation: Literal["object.rotate"]
+    parameters: RotateToParams
+
+
+class RotateByParams(ContractModel):
+    object_ids: ObjectIds
+    angle: Degrees
+
+
+class RotateBy(ContractModel):
+    operation: Literal["selection.rotate"]
+    parameters: RotateByParams
+
+
+class ResizeParams(ContractModel):
+    """A target size; the engine keeps the centre (no x/y from voice)."""
+
+    object_id: ObjectId
+    width: Dimension | None = None
+    height: Dimension | None = None
+
+    @model_validator(mode="after")
+    def a_size(self) -> Self:
+        if self.width is None and self.height is None:
+            raise ValueError("give width or height")
+        return self
+
+
+class Resize(ContractModel):
+    operation: Literal["object.resize"]
+    parameters: ResizeParams
+
+
+class ScaleParams(ContractModel):
+    """A factor about the targets' centre (no origin from voice)."""
+
+    object_ids: ObjectIds
+    sx: Annotated[float, Field(ge=0.001, le=1000)]
+    sy: Annotated[float, Field(ge=0.001, le=1000)] | None = None
+
+
+class Scale(ContractModel):
+    operation: Literal["selection.scale"]
+    parameters: ScaleParams
+
+
+class FlipParams(ContractModel):
+    object_ids: ObjectIds
+    axis: Axis
+
+
+class FlipOne(ContractModel):
+    operation: Literal["object.flip"]
+    parameters: FlipParams
+
+
+class FlipMany(ContractModel):
+    operation: Literal["selection.flip"]
+    parameters: FlipParams
+
+
+# Text -----------------------------------------------------------------------------------
+
+
+class TextUpdateParams(ContractModel):
+    object_id: ObjectId
+    text: Annotated[str, StringConstraints(min_length=1, max_length=5000)]
+
+
+class TextUpdate(ContractModel):
+    operation: Literal["text.update"]
+    parameters: TextUpdateParams
+
+
+class TextFormatParams(ContractModel):
+    object_ids: ObjectIds
+    font_family: FontFamily | None = None
+    font_size: Annotated[float, Field(ge=1, le=1000)] | None = None
+    font_weight: FontWeight | None = None
+    font_style: Literal["normal", "italic"] | None = None
+    underline: bool | None = None
+    linethrough: bool | None = None
+    text_align: Literal["left", "center", "right", "justify"] | None = None
+    line_height: Annotated[float, Field(ge=0.5, le=5)] | None = None
+    letter_spacing: Annotated[float, Field(ge=-100, le=1000)] | None = None
+
+    @model_validator(mode="after")
+    def something_to_change(self) -> Self:
+        if not (self.model_fields_set - {"object_ids"}):
+            raise ValueError("give at least one formatting field")
+        return self
+
+
+class TextFormat(ContractModel):
+    operation: Literal["text.change_format"]
+    parameters: TextFormatParams
+
+
+# Delete and names -----------------------------------------------------------------------
+
+
+class ObjectIdsParams(ContractModel):
+    object_ids: ObjectIds
+
+
+class Delete(ContractModel):
+    operation: Literal["object.delete"]
+    parameters: ObjectIdsParams
+
+
+class RenameObjectParams(ContractModel):
+    object_id: ObjectId
+    name: Annotated[str, StringConstraints(max_length=100)]
+
+
+class RenameObject(ContractModel):
+    operation: Literal["object.rename"]
+    parameters: RenameObjectParams
+
+
+# Arrange --------------------------------------------------------------------------------
+
+
+class BringToFront(ContractModel):
+    operation: Literal["layer.bring_to_front"]
+    parameters: ObjectIdsParams
+
+
+class SendToBack(ContractModel):
+    operation: Literal["layer.send_to_back"]
+    parameters: ObjectIdsParams
+
+
+class MoveForward(ContractModel):
+    operation: Literal["layer.move_forward"]
+    parameters: ObjectIdsParams
+
+
+class MoveBackward(ContractModel):
+    operation: Literal["layer.move_backward"]
+    parameters: ObjectIdsParams
+
+
+class AlignParams(ContractModel):
+    object_ids: ObjectIds
+    align: Literal["left", "center", "right", "top", "middle", "bottom"]
+
+
+class Align(ContractModel):
+    operation: Literal["layout.align"]
+    parameters: AlignParams
+
+
+class DistributeParams(ContractModel):
+    object_ids: Annotated[list[ObjectId], Field(min_length=3, max_length=50)]
+    axis: Axis
+
+
+class Distribute(ContractModel):
+    operation: Literal["layout.distribute"]
+    parameters: DistributeParams
+
+
+class GroupParams(ContractModel):
+    object_ids: Annotated[list[ObjectId], Field(min_length=2, max_length=50)]
+
+
+class GroupCreate(ContractModel):
+    operation: Literal["group.create"]
+    parameters: GroupParams
+
+
+class Ungroup(ContractModel):
+    operation: Literal["group.ungroup"]
+    parameters: ObjectIdsParams
+
+
+# Page -----------------------------------------------------------------------------------
+
+
+class DocumentResizeParams(ContractModel):
+    width: Annotated[int, Field(ge=16, le=10_000)]
+    height: Annotated[int, Field(ge=16, le=10_000)]
+    scale_content: bool | None = None
+
+
+class DocumentResize(ContractModel):
+    operation: Literal["document.resize"]
+    parameters: DocumentResizeParams
+
+
+class DocumentRenameParams(ContractModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class DocumentRename(ContractModel):
+    operation: Literal["document.rename"]
+    parameters: DocumentRenameParams
+
+
+# History (voice intents: the browser runs its own undo/redo) -----------------------------
+
+
+class Undo(ContractModel):
+    operation: Literal["history.undo"]
+    parameters: Empty = Field(default_factory=Empty)
+
+
+class Redo(ContractModel):
+    operation: Literal["history.redo"]
+    parameters: Empty = Field(default_factory=Empty)
+
+
+OperationModel = (
+    ShapeCreate
+    | TextCreate
+    | SetBackground
+    | ChangeFill
+    | ChangeStroke
+    | ChangeOpacity
+    | ChangeCornerRadius
+    | ShapeUpdate
+    | Move
+    | RotateTo
+    | RotateBy
+    | Resize
+    | Scale
+    | FlipOne
+    | FlipMany
+    | TextUpdate
+    | TextFormat
+    | Delete
+    | RenameObject
+    | BringToFront
+    | SendToBack
+    | MoveForward
+    | MoveBackward
+    | Align
+    | Distribute
+    | GroupCreate
+    | Ungroup
+    | DocumentResize
+    | DocumentRename
+    | Undo
+    | Redo
+)
+
+VoiceOperation = Annotated[OperationModel, Field(discriminator="operation")]
+
+# Mirrors AI_OPERATION_ALLOWLIST (frontend/src/features/commands/permissions.ts) plus the
+# two history intents, which the browser maps to its own undo/redo.
+ALLOWED_OPERATIONS: tuple[str, ...] = tuple(
+    get_args(model.model_fields["operation"].annotation)[0] for model in get_args(OperationModel)
 )
 
 
-def target_ids(operation: ShapeCreate | TextCreate | SetBackground | ChangeFill) -> list[str]:
-    """The existing objects an operation refers to (none for creations)."""
-    if isinstance(operation, ChangeFill):
-        return list(operation.parameters.object_ids)
-    return []
+def target_ids(operation: OperationModel) -> list[str]:
+    """The existing objects an operation refers to (none for creations and page changes)."""
+    params = operation.parameters
+    ids = getattr(params, "object_ids", None)
+    if ids is not None:
+        return list(ids)
+    single = getattr(params, "object_id", None)
+    return [single] if single is not None else []
 
 
 # --- Response --------------------------------------------------------------------------
@@ -198,6 +565,16 @@ class ReadyResponse(ContractModel):
     # One operation per utterance until atomic batches (V-6).
     operations: Annotated[list[VoiceOperation], Field(min_length=1, max_length=1)]
     message: Annotated[str, StringConstraints(max_length=200)] | None = None
+
+    def to_wire(self) -> dict[str, Any]:
+        # Each operation serializes itself (a border removal keeps its `stroke: null`).
+        wire: dict[str, Any] = {
+            "status": self.status,
+            "operations": [op.to_wire() for op in self.operations],
+        }
+        if self.message is not None:
+            wire["message"] = self.message
+        return wire
 
 
 class ClarificationOption(ContractModel):

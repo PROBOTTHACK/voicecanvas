@@ -88,10 +88,12 @@ function applyToTargets(
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many.replace("#", String(count)));
 
 /**
- * `selection.scale { objectIds, sx, sy, originX, originY }`: scales the
- * objects about the fixed point (originX, originY), document px. Factors are
- * positive. A stretch (sx != sy) is accepted only when no object is rotated
- * at an angle (the model has no skew); lines always can.
+ * `selection.scale { objectIds, sx, sy?, originX?, originY? }`: scales the
+ * objects about the fixed point (originX, originY), document px; without an
+ * origin, about the center of their combined visual bounds (so "make it twice
+ * as big" keeps it in place). Factors are positive. A stretch (sx != sy) is
+ * accepted only when no object is rotated at an angle (the model has no skew);
+ * lines always can.
  */
 export const selectionScaleHandler: CommandHandler = {
   parameterKeys: ["objectIds", "sx", "sy", "originX", "originY"],
@@ -104,17 +106,22 @@ export const selectionScaleHandler: CommandHandler = {
     if (!sx.ok) return rejected(sx.message);
     const sy = checkNumber(params.sy ?? params.sx, "The vertical scale", factor);
     if (!sy.ok) return rejected(sy.message);
-    const ox = checkNumber(params.originX, "The scale origin's x", POSITION_RULE);
-    if (!ox.ok) return rejected(ox.message);
-    const oy = checkNumber(params.originY, "The scale origin's y", POSITION_RULE);
-    if (!oy.ok) return rejected(oy.message);
+    if ((params.originX === undefined) !== (params.originY === undefined)) return rejected("Give both coordinates of the scale origin, or neither.");
+    let origin = centerOfTargets(targets.value.leaves);
+    if (params.originX !== undefined) {
+      const ox = checkNumber(params.originX, "The scale origin's x", POSITION_RULE);
+      if (!ox.ok) return rejected(ox.message);
+      const oy = checkNumber(params.originY, "The scale origin's y", POSITION_RULE);
+      if (!oy.ok) return rejected(oy.message);
+      origin = { x: ox.value, y: oy.value };
+    }
     // Factors equal to within float noise are a uniform scale.
     const uniform = Math.abs(sx.value - sy.value) <= 1e-9 * Math.max(sx.value, sy.value);
     const ky = uniform ? sx.value : sy.value;
     if (!uniform && !canStretch(targets.value.leaves)) {
       return rejected("Objects rotated at an angle can only be scaled proportionally.");
     }
-    return applyToTargets(document, targets.value, (object) => scaleObject(object, sx.value, ky, { x: ox.value, y: oy.value }), {
+    return applyToTargets(document, targets.value, (object) => scaleObject(object, sx.value, ky, origin), {
       applied: (count) => plural(count, "Resized the object.", "Resized # objects."),
       unchanged: "Nothing changed.",
     });

@@ -63,15 +63,33 @@ describe("object.resize", () => {
     expect(outcome.document.objects[2]).toEqual({ ...doc.objects[2], x: 520, width: 120 });
   });
 
-  it("rejects a height for text and requires one for shapes", () => {
+  it("rejects a height for text and requires a width or a height", () => {
     expect(resize(scene(), { objectId: "obj-3", x: 0, y: 0, width: 100, height: 40 }).result).toMatchObject({
       status: "rejected",
       message: "Text height follows its content; only its width can be changed.",
     });
-    expect(resize(scene(), { objectId: "obj-1", x: 0, y: 0, width: 100 }).result).toMatchObject({
+    expect(resize(scene(), { objectId: "obj-1", x: 0, y: 0 }).result).toMatchObject({
       status: "rejected",
-      message: "Tell me the rectangle's new height.",
+      message: "Tell me the rectangle's new size.",
     });
+    expect(resize(scene(), { objectId: "obj-1", x: 0, width: 100 }).result).toMatchObject({
+      status: "rejected",
+      message: "Give both coordinates of the position, or neither.",
+    });
+  });
+
+  it("an omitted side keeps its size; an omitted position keeps the center (V-5, for voice)", () => {
+    const doc = scene(); // rectangle obj-1: 10,20 100x50, center (60, 45)
+    const wider = resize(doc, { objectId: "obj-1", width: 300 });
+    expect(wider.result).toMatchObject({ status: "success" });
+    expect(wider.document.objects[0]).toMatchObject({ x: -90, y: 20, width: 300, height: 50, rotation: 30 });
+    const taller = resize(doc, { objectId: "obj-1", height: 150 });
+    expect(taller.document.objects[0]).toMatchObject({ x: 10, y: -30, width: 100, height: 150 });
+    // A text keeps its top (its height follows its content) and its horizontal center.
+    const text = resize(doc, { objectId: "obj-3", width: 100 });
+    expect(text.document.objects[2]).toMatchObject({ x: 600, y: 600, width: 100 });
+    // With a position, the box goes exactly there (UI behaviour unchanged).
+    expect(resize(doc, { objectId: "obj-1", x: 0, y: 0, width: 100 }).document.objects[0]).toMatchObject({ x: 0, y: 0, width: 100, height: 50 });
   });
 
   it("enforces minimum and maximum sizes", () => {

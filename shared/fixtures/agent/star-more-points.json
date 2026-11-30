@@ -1,0 +1,44 @@
+{
+  "name": "star-more-points",
+  "request": {
+    "transcript": "Give the star 8 points",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "star-1",
+          "type": "star",
+          "label": "Star",
+          "x": 400,
+          "y": 100,
+          "width": 220,
+          "height": 220,
+          "color": "#F59E0B",
+          "points": 5
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "shape.update",
+        "parameters": {
+          "objectIds": [
+            "star-1"
+          ],
+          "points": 8
+        }
+      }
+    ]
+  }
+}

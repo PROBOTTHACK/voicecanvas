@@ -25,6 +25,39 @@ function colorOf(object: CanvasObject): string | undefined {
   }
 }
 
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/** What the agent needs for relative changes ("bigger", "rotate it back"), only when not the default. */
+function detailsOf(object: CanvasObject): Partial<ContextObject> {
+  if (object.type === "group") return {};
+  const details: Partial<ContextObject> = {};
+  if (object.rotation !== 0) details.rotation = round2(object.rotation);
+  if (object.opacity < 1) details.opacity = round2(object.opacity);
+  switch (object.type) {
+    case "rectangle":
+    case "circle":
+    case "triangle":
+    case "polygon":
+    case "star":
+      if (object.stroke !== undefined) {
+        details.stroke = object.stroke.toUpperCase();
+        if (object.strokeWidth !== undefined) details.strokeWidth = round2(object.strokeWidth);
+      }
+      if (object.type === "rectangle" && object.cornerRadius > 0) details.cornerRadius = round2(object.cornerRadius);
+      if (object.type === "polygon") details.sides = object.sides;
+      if (object.type === "star") details.points = object.points;
+      break;
+    case "text":
+      details.fontFamily = object.fontFamily;
+      details.fontSize = round2(object.fontSize);
+      details.fontWeight = object.fontWeight;
+      if (object.fontStyle === "italic") details.fontStyle = "italic";
+      if (object.textAlign !== undefined && object.textAlign !== "left") details.textAlign = object.textAlign;
+      break;
+  }
+  return details;
+}
+
 function truncate(text: string): string {
   const single = text.replace(/\s+/g, " ").trim();
   return single.length > CONTEXT_LABEL_LIMIT ? `${single.slice(0, CONTEXT_LABEL_LIMIT - 1)}…` : single;
@@ -71,6 +104,7 @@ export function buildEditorContext(
     if (color !== undefined) entry.color = color.toUpperCase();
     if (object.locked) entry.locked = true;
     if (selected.has(object.id)) entry.selected = true;
+    Object.assign(entry, detailsOf(object));
     objects.push(entry);
   });
 

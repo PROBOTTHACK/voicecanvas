@@ -10,7 +10,7 @@
  * on Home. At two window sizes.
  */
 import { test, type Page } from "@playwright/test";
-import { check, checkConsoleClean, eq, near, trackConsole } from "./helpers.ts";
+import { check, checkConsoleClean, eq, mockSignedOut, near, trackConsole } from "./helpers.ts";
 
 const NOT_FOUND = "That design couldn't be found.";
 
@@ -193,6 +193,7 @@ async function suite(page: Page, tag: string, viewport: { width: number; height:
 
 test("home: drafts, create, open, reload, rename, duplicate, delete, addresses", async ({ page }) => {
   const log = trackConsole(page);
+  await mockSignedOut(page);
   await suite(page, "view A", { width: 1440, height: 900 });
   await suite(page, "view B", { width: 1100, height: 700 });
   checkConsoleClean(log);

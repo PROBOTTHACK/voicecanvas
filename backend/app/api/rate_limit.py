@@ -51,3 +51,32 @@ class DailyBudget:
             return False
         self._used += 1
         return True
+
+
+class FailureCounter:
+    """Counts failures per key in a sliding window (e.g. wrong passwords per email):
+    `blocked` checks without counting, `record` counts one failure, `clear` forgets them."""
+
+    def __init__(
+        self,
+        limit: int,
+        window_seconds: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._limit = limit
+        self._window = window_seconds
+        self._clock = clock
+        self._hits: defaultdict[str, deque[float]] = defaultdict(deque)
+
+    def blocked(self, key: str) -> bool:
+        now = self._clock()
+        hits = self._hits[key]
+        while hits and now - hits[0] >= self._window:
+            hits.popleft()
+        return len(hits) >= self._limit
+
+    def record(self, key: str) -> None:
+        self._hits[key].append(self._clock())
+
+    def clear(self, key: str) -> None:
+        self._hits.pop(key, None)

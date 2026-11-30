@@ -328,7 +328,16 @@ export const RECT_FILL = [99, 102, 241, 255];
  * true: the gesture specs measure exact pointer deltas, which a nearby snap
  * line would change. `snapping.e2e.ts` keeps the default (on).
  */
-export async function openEditor(page: Page, { snapping = false }: { snapping?: boolean } = {}): Promise<void> {
+/**
+ * The specs run without a backend: answer "nobody is signed in" for the startup account
+ * check, so no failed request is logged (the account spec mocks its own answers).
+ */
+export async function mockSignedOut(page: Page): Promise<void> {
+  await page.route("**/api/auth/me", (route) => route.fulfill({ json: { account: null } }));
+}
+
+export async function openEditor(page: Page, { snapping = false, account = "signed-out" }: { snapping?: boolean; account?: "signed-out" | "own" } = {}): Promise<void> {
+  if (account === "signed-out") await mockSignedOut(page);
   // A full page load (not a same-document hash change) on a new empty design
   // (`#/new`, EX-16); every other draft in this browser is deleted, so each
   // spec starts alone.

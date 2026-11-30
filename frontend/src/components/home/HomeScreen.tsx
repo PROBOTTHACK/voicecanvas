@@ -1,4 +1,5 @@
 import { FolderOpen, X } from "lucide-react";
+import { AccountMenu } from "../account/AccountMenu";
 import { useDrafts } from "../../features/persistence/drafts";
 import { dismissProjectMessage, openProject, useProjectMessage } from "../../features/persistence/projectActions";
 import { CreateDesign } from "./CreateDesign";
@@ -22,14 +23,17 @@ export function HomeScreen() {
           <span className="h-4 w-px bg-line" aria-hidden />
           <h1 className="text-sm text-subtle">Home</h1>
         </div>
-        <button
-          type="button"
-          onClick={() => void openProject()}
-          className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <FolderOpen size={16} strokeWidth={1.75} />
-          Open file…
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void openProject()}
+            className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-fg transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <FolderOpen size={16} strokeWidth={1.75} />
+            Open file…
+          </button>
+          <AccountMenu />
+        </div>
         {problem && (
           <div
             role="alert"

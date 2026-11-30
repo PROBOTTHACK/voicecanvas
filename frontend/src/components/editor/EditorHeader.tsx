@@ -17,6 +17,7 @@ import { IconButton } from "../ui/IconButton";
 import { InlineRename } from "../ui/InlineRename";
 import { toggleExportPanel, useExportPanel } from "../../features/export/exportActions";
 import { ExportPanel } from "./ExportPanel";
+import { AccountMenu } from "../account/AccountMenu";
 import { goHome } from "../../features/app/location";
 
 const STATUS_LABELS: Record<SaveStatus, string> = {
@@ -98,6 +99,8 @@ export function EditorHeader() {
           Export
         </button>
         {exportOpen && <ExportPanel anchor={exportButton} />}
+        <span className="mx-1" aria-hidden />
+        <AccountMenu />
       </div>
     </header>
   );

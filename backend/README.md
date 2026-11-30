@@ -61,6 +61,18 @@ Errors are `{ "detail": "<plain message>" }`: 413 too long, 422 malformed, 429 t
 requests (here or at the provider), 502 provider problem (key, model, outage), 503 no key,
 504 too slow. Logs carry a request ID, status and timing, never the transcript.
 
+## Accounts
+`/api/auth/*` (email + password; `docs/PERSISTENCE_PLAN.md`, P-2):
+- `POST /api/auth/register {email, password}` → 201 `{id, email}` and the session cookie
+- `POST /api/auth/login {email, password}` → 200 `{id, email}` and the cookie
+- `POST /api/auth/logout` → 204 (the session is deleted on the server)
+- `GET /api/auth/me` → `{"account": {id, email}}` or `{"account": null}`
+
+The session is an httpOnly cookie `vc_session` (30 days, extended while used; `Secure` when
+`VOICECANVAS_APP_ENV=production` or `VOICECANVAS_COOKIE_SECURE=true`). Every POST/PUT/DELETE
+must come from an allowed `Origin` or carry `X-VoiceCanvas: 1`. Errors are plain
+`{"detail": ...}`; with the database down these answer 503 and the rest of the app works.
+
 ## Measuring accuracy (golden set)
 `shared/golden/golden.json` holds ~100 commands with what a correct answer looks like
 (built by `shared/golden/build_golden.py`). The test suite checks the set itself without a
@@ -98,7 +110,9 @@ Vitest runs them through the frontend's engine.
 ## Layout
 ```
 app/main.py                       create_app(settings, provider?, engine?): CORS, errors, routers
-app/db/                           async engine, session dependency, Base, models (P-2+)
+app/db/                           async engine, session dependency, Base, models (users, sessions)
+app/auth/                         passwords (Argon2id), cookie sessions, same-origin guard
+app/api/auth.py                   /api/auth/* (register, login, logout, me)
 migrations/                       Alembic (async env; versions/)
 app/config.py                     Settings (env prefix VOICECANVAS_, .env)
 app/api/health.py                 GET /api/health

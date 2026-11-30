@@ -36,9 +36,10 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 - `GET /api/health` reports `"database": "ok" | "unavailable"`.
 - Test harness: a throw-away database per test module, migrated and dropped; skipped with a visible reason when PostgreSQL isn't running.
 
-### P-2 — Accounts (M)
+### P-2 — Accounts (M) — built 2026-11-30
 - Tables `users` (email, Argon2 hash) and `sessions` (hashed token, expiry); migration.
-- `POST /api/auth/register`, `/login`, `/logout`, `GET /api/auth/me`; login rate limit; generic errors that don't reveal whether an email exists.
+- `POST /api/auth/register`, `/login`, `/logout`, `GET /api/auth/me` (`{"account": … | null}`: signed out isn't an error); login rate limit; generic errors that don't reveal whether an email exists.
+- Built with: sessions of 30 days, extended while in use (token in an httpOnly `SameSite=Lax` cookie `vc_session` on `/api`, only its SHA-256 stored, `Secure` in production); passwords 8–200 characters, Argon2id; same-origin check on every state-changing request (`Origin` in `cors_origins`, else header `X-VoiceCanvas: 1`); 10 sign-ins per minute per IP, 5 wrong passwords per 15 minutes per email, 5 sign-ups per hour per IP; a calm 503 when the database is down.
 - Frontend: a sign-in / create-account dialog and an account menu in the header; signed-out use stays exactly as today.
 
 ### P-3 — Designs API (M)
@@ -59,6 +60,6 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 - R2 by settings; account deletion with all its data; per-user quotas (designs, storage); backup and deployment notes.
 
 ## Open decisions
-1. Session length and "remember me".
+1. ~~Session length~~ (P-2: 30 days, sliding). "Remember me" and password reset by email are left for later.
 2. Whether design versions (history on the server) are needed beyond the latest revision.
 3. The deployment target (only needed before a public prototype).

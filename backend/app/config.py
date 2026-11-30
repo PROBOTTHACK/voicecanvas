@@ -28,6 +28,17 @@ class Settings(BaseSettings):
     # PostgreSQL (docker compose up -d db; port 5433 so it never clashes with a local 5432).
     database_url: str = "postgresql+asyncpg://voicecanvas:voicecanvas@localhost:5433/voicecanvas"
 
+    # Accounts: sessions last this many days, extended while in use. Cookies are `Secure`
+    # in production unless set explicitly (local http development needs them plain).
+    session_days: int = 30
+    cookie_secure: bool | None = None
+
+    @property
+    def secure_cookies(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.app_env == "production"
+
     # The LLM: any OpenAI-compatible chat-completions API (Groq by default; Gemini and
     # OpenRouter work by changing the base URL and model). "fake" answers without a key.
     llm_provider: Literal["openai_compatible", "fake"] = "openai_compatible"

@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
@@ -12,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
 from app.agent.providers.openai_compatible import OpenAICompatibleProvider
-from app.api import agent, health
-from app.api.rate_limit import DailyBudget, RateLimiter
+from app.api import agent, auth, health
+from app.api.rate_limit import DailyBudget, FailureCounter, RateLimiter
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
 from app.logging_setup import configure_logging
@@ -56,13 +57,23 @@ def create_app(
     app.state.provider = provider if provider is not None else provider_from_settings(settings)
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.daily_budget = DailyBudget(settings.daily_request_budget)
+    # Accounts: sign-in per IP, wrong passwords per email, sign-ups per IP.
+    app.state.login_limiter = RateLimiter(10, 60)
+    app.state.login_failures = FailureCounter(5, 15 * 60)
+    app.state.register_limiter = RateLimiter(5, 60 * 60)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-VoiceCanvas"],
+        allow_credentials=True,
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def malformed(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        # Pydantic's list of issues is for developers; clients get one plain sentence.
+        return JSONResponse(status_code=422, content={"detail": "The request was malformed."})
 
     @app.exception_handler(Exception)
     async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
@@ -75,6 +86,7 @@ def create_app(
 
     app.include_router(health.router, prefix="/api")
     app.include_router(agent.router, prefix="/api")
+    app.include_router(auth.router, prefix="/api")
     return app
 
 

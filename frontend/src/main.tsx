@@ -8,6 +8,7 @@ import { configureDrafts, startAutosave } from './features/persistence/drafts'
 import { indexedDbStorage } from './features/persistence/storage'
 import { renderThumbnail } from './services/canvas/thumbnail'
 import { configureVoice } from './features/voice/voiceController'
+import { loadSession } from './features/account/session'
 import { httpAgentClient } from './services/agent/httpAgentClient'
 import { createWebSpeechService } from './services/speech/webSpeechService'
 
@@ -18,6 +19,8 @@ startAutosave()
 // Voice: the browser's speech recognition and the backend agent (/api, proxied in dev).
 configureVoice({ speech: createWebSpeechService(), agent: httpAgentClient })
 await startRouting()
+// Who is signed in: checked in the background, the app never waits for it.
+void loadSession()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

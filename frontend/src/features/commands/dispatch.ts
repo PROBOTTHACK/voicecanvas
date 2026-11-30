@@ -117,6 +117,104 @@ export function dispatchCommand(request: CommandRequest<PublicCommand>): Command
   return result;
 }
 
+/** Most commands one batch may apply as a single step. */
+export const MAX_BATCH_COMMANDS = 5;
+
+const PLACEHOLDER = /^\$(\d+)$/;
+
+/**
+ * Replaces `"$k"` (the object created by step k, 1-based) in a step's object references:
+ * `objectIds`, `objectId` and `relativeTo.objectId`. Anything else is left as is.
+ */
+function resolvePlaceholders(command: unknown, created: readonly (string | null)[]): { ok: true; command: unknown } | { ok: false; message: string } {
+  if (!isPlainObject(command) || !isPlainObject(command.parameters)) return { ok: true, command };
+  let missing = false;
+  const swap = (value: unknown): unknown => {
+    if (typeof value !== "string") return value;
+    const match = PLACEHOLDER.exec(value);
+    if (!match) return value;
+    const id = created[Number(match[1]) - 1];
+    if (typeof id !== "string") missing = true;
+    return id ?? value;
+  };
+  const parameters = { ...command.parameters };
+  if (Array.isArray(parameters.objectIds)) parameters.objectIds = parameters.objectIds.map(swap);
+  if (parameters.objectId !== undefined) parameters.objectId = swap(parameters.objectId);
+  if (isPlainObject(parameters.relativeTo)) parameters.relativeTo = { ...parameters.relativeTo, objectId: swap(parameters.relativeTo.objectId) };
+  if (missing) return { ok: false, message: "A step refers to an object that an earlier step didn't create." };
+  return { ok: true, command: { ...command, parameters } };
+}
+
+/**
+ * Several public commands applied as **one** step (voice: "add a circle and put it in the
+ * corner"). Each command goes through the same pipeline as `dispatchCommand` (parse, origin
+ * permission, engine) in order, on a working copy of the document; a later command may name
+ * an object created by an earlier one as `"$k"`. All or nothing: if any command is rejected
+ * or fails, nothing changes. Success records a single history entry (one undo).
+ */
+export function dispatchBatch(request: { commands: readonly unknown[]; origin: CommandOrigin; operationId?: string }): CommandResult {
+  const { origin } = request;
+  const state = useEditorStore.getState();
+  const id = resolveOperationId(state, request.operationId, "batch", origin);
+  if (!id.ok) return id.result;
+  const { operationId } = id;
+  const rejected = (message: string): CommandResult => ({ operationId, operation: "batch", origin, status: "rejected", targetIds: [], message });
+
+  const { commands } = request;
+  if (commands.length === 0) return rejected("There's nothing to do.");
+  if (commands.length > MAX_BATCH_COMMANDS) return rejected(`That's too many changes at once (up to ${MAX_BATCH_COMMANDS}).`);
+
+  let document = state.document;
+  let selection: readonly string[] = state.selectedObjectIds;
+  let lastCreated: string | null = null;
+  const created: (string | null)[] = [];
+  const messages: string[] = [];
+  const targetIds = new Set<string>();
+
+  for (const step of commands) {
+    const resolved = resolvePlaceholders(step, created);
+    if (!resolved.ok) return rejected(`Nothing changed: ${resolved.message}`);
+    const parsed = parsePublicCommand(resolved.command);
+    if (!parsed.ok) return rejected(`Nothing changed: ${parsed.message}`);
+    if (!isOperationPermitted(origin, parsed.operation)) return rejected(`Nothing changed: ${permissionDeniedMessage(origin)}`);
+    const outcome = executeCommand(document, parsed.operation, parsed.parameters, publicRegistry, { operationId, origin }, engineContext);
+    const { result } = outcome;
+    if (result.status === "rejected" || result.status === "failed") return rejected(`Nothing changed: ${result.message}`);
+    created.push(outcome.createdObjectId);
+    if (result.status === "success") {
+      document = outcome.document;
+      if (outcome.selection) selection = outcome.selection;
+      if (outcome.createdObjectId) lastCreated = outcome.createdObjectId;
+      messages.push(result.message);
+      for (const target of result.targetIds) targetIds.add(target);
+    }
+  }
+
+  if (messages.length === 0) {
+    return { operationId, operation: "batch", origin, status: "skipped", targetIds: [], message: "Nothing changed." };
+  }
+  const description = messages.join(" ");
+  const selectionAfter = normalizeSelection(document, selection);
+  useEditorStore.setState({
+    document,
+    documentRevision: state.documentRevision + 1,
+    selectedObjectIds: selectionAfter,
+    history: recordEntry(state.history, {
+      operationId,
+      operation: "batch",
+      origin,
+      description,
+      before: state.document,
+      after: document,
+      selectionBefore: state.selectedObjectIds,
+      selectionAfter,
+    }),
+    recentOperationIds: rememberOperation(state, operationId),
+    lastCreatedObjectId: lastCreated ?? pruneLastCreated(state, document),
+  });
+  return { operationId, operation: "batch", origin, status: "success", targetIds: [...targetIds], message: description };
+}
+
 /**
  * Trusted entry point for renderer-derived changes (Fabric adapter only).
  * Never records history and never clears the redo stack. Rejects anything not

@@ -1,7 +1,7 @@
 {
-  "name": "center-both-not-yet",
+  "name": "top-right-corner",
   "request": {
-    "transcript": "Center it",
+    "transcript": "Move it to the top-right corner",
     "context": {
       "canvas": {
         "width": 1080,
@@ -55,7 +55,17 @@
     }
   },
   "response": {
-    "status": "unsupported",
-    "message": "Say 'center it horizontally' or 'center it vertically' for now."
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "layout.position",
+        "parameters": {
+          "objectIds": [
+            "rect-1"
+          ],
+          "anchor": "top_right"
+        }
+      }
+    ]
   }
 }

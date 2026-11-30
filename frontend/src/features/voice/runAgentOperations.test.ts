@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createInitialEditorState, useEditorStore } from "../../store/editorStore";
 import { undo } from "../commands/dispatch";
-import { ONE_AT_A_TIME_MESSAGE, runAgentOperations } from "./runAgentOperations";
+import { runAgentOperations, TOO_MANY_MESSAGE, UNDO_ALONE_MESSAGE } from "./runAgentOperations";
 
 const state = () => useEditorStore.getState();
 const rect = { operation: "shape.create", parameters: { shape: "rectangle", width: 350, height: 400, fill: "#FF0000" } };
@@ -51,9 +51,19 @@ describe("runAgentOperations", () => {
     expect(runAgentOperations([{ operation: "history.undo", parameters: { steps: 5 } }])).toMatchObject({ ok: false });
   });
 
-  it("runs exactly one operation", () => {
-    expect(runAgentOperations([])).toEqual({ ok: false, message: ONE_AT_A_TIME_MESSAGE });
-    expect(runAgentOperations([rect, rect])).toEqual({ ok: false, message: ONE_AT_A_TIME_MESSAGE });
+  it("several operations run as one atomic batch (one undo step)", () => {
+    const outcome = runAgentOperations([rect, { operation: "layout.position", parameters: { objectIds: ["$1"], anchor: "top_right" } }]);
+    expect(outcome).toEqual({ ok: true, tone: "success", message: "Created a rectangle. Moved the object to the top right." });
+    expect(state().document.objects[0]).toMatchObject({ x: 730, y: 0 });
+    expect(state().history.past).toHaveLength(1);
+    undo();
+    expect(state().document.objects).toHaveLength(0);
+  });
+
+  it("limits: none, more than 5, or undo mixed with changes", () => {
+    expect(runAgentOperations([])).toEqual({ ok: false, message: TOO_MANY_MESSAGE });
+    expect(runAgentOperations(Array.from({ length: 6 }, () => rect))).toEqual({ ok: false, message: TOO_MANY_MESSAGE });
+    expect(runAgentOperations([rect, { operation: "history.undo" }])).toEqual({ ok: false, message: UNDO_ALONE_MESSAGE });
     expect(state().document.objects).toHaveLength(0);
   });
 });

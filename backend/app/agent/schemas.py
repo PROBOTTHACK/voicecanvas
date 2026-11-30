@@ -454,6 +454,53 @@ class Distribute(ContractModel):
     parameters: DistributeParams
 
 
+Spacing = Annotated[float, Field(ge=0, le=10_000)]
+
+
+class RelativeTo(ContractModel):
+    object_id: ObjectId
+    side: Literal["above", "below", "left_of", "right_of"]
+    gap: Spacing | None = None
+    align: Literal["start", "center", "end"] | None = None
+
+
+class PositionParams(ContractModel):
+    """A place on the page or next to another object; the editor computes the move."""
+
+    object_ids: ObjectIds
+    anchor: (
+        Literal[
+            "left",
+            "right",
+            "top",
+            "bottom",
+            "center",
+            "center_x",
+            "center_y",
+            "top_left",
+            "top_right",
+            "bottom_left",
+            "bottom_right",
+        ]
+        | None
+    ) = None
+    relative_to: RelativeTo | None = None
+    margin: Spacing | None = None
+
+    @model_validator(mode="after")
+    def one_place(self) -> Self:
+        if (self.anchor is None) == (self.relative_to is None):
+            raise ValueError("give exactly one of anchor or relativeTo")
+        if self.margin is not None and self.anchor is None:
+            raise ValueError("margin only goes with an anchor")
+        return self
+
+
+class Position(ContractModel):
+    operation: Literal["layout.position"]
+    parameters: PositionParams
+
+
 class GroupParams(ContractModel):
     object_ids: Annotated[list[ObjectId], Field(min_length=2, max_length=50)]
 
@@ -530,6 +577,7 @@ OperationModel = (
     | MoveBackward
     | Align
     | Distribute
+    | Position
     | GroupCreate
     | Ungroup
     | DocumentResize
@@ -548,13 +596,25 @@ ALLOWED_OPERATIONS: tuple[str, ...] = tuple(
 
 
 def target_ids(operation: OperationModel) -> list[str]:
-    """The existing objects an operation refers to (none for creations and page changes)."""
+    """The objects an operation refers to (none for creations and page changes): IDs from
+    the context, or placeholders "$k" for the object created by operation k."""
     params = operation.parameters
+    found: list[str] = []
     ids = getattr(params, "object_ids", None)
     if ids is not None:
-        return list(ids)
+        found.extend(ids)
     single = getattr(params, "object_id", None)
-    return [single] if single is not None else []
+    if single is not None:
+        found.append(single)
+    relative = getattr(params, "relative_to", None)
+    if relative is not None:
+        found.append(relative.object_id)
+    return found
+
+
+MAX_OPERATIONS = 5
+CREATE_OPERATIONS = ("shape.create", "text.create")
+HISTORY_OPERATIONS = ("history.undo", "history.redo")
 
 
 # --- Response --------------------------------------------------------------------------
@@ -562,9 +622,17 @@ def target_ids(operation: OperationModel) -> list[str]:
 
 class ReadyResponse(ContractModel):
     status: Literal["ready"]
-    # One operation per utterance until atomic batches (V-6).
-    operations: Annotated[list[VoiceOperation], Field(min_length=1, max_length=1)]
+    # Several operations run as one atomic step in the browser (V-6).
+    operations: Annotated[list[VoiceOperation], Field(min_length=1, max_length=MAX_OPERATIONS)]
     message: Annotated[str, StringConstraints(max_length=200)] | None = None
+
+    @model_validator(mode="after")
+    def history_alone(self) -> Self:
+        if len(self.operations) > 1 and any(
+            op.operation in HISTORY_OPERATIONS for op in self.operations
+        ):
+            raise ValueError("undo/redo must be the only operation")
+        return self
 
     def to_wire(self) -> dict[str, Any]:
         # Each operation serializes itself (a border removal keeps its `stroke: null`).

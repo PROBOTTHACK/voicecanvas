@@ -142,7 +142,7 @@ Start with **one `POST` per utterance**: it is simpler to build, test and rate-l
 - **Kept out:** `object.set_locked` and `object.set_visible` until it is decided whether voice may unlock objects. Also `image.*` and `asset.delete`, because voice can't supply files.
 - **Done when:** each addition has a fixture, a golden utterance and a permissions unit test.
 
-### V-6 — Spatial positioning and multi-step utterances (L)
+### V-6 — Spatial positioning and multi-step utterances (L) — built 2026-11-30
 - **A new public command, `layout.position`**, available to the UI and voice:
   - `{ objectIds, anchor: "left" | "right" | "top" | "bottom" | "center" | "center_x" | "center_y" | "top_left" | … , relativeTo?: { objectId, side: "above" | "below" | "left_of" | "right_of", gap } , margin? }`;
   - the engine computes the coordinates from effective (rotated) bounding boxes, as in the formulas in `docs/ARCHITECTURE.md`;

@@ -81,7 +81,7 @@ beforeEach(() => useEditorStore.setState(createInitialEditorState(), true));
 
 describe("shared agent fixtures", () => {
   it("are found", () => {
-    expect(fixtures.length).toBeGreaterThanOrEqual(12);
+    expect(fixtures.length).toBeGreaterThanOrEqual(43);
   });
 
   it.each(fixtures.map((f) => [f.name, f] as const))("%s: buildEditorContext reproduces the request's context; the response is well formed", (_name, fixture) => {

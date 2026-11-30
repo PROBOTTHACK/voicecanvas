@@ -10,7 +10,8 @@ export const HISTORY_LIMIT = 100;
  */
 export interface HistoryEntry {
   operationId: string;
-  operation: PublicOperation;
+  /** The command, or "batch" for several applied as one step. */
+  operation: PublicOperation | "batch";
   origin: CommandOrigin;
   description: string;
   before: CanvasDocument;

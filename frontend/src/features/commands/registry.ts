@@ -25,6 +25,7 @@ import { iconCreateHandler, iconUpdateHandler } from "./handlers/icon";
 import { objectChangeFillHandler } from "./handlers/objectChangeFill";
 import { objectDeleteHandler } from "./handlers/objectDelete";
 import { objectMoveHandler } from "./handlers/objectMove";
+import { layoutPositionHandler } from "./handlers/layoutPosition";
 import { objectResizeHandler } from "./handlers/objectResize";
 import { objectRotateHandler } from "./handlers/objectRotate";
 import { shapeCreateHandler } from "./handlers/shapeCreate";
@@ -65,6 +66,7 @@ export const publicRegistry = {
   "layer.move_to": layerMoveToHandler,
   "layout.align": layoutAlignHandler,
   "layout.distribute": layoutDistributeHandler,
+  "layout.position": layoutPositionHandler,
   "shape.update": shapeUpdateHandler,
   "line.set_endpoints": lineSetEndpointsHandler,
   "selection.scale": selectionScaleHandler,

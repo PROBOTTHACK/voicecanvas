@@ -44,6 +44,10 @@ VALID: dict[str, tuple[dict[str, Any], list[str]]] = {
     "layer.move_backward": ({"objectIds": IDS}, IDS),
     "layout.align": ({"objectIds": IDS, "align": "middle"}, IDS),
     "layout.distribute": ({"objectIds": IDS, "axis": "horizontal"}, IDS),
+    "layout.position": (
+        {"objectIds": ["a"], "relativeTo": {"objectId": "b", "side": "below", "gap": 30}},
+        ["a", "b"],
+    ),
     "group.create": ({"objectIds": ["a", "b"]}, ["a", "b"]),
     "group.ungroup": ({"objectIds": ["a"]}, ["a"]),
     "document.resize": ({"width": 1080, "height": 1920, "scaleContent": True}, []),
@@ -98,6 +102,22 @@ def test_every_operation_is_described_to_the_model(operation: str) -> None:
         ("object.delete", {"objectIds": []}),
         ("layout.align", {"objectIds": IDS, "align": "centre"}),
         ("layout.distribute", {"objectIds": ["a", "b"], "axis": "horizontal"}),
+        ("layout.position", {"objectIds": IDS}),
+        (
+            "layout.position",
+            {"objectIds": IDS, "anchor": "top", "relativeTo": {"objectId": "b", "side": "below"}},
+        ),
+        ("layout.position", {"objectIds": IDS, "anchor": "middle"}),
+        ("layout.position", {"objectIds": IDS, "anchor": "top", "margin": -1}),
+        (
+            "layout.position",
+            {"objectIds": IDS, "relativeTo": {"objectId": "b", "side": "below"}, "margin": 5},
+        ),
+        ("layout.position", {"objectIds": IDS, "relativeTo": {"objectId": "b", "side": "under"}}),
+        (
+            "layout.position",
+            {"objectIds": IDS, "relativeTo": {"objectId": "b", "side": "below", "x": 1}},
+        ),
         ("group.create", {"objectIds": ["a"]}),
         ("document.resize", {"width": 1080.5, "height": 1920}),
         ("document.resize", {"width": 10, "height": 1920}),

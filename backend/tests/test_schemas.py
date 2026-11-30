@@ -16,7 +16,7 @@ def ready(operation: str, parameters: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_fixtures_exist() -> None:
-    assert len(FIXTURES) >= 38
+    assert len(FIXTURES) >= 43
 
 
 @pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.stem)

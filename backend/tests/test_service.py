@@ -7,7 +7,7 @@ from app.agent.prompt import SYSTEM_PROMPT
 from app.agent.providers.base import ProviderError
 from app.agent.providers.fake import FakeProvider
 from app.agent.schemas import AgentRequest, ReadyResponse, UnsupportedResponse
-from app.agent.service import ONE_AT_A_TIME_MESSAGE, REPHRASE_MESSAGE, AgentResult, interpret
+from app.agent.service import REPHRASE_MESSAGE, TOO_MANY_MESSAGE, AgentResult, interpret
 
 REQUEST = AgentRequest.model_validate(
     {
@@ -88,12 +88,62 @@ def test_invalid_twice_becomes_unsupported() -> None:
     assert len(provider.calls) == 2
 
 
-def test_several_operations_are_refused_without_retry() -> None:
+def test_more_than_five_operations_are_refused_without_retry() -> None:
     op = {"operation": "document.set_background", "parameters": {"color": "#000000"}}
-    provider = FakeProvider([json.dumps({"status": "ready", "operations": [op, op]})])
+    provider = FakeProvider([json.dumps({"status": "ready", "operations": [op] * 6})])
     result = run(provider)
-    assert result == UnsupportedResponse(status="unsupported", message=ONE_AT_A_TIME_MESSAGE)
+    assert result == UnsupportedResponse(status="unsupported", message=TOO_MANY_MESSAGE)
     assert len(provider.calls) == 1
+
+
+def test_several_operations_with_a_placeholder_are_ready() -> None:
+    ops = [
+        {"operation": "shape.create", "parameters": {"shape": "circle", "fill": "#FF0000"}},
+        {"operation": "layout.position", "parameters": {"objectIds": ["$1"], "anchor": "top_left"}},
+    ]
+    result = run(FakeProvider([json.dumps({"status": "ready", "operations": ops})]))
+    assert isinstance(result, ReadyResponse)
+    assert result.to_wire()["operations"] == ops
+
+
+@pytest.mark.parametrize(
+    "ops",
+    [
+        # "$1" in the first operation (nothing created before it)
+        [{"operation": "layout.position", "parameters": {"objectIds": ["$1"], "anchor": "top"}}],
+        # operation 1 creates nothing
+        [
+            {"operation": "document.set_background", "parameters": {"color": "#000000"}},
+            {
+                "operation": "object.change_fill",
+                "parameters": {"objectIds": ["$1"], "fill": "#000"},
+            },
+        ],
+        # points forward
+        [
+            {"operation": "shape.create", "parameters": {"shape": "circle"}},
+            {
+                "operation": "object.change_fill",
+                "parameters": {"objectIds": ["$3"], "fill": "#000"},
+            },
+        ],
+    ],
+)
+def test_bad_placeholders_are_retried(ops: list[dict[str, object]]) -> None:
+    provider = FakeProvider([json.dumps({"status": "ready", "operations": ops}), RECTANGLE])
+    result = run(provider)
+    assert isinstance(result, ReadyResponse)
+    assert "unknown object id '$" in provider.calls[1][3].content
+
+
+def test_undo_must_be_alone() -> None:
+    ops = [
+        {"operation": "history.undo"},
+        {"operation": "document.set_background", "parameters": {"color": "#000"}},
+    ]
+    provider = FakeProvider([json.dumps({"status": "ready", "operations": ops}), RECTANGLE])
+    assert isinstance(run(provider), ReadyResponse)
+    assert "undo/redo must be the only operation" in provider.calls[1][3].content
 
 
 def test_provider_errors_propagate() -> None:

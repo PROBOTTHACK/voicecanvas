@@ -141,7 +141,6 @@ add("rename-object", "Call it Logo", SELECTED, ready("object.rename", {"objectId
 add("bring-to-front", "Bring the rectangle to the front", ctx(SCENE), ready("layer.bring_to_front", {"objectIds": ["rect-1"]}))
 add("send-to-back", "Send the heading to the back", ctx(SCENE), ready("layer.send_to_back", {"objectIds": ["text-1"]}))
 add("center-horizontally", "Center it horizontally", SELECTED, ready("layout.align", {"objectIds": ["rect-1"], "align": "center"}))
-add("center-both-not-yet", "Center it", SELECTED, unsupported("Say 'center it horizontally' or 'center it vertically' for now."))
 add("space-evenly", "Space the circles evenly",
     ctx([obj("circle-a", "circle", "Circle", "#22C55E", 100, 440, 200, 200),
          obj("circle-b", "circle", "Circle", "#22C55E", 300, 440, 200, 200),
@@ -149,6 +148,29 @@ add("space-evenly", "Space the circles evenly",
     ready("layout.distribute", {"objectIds": ["circle-a", "circle-b", "circle-c"], "axis": "horizontal"}))
 add("group-them", "Group them", ctx(SCENE, selected=["rect-1", "circle-1"]),
     ready("group.create", {"objectIds": ["rect-1", "circle-1"]}))
+
+# --- V-6: positions and several steps ---------------------------------------------------------
+add("top-right-corner", "Move it to the top-right corner", SELECTED,
+    ready("layout.position", {"objectIds": ["rect-1"], "anchor": "top_right"}))
+add("center-it", "Center it", SELECTED, ready("layout.position", {"objectIds": ["rect-1"], "anchor": "center"}))
+add("below-the-heading", "Put it 30 pixels below the heading", SELECTED,
+    ready("layout.position", {"objectIds": ["rect-1"], "relativeTo": {"objectId": "text-1", "side": "below", "gap": 30}}))
+add("create-and-place", "Add a red circle and put it in the top-left corner", ctx(SCENE), {
+    "status": "ready",
+    "operations": [
+        {"operation": "shape.create", "parameters": {"shape": "circle", "fill": "#FF0000"}},
+        {"operation": "layout.position", "parameters": {"objectIds": ["$1"], "anchor": "top_left"}},
+    ],
+})
+add("recolor-and-front", "Make the heading white and bring it to the front", ctx(SCENE), {
+    "status": "ready",
+    "operations": [
+        {"operation": "object.change_fill", "parameters": {"objectIds": ["text-1"], "fill": "#FFFFFF"}},
+        {"operation": "layer.bring_to_front", "parameters": {"objectIds": ["text-1"]}},
+    ],
+})
+add("too-many", "Add six circles in different colours", EMPTY,
+    unsupported("That's too many changes at once (up to 5). Try fewer at a time."))
 
 # --- V-5: page and history -------------------------------------------------------------------
 add("instagram-story", "Make it an Instagram story", ctx(SCENE), ready("document.resize", {"width": 1080, "height": 1920}))

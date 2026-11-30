@@ -41,6 +41,8 @@ export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [
   "layer.move_backward",
   "layout.align",
   "layout.distribute",
+  // V-6: positions ("top-right corner", "30 px below the heading"), computed by the engine
+  "layout.position",
   "group.create",
   "group.ungroup",
   // V-5: the page

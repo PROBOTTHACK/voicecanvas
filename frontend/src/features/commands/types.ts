@@ -199,6 +199,16 @@ export type LayerOrderCommand = {
 export type LayerMoveToCommand = { operation: "layer.move_to"; parameters: LayerMoveToParams };
 export type LayoutAlignCommand = { operation: "layout.align"; parameters: LayoutAlignParams };
 export type LayoutDistributeCommand = { operation: "layout.distribute"; parameters: LayoutDistributeParams };
+export interface LayoutPositionParams {
+  objectIds: string[];
+  /** A place on the page (an edge sets one axis; corners and "center" both). */
+  anchor?: "left" | "right" | "top" | "bottom" | "center" | "center_x" | "center_y" | "top_left" | "top_right" | "bottom_left" | "bottom_right";
+  /** Or next to another object (only the perpendicular axis changes, unless `align`). */
+  relativeTo?: { objectId: string; side: "above" | "below" | "left_of" | "right_of"; gap?: number; align?: "start" | "center" | "end" };
+  /** Distance from the page edge for an anchor (px, default 0). */
+  margin?: number;
+}
+export type LayoutPositionCommand = { operation: "layout.position"; parameters: LayoutPositionParams };
 export interface ShapeUpdateParams {
   /** Polygons (sides) and stars (points, innerRadius). */
   objectIds: string[];
@@ -345,6 +355,7 @@ export type PublicCommand =
   | LayerMoveToCommand
   | LayoutAlignCommand
   | LayoutDistributeCommand
+  | LayoutPositionCommand
   | ShapeUpdateCommand
   | LineSetEndpointsCommand
   | SelectionScaleCommand

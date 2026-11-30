@@ -1,0 +1,22 @@
+{
+  "name": "too-many",
+  "request": {
+    "transcript": "Add six circles in different colours",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    }
+  },
+  "response": {
+    "status": "unsupported",
+    "message": "That's too many changes at once (up to 5). Try fewer at a time."
+  }
+}

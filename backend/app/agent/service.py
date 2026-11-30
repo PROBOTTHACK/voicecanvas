@@ -2,12 +2,15 @@
 anything outside the allowlist."""
 
 import json
+import re
 
 from pydantic import ValidationError
 
 from app.agent.prompt import SYSTEM_PROMPT, user_message
 from app.agent.providers.base import ChatMessage, LLMProvider
 from app.agent.schemas import (
+    CREATE_OPERATIONS,
+    MAX_OPERATIONS,
     AgentRequest,
     ClarificationResponse,
     ReadyResponse,
@@ -19,7 +22,7 @@ from app.agent.schemas import (
 AgentResult = ReadyResponse | ClarificationResponse | UnsupportedResponse
 
 REPHRASE_MESSAGE = "I couldn't turn that into a design change. Try rephrasing."
-ONE_AT_A_TIME_MESSAGE = "One change at a time for now. Try asking for each thing separately."
+TOO_MANY_MESSAGE = f"That's too many changes at once (up to {MAX_OPERATIONS}). Try fewer at a time."
 MAX_ATTEMPTS = 2
 
 
@@ -31,12 +34,28 @@ def _validation_summary(error: ValidationError) -> str:
     return "; ".join(parts)
 
 
+PLACEHOLDER = re.compile(r"^\$(\d+)$")
+
+
 def unknown_ids(result: AgentResult, known: set[str]) -> list[str]:
-    """Object IDs in the answer that aren't in the context (the model must never invent one)."""
-    if isinstance(result, ReadyResponse):
-        ids = [i for op in result.operations for i in target_ids(op)]
-        return [i for i in ids if i not in known]
-    return []
+    """Object IDs in the answer that aren't in the context (the model must never invent one).
+    "$k" is allowed only in a later operation, when operation k creates an object."""
+    if not isinstance(result, ReadyResponse):
+        return []
+    unknown: list[str] = []
+    for index, op in enumerate(result.operations):
+        for object_id in target_ids(op):
+            match = PLACEHOLDER.match(object_id)
+            if match:
+                step = int(match.group(1))
+                if not (
+                    1 <= step <= index
+                    and result.operations[step - 1].operation in CREATE_OPERATIONS
+                ):
+                    unknown.append(object_id)
+            elif object_id not in known:
+                unknown.append(object_id)
+    return unknown
 
 
 def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | str:
@@ -48,15 +67,19 @@ def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | st
     if not isinstance(data, dict):
         return "the reply must be one JSON object"
     operations = data.get("operations")
-    if data.get("status") == "ready" and isinstance(operations, list) and len(operations) > 1:
-        return UnsupportedResponse(status="unsupported", message=ONE_AT_A_TIME_MESSAGE)
+    too_many = isinstance(operations, list) and len(operations) > MAX_OPERATIONS
+    if data.get("status") == "ready" and too_many:
+        return UnsupportedResponse(status="unsupported", message=TOO_MANY_MESSAGE)
     try:
         result = agent_response_adapter.validate_python(data)
     except ValidationError as error:
         return _validation_summary(error)
     missing = unknown_ids(result, known_ids or set())
     if missing:
-        return f"unknown object id {missing[0]!r}: use only ids from the context"
+        return (
+            f'unknown object id {missing[0]!r}: use only ids from the context, or "$k" '
+            "for the object created by an earlier operation k"
+        )
     return result
 
 

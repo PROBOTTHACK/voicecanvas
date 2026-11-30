@@ -306,3 +306,81 @@ test("voice: rotate by, scale, delete, undo by voice, bring to front", async ({ 
 
   checkConsoleClean(log);
 });
+
+/** V-6: positions computed by the engine, and several steps in one utterance as one undo step. */
+test("voice: positions and multi-step commands", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = trackConsole(page);
+  type Body = { transcript: string; context: { pronounTargets: string[]; objects: { id: string; type: string }[] } };
+  await page.route("**/api/agent/interpret", async (route: Route) => {
+    const body = route.request().postDataJSON() as Body;
+    const it = body.context.pronounTargets;
+    const heading = body.context.objects.find((o) => o.type === "text");
+    const ready = (operations: unknown[]) => route.fulfill({ json: { status: "ready", operations } });
+    switch (body.transcript) {
+      case "move it to the top-right corner":
+        return ready([{ operation: "layout.position", parameters: { objectIds: it, anchor: "top_right" } }]);
+      case "put it 30 pixels below the heading":
+        return ready([{ operation: "layout.position", parameters: { objectIds: it, relativeTo: { objectId: heading!.id, side: "below", gap: 30 } } }]);
+      case "add a red circle and put it in the top-left corner":
+        return ready([
+          { operation: "shape.create", parameters: { shape: "circle", width: 200, height: 200, fill: "#FF0000" } },
+          { operation: "layout.position", parameters: { objectIds: ["$1"], anchor: "top_left" } },
+        ]);
+      default:
+        return route.fulfill({ json: { status: "unsupported", message: "Not in this test." } });
+    }
+  });
+  await openEditor(page);
+
+  const ids = await page.evaluate(async () => {
+    const { dispatchCommand } = await import("/src/features/commands/dispatch.ts");
+    const run = (command: Record<string, unknown>) => dispatchCommand({ command: command as never, origin: "ui" }).targetIds[0];
+    return {
+      heading: run({ operation: "text.create", parameters: { text: "Summer Sale", x: 240, y: 300, width: 600 } }),
+      rect: run({ operation: "shape.create", parameters: { shape: "rectangle", x: 100, y: 700, width: 300, height: 200 } }),
+    };
+  });
+  // Let the renderer measure the heading's height first.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 300)))));
+  const state = () =>
+    page.evaluate(async () => {
+      const { useEditorStore } = await import("/src/store/editorStore.ts");
+      const s = useEditorStore.getState();
+      return {
+        objects: s.document.objects.map((o) => ({ ...o })) as unknown as { id: string; type: string; x: number; y: number; width: number; height: number; fill: string }[],
+        past: s.history.past.length,
+      };
+    });
+  const bar = page.getByRole("region", { name: "Voice" });
+  const input = bar.getByRole("textbox", { name: "Voice command" });
+  const say = async (text: string, result: string) => {
+    await input.fill(text);
+    await input.press("Enter");
+    await bar.getByText(result).waitFor();
+  };
+
+  await select(page, ids.rect);
+  await say("move it to the top-right corner", "Moved the object to the top right.");
+  let rect = (await state()).objects.find((o) => o.id === ids.rect)!;
+  check("top-right corner: x 780, y 0", rect.x === 780 && rect.y === 0, JSON.stringify(rect));
+
+  await say("put it 30 pixels below the heading", "Moved the object below Summer Sale.");
+  const s1 = await state();
+  rect = s1.objects.find((o) => o.id === ids.rect)!;
+  const heading = s1.objects.find((o) => o.id === ids.heading)!;
+  check("30 px below the heading (x unchanged)", rect.y === heading.y + heading.height + 30 && rect.x === 780, `${rect.y} vs ${heading.y}+${heading.height}+30`);
+
+  const before = await state();
+  await say("add a red circle and put it in the top-left corner", "Created a circle. Moved the object to the top left.");
+  const after = await state();
+  const circle = after.objects.find((o) => o.type === "circle");
+  check("one new red circle at the top-left corner", !!circle && circle.x === 0 && circle.y === 0 && circle.fill === "#FF0000", JSON.stringify(circle));
+  check("both steps are one history entry", after.past === before.past + 1);
+
+  await blurAll(page);
+  await page.keyboard.press("Control+z");
+  check("one Ctrl+Z removes the whole multi-step change", !(await state()).objects.some((o) => o.type === "circle"));
+
+  checkConsoleClean(log);
+});

@@ -104,5 +104,8 @@ Receive op -> registry check -> schema -> params -> resolve target -> permission
 ## History
 Every edit reversible. Snapshot history OK for small docs; move toward patches/transactions as it grows. Store operation descriptions ("Moved rectangle to the left") and status.
 
+## Voice layer (V-2)
+`services/speech/` (`SpeechService` interface; `webSpeechService.ts` wraps the browser's Web Speech API, `fakeSpeechService.ts` scripts it for tests) and `services/agent/` (`AgentClient`; `echoAgentClient.ts` until V-3) are injected at startup by `configureVoice` (`main.tsx`). `features/voice/voiceState.ts` is the pure state machine (idle, listening, transcribing, processing, completed, failed); `voiceController.ts` feeds it speech and agent events, drops events from older sessions and late answers to cancelled requests, and stores the state in `store/voiceStore.ts`. `components/voice/VoiceBar.tsx` floats over the canvas (mic, waveform, live transcript, result line, typed fallback); `hooks/voiceShortcuts.ts` is hold-M push-to-talk. Nothing in the voice layer edits the document yet; from V-3 the agent's operations go through `parsePublicCommand` and `dispatchCommand({ origin: "voice" })`.
+
 ## Services
 Speech provider and LLM provider are interfaces so implementations are swappable.

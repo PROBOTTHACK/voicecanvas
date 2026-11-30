@@ -8,7 +8,7 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
-Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval.
+Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton) and V-2 (push-to-talk, speech, voice bar; echo agent, nothing executed) are built and awaiting review.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)
@@ -59,6 +59,13 @@ npx tsc -b           # type check only (app, config, e2e)
 npm run lint         # oxlint
 npm test             # unit tests (Vitest)
 npm run test:e2e     # end-to-end browser tests (Playwright, needs Chrome)
+
+cd backend           # Python 3.12+, uv
+uv sync
+uv run fastapi dev app/main.py   # :8000; Vite proxies /api to it
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+uv run mypy app tests
 ```
 
 ## Docs map

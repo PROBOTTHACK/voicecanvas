@@ -8,7 +8,7 @@ Zustand <-> document model; document model <-> Fabric adapter; command engine <-
 
 ## E2E
 1. Open editor 2. Create rectangle 3. Select 4. Change color 5. Move 6. Resize 7. Undo resize 8. Confirm canvas state.
-Future voice E2E: press mic -> speak -> transcription -> structured op -> execute -> verify visual result.
+Voice E2E: real speech can't be automated, so specs install `createFakeSpeechService()` with `configureVoice` and script the recognizer's events; the typed fallback goes through the same path. From V-3 the agent endpoint is mocked with Playwright `route`.
 
 ## Edge cases
 Empty canvas · no selection · multiple selection · deleted object references · invalid dimensions/colors · unsupported voice instructions · ambiguous references · repeated commands · rapid manual+voice interaction · canvas resizing · grouped object manipulation.
@@ -54,6 +54,7 @@ npm run lint        # oxlint
 | `fonts.e2e.ts` | Every bundled font: chosen from the panel, its own face loads (no request to Google's font servers), rendered and re-measured; weight/italic fallbacks when switching fonts; the panel offers only what a font has |
 | `text-format.e2e.ts` | Every Typography control and Ctrl/Cmd+B/I/U: one entry each, Fabric renders the model's formatting, layout changes re-measured into the same entry; number-field editing; multi-selection, mixed text+shape, locked text; editing then formatting |
 | `text-editing.e2e.ts` | On-canvas text editing: double-click/Enter, typing and range replacement, new lines, one entry per session, emptied text deleted, locked/multi-selection, external changes cancel the session |
+| `voice.e2e.ts` | Voice bar (V-2): typed fallback echoed, hold M with the scripted `fakeSpeechService` (waveform, live transcript, release sends), M typed in the input stays a letter, empty utterance; the document and history stay untouched |
 
 Each spec runs its scenario at two zoom levels (window sizes) — `resize-rotate`, `resize-grab-offset`, `text-editing`, `shapes`, `pencil`, `multi-transform`, `groups`, `snapping`, `images`, `crop`, `icons`, `export` and `page-size` also at 175% with a fractional pan — reports every named check individually (soft assertions) and fails on any console error or warning. `openEditor` always starts from a full page load of `#/new` (a new empty design) and deletes every other draft in the browser, so each scenario starts alone. Specs other than `snapping` open the editor with snapping off (`openEditor`), since they measure exact pointer deltas. Scenes are set up through the command dispatcher (locking included, via `object.set_locked`); tests only read the store and the debug hook.
 

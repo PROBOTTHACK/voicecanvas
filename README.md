@@ -2,7 +2,7 @@
 
 A voice-first, AI-powered graphic design editor. Speak what you want; a validated command engine builds it on the canvas. Manual editing and voice share one document.
 
-> **Status:** the manual editor is complete (Sprint 1 + Editor Expansion EX-1 to EX-16). Next: voice and the FastAPI agent backend, see [`docs/VOICE_BACKEND_PLAN.md`](docs/VOICE_BACKEND_PLAN.md) and the handoff in [`docs/HANDOFF.md`](docs/HANDOFF.md). No AI/voice/backend yet.
+> **Status:** the manual editor is complete (Sprint 1 + Editor Expansion EX-1 to EX-16). Next: voice and the FastAPI agent backend, see [`docs/VOICE_BACKEND_PLAN.md`](docs/VOICE_BACKEND_PLAN.md) and the handoff in [`docs/HANDOFF.md`](docs/HANDOFF.md). On `feat/voice-agent`: backend skeleton (V-1, `/api/health` only) and the voice bar (V-2: hold **M** or click the mic, or type; it only echoes what it heard, nothing is executed yet). Backend setup: [`backend/README.md`](backend/README.md).
 
 ## Quick start
 ```bash
@@ -11,6 +11,19 @@ cd voicecanvas/frontend
 npm install
 npm run dev
 ```
+
+## Run frontend + backend locally
+```bash
+# Terminal 1 (backend, http://localhost:8000/api/health)
+cd backend
+python -m uv sync            # or `uv sync` if uv is on PATH
+python -m uv run fastapi dev app/main.py
+
+# Terminal 2 (frontend, http://localhost:5173; /api is proxied to :8000)
+cd frontend
+npm run dev
+```
+Use Chrome or Edge for voice (Firefox has no Web Speech API). **Privacy:** in Chrome and Edge the browser sends your audio to Google or Microsoft to turn it into text; typing works without it.
 
 ## Tests
 ```bash

@@ -24,6 +24,7 @@ import { setCropController } from "../../features/images/cropControl";
 import { useCropStore } from "../../store/cropStore";
 import { returnToSelectOnSelection } from "../../features/tools/tools";
 import { useToolStore } from "../../store/toolStore";
+import { VoiceBar } from "../voice/VoiceBar";
 import { ZoomControls } from "./ZoomControls";
 
 /**
@@ -107,6 +108,7 @@ export function CanvasStage() {
       {/* The canvas fills the workspace; the page and its shadow are drawn by the adapter. */}
       <div ref={hostRef} className="absolute inset-0 overflow-hidden" />
 
+      <VoiceBar />
       <ZoomControls />
     </main>
   );

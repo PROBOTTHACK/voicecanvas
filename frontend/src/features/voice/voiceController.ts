@@ -1,0 +1,105 @@
+import type { AgentClient } from "../../services/agent/agentClient";
+import { echoAgentClient } from "../../services/agent/echoAgentClient";
+import type { SpeechEvent, SpeechService } from "../../services/speech/speechService";
+import { unsupportedSpeechService } from "../../services/speech/speechService";
+import { useVoiceStore } from "../../store/voiceStore";
+import { IDLE, voiceReducer, type VoiceEvent } from "./voiceState";
+
+/*
+ * Runs the voice state machine: feeds it speech and agent events and performs the side
+ * effects. The services are injected at startup (`main.tsx`), like the draft storage, so
+ * tests use fakes. Nothing here edits the document yet: V-3 dispatches the agent's
+ * operations through the command engine with origin "voice".
+ */
+
+let speech: SpeechService = unsupportedSpeechService;
+let agent: AgentClient = echoAgentClient;
+/** Bumped on every new listening session or cancel; events from older sessions are dropped. */
+let session = 0;
+/** Bumped on every agent request or cancel; late answers to older requests are dropped. */
+let request = 0;
+
+export function configureVoice(options: { speech?: SpeechService; agent?: AgentClient }): void {
+  cancelVoice();
+  if (options.speech) speech = options.speech;
+  if (options.agent) agent = options.agent;
+  useVoiceStore.setState({ supported: speech.supported });
+}
+
+function send(event: VoiceEvent): void {
+  const previous = useVoiceStore.getState().voice;
+  const next = voiceReducer(previous, event);
+  if (next === previous) return;
+  useVoiceStore.setState({ voice: next });
+  if (next.status === "processing" && previous.status !== "processing") void interpret(next.transcript);
+}
+
+async function interpret(transcript: string): Promise<void> {
+  request += 1;
+  const mine = request;
+  let event: VoiceEvent;
+  try {
+    event = { type: "agent-response", response: await agent.interpret({ transcript }) };
+  } catch {
+    event = { type: "agent-error" };
+  }
+  if (mine === request) send(event);
+}
+
+function fromSpeech(event: SpeechEvent): VoiceEvent {
+  switch (event.type) {
+    case "partial":
+      return { type: "partial", text: event.text };
+    case "final":
+      return { type: "final", text: event.text };
+    case "error":
+      return { type: "speech-error", code: event.code };
+    case "end":
+      return { type: "speech-end" };
+  }
+}
+
+/** Opens the mic (hold M or the mic button). No-op while busy; explains when unsupported. */
+export function startListening(): void {
+  send({ type: "start", supported: speech.supported });
+  if (useVoiceStore.getState().voice.status !== "listening") return;
+  session += 1;
+  const mine = session;
+  speech.start((event) => {
+    if (mine === session) send(fromSpeech(event));
+  });
+}
+
+/** Closes the mic; what was heard goes to the agent once the recognizer settles it. */
+export function stopListening(): void {
+  if (useVoiceStore.getState().voice.status !== "listening") return;
+  send({ type: "stop" });
+  speech.stop();
+}
+
+export function toggleListening(): void {
+  if (useVoiceStore.getState().voice.status === "listening") stopListening();
+  else startListening();
+}
+
+/** The typed fallback. Returns false when nothing was sent (empty text, or busy). */
+export function submitText(text: string): boolean {
+  const before = useVoiceStore.getState().voice;
+  send({ type: "submit-text", text });
+  return useVoiceStore.getState().voice !== before;
+}
+
+/** Hides a finished result or error. */
+export function dismissVoiceResult(): void {
+  send({ type: "dismiss" });
+}
+
+/** Drops everything in flight (leaving the editor, swapping services): back to idle. */
+export function cancelVoice(): void {
+  const { status } = useVoiceStore.getState().voice;
+  const micOpen = status === "listening" || status === "transcribing";
+  session += 1;
+  request += 1;
+  if (micOpen) speech.abort();
+  useVoiceStore.setState({ voice: IDLE });
+}

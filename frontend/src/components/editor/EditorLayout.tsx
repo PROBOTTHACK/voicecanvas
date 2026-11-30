@@ -1,5 +1,6 @@
 import { useEditorShortcuts } from "../../hooks/editorShortcuts";
 import { useHistoryShortcuts } from "../../hooks/historyShortcuts";
+import { useVoiceShortcuts } from "../../hooks/voiceShortcuts";
 import { CanvasStage } from "../canvas/CanvasStage";
 import { PropertiesPanel } from "../properties/PropertiesPanel";
 import { EditorHeader } from "./EditorHeader";
@@ -14,6 +15,7 @@ import { LeftSidebar } from "./LeftSidebar";
 export function EditorLayout() {
   useHistoryShortcuts();
   useEditorShortcuts();
+  useVoiceShortcuts();
 
   return (
     <div className="grid h-full grid-cols-[240px_minmax(0,1fr)] grid-rows-[56px_minmax(0,1fr)] overflow-hidden bg-app text-fg lg:grid-cols-[240px_minmax(0,1fr)_280px]">

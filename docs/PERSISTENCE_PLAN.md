@@ -42,7 +42,7 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 - Built with: sessions of 30 days, extended while in use (token in an httpOnly `SameSite=Lax` cookie `vc_session` on `/api`, only its SHA-256 stored, `Secure` in production); passwords 8–200 characters, Argon2id; same-origin check on every state-changing request (`Origin` in `cors_origins`, else header `X-VoiceCanvas: 1`); 10 sign-ins per minute per IP, 5 wrong passwords per 15 minutes per email, 5 sign-ups per hour per IP; a calm 503 when the database is down.
 - Frontend: a sign-in / create-account dialog and an account menu in the header; signed-out use stays exactly as today.
 
-### P-3 — Designs API (M)
+### P-3 — Designs API (M) — detailed plan: [`P3_DESIGNS_API_PLAN.md`](P3_DESIGNS_API_PLAN.md)
 - Table `designs` (id = document id, owner, name, size, `updated_at`, `revision`, project text as JSONB, thumbnail).
 - `GET /api/designs` (summaries), `GET/PUT/DELETE /api/designs/{id}`, `PUT` with `If-Match: <revision>` (409 on conflict), thumbnail upload/download; every query scoped to the owner.
 

@@ -8,12 +8,12 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
-Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton), V-2 (push-to-talk, voice bar) and V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) and V-4 (editor context, references like "it" / "the heading", clarification buttons) V-5 (voice can use almost every editor command, plus voice undo/redo) and V-6 (`layout.position`, multi-step atomic batches) are committed; V-7 (hardening: daily budget, retries, structured logs, size/offline guards; the golden set and `python -m evals.run_golden`) is built and awaiting review. Next: V-8 (optional WebSocket streaming) or the persistence backend.
+Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton), V-2 (push-to-talk, voice bar) and V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) and V-4 (editor context, references like "it" / "the heading", clarification buttons) V-5, V-6 and V-7 (hardening and the golden set) are committed: the voice plan is complete. **Current phase: cloud persistence**, planned in `docs/PERSISTENCE_PLAN.md` (P-1 to P-6); P-1 (database foundation) is built and awaiting review.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)
 - Frontend: React, TypeScript, Vite, Tailwind CSS v4 (`@tailwindcss/vite`), Fabric.js, Zustand, Lucide React
-- Backend (later): Python, FastAPI, WebSockets, PostgreSQL, Cloudflare R2
+- Backend: Python, FastAPI, PostgreSQL (SQLAlchemy 2 async + Alembic), Cloudflare R2 (MinIO in development); WebSockets later
 - Speech (Sprint 2): Browser Web Speech API behind a swappable service interface
 - AI (Sprint 2+): Cloud LLM behind a provider abstraction (no vendor lock-in)
 
@@ -66,6 +66,9 @@ uv run fastapi dev app/main.py   # :8000; Vite proxies /api to it
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                      # app, tests, evals
+
+docker compose up -d db          # PostgreSQL 16 on port 5433 (repo root)
+uv run alembic upgrade head      # migrate (backend/)
 python -m uv run python -m evals.run_golden   # on demand: real-model accuracy report
 ```
 
@@ -80,6 +83,7 @@ python -m uv run python -m evals.run_golden   # on demand: real-model accuracy r
 - `docs/DECISIONS.md` — engineering decisions log
 - `docs/VOICE_BACKEND_PLAN.md` — the voice + backend plan (V-1 to V-8)
 - `docs/HANDOFF.md` — state at the end of the manual editor phase
+- `docs/PERSISTENCE_PLAN.md` — the cloud persistence plan (P-1 to P-6)
 
 ## First task for a fresh session
 Don't generate the app. Summarize understanding, list main components, confirm stack/constraints, explain how document model / Zustand / Fabric / command engine relate, state current stage, propose the exact first Sprint 1 milestone — then wait for the repo state or an explicit go-ahead.

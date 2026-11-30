@@ -92,7 +92,10 @@ Sprint 1 plus Editor Expansion EX-1 to EX-16 (details in `docs/ROADMAP.md` and `
 - **IndexedDB v2** (`drafts`, `draftFiles`, `thumbnails`): on upgrade, the v1 `autosave/current` record is migrated into the first draft. Any future store change must bump the version and migrate.
 - **Lint (oxlint):** it rejects reassigning module variables during render. Keep such values in a ref or a module object updated in event handlers.
 
-## Next
+## Since this handoff
+The voice plan (V-1 to V-7) was built on `feat/voice-agent`. The next phase, cloud persistence, is planned in [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md).
+
+## Next (at the time of this handoff)
 1. Create the voice branch from `main` (for example `feat/voice-agent`).
 2. Plan **V-1, the backend skeleton**, from `VOICE_BACKEND_PLAN.md`, and get approval.
 3. Settle the open decisions listed in that plan (LLM provider and model, the push-to-talk key, Python tooling) during the V-1 and V-2 plans.

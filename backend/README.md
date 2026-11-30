@@ -22,6 +22,18 @@ uv run fastapi dev app/main.py       # http://localhost:8000/api/health
 In dev, the Vite server (`frontend/`, port 5173) proxies `/api` to `localhost:8000`, so the
 frontend calls same-origin URLs.
 
+## Database
+PostgreSQL 16 runs in Docker (repo root `docker-compose.yml`) on **port 5433**, so it never
+clashes with a PostgreSQL installed on 5432:
+```bash
+docker compose up -d db              # from the repo root
+cd backend
+uv run alembic upgrade head          # apply migrations
+uv run alembic revision --autogenerate -m "what changed"   # after changing app/db/models.py
+```
+`GET /api/health` reports `"database": "ok"` or `"unavailable"`. Voice works without the
+database. `VOICECANVAS_DATABASE_URL` overrides the connection (see `.env.example`).
+
 ## The LLM
 Any **OpenAI-compatible** chat-completions API works; nothing is tied to one vendor.
 Set it in `backend/.env` (see `.env.example`):
@@ -75,7 +87,7 @@ and tokens.
 
 ## Checks
 ```bash
-uv run pytest
+uv run pytest          # database tests need `docker compose up -d db`, else they skip
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy            # app, tests and evals
@@ -85,7 +97,9 @@ Vitest runs them through the frontend's engine.
 
 ## Layout
 ```
-app/main.py                       create_app(settings, provider?): CORS, error handler, routers
+app/main.py                       create_app(settings, provider?, engine?): CORS, errors, routers
+app/db/                           async engine, session dependency, Base, models (P-2+)
+migrations/                       Alembic (async env; versions/)
 app/config.py                     Settings (env prefix VOICECANVAS_, .env)
 app/api/health.py                 GET /api/health
 app/api/agent.py                  POST /api/agent/interpret (limits, timeout, error messages)

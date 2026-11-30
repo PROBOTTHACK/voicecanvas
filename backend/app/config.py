@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Upper bound for a request body (bytes).
     max_request_bytes: int = 64_000
 
+    # PostgreSQL (docker compose up -d db; port 5433 so it never clashes with a local 5432).
+    database_url: str = "postgresql+asyncpg://voicecanvas:voicecanvas@localhost:5433/voicecanvas"
+
     # The LLM: any OpenAI-compatible chat-completions API (Groq by default; Gemini and
     # OpenRouter work by changing the base URL and model). "fake" answers without a key.
     llm_provider: Literal["openai_compatible", "fake"] = "openai_compatible"

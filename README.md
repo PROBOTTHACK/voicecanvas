@@ -14,6 +14,10 @@ npm run dev
 
 ## Run frontend + backend locally
 ```bash
+# Database (Docker, PostgreSQL on port 5433), once per session
+docker compose up -d db
+cd backend && python -m uv run alembic upgrade head && cd ..
+
 # Terminal 1 (backend, http://localhost:8000/api/health)
 cd backend
 python -m uv sync            # or `uv sync` if uv is on PATH
@@ -35,7 +39,7 @@ See [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Stack
 React · TypeScript · Vite · Tailwind CSS v4 · Fabric.js · Zustand · Lucide
-Planned: FastAPI · WebSockets · PostgreSQL · Cloudflare R2 · Web Speech API · Cloud LLM
+Backend: FastAPI · PostgreSQL (SQLAlchemy + Alembic) · any OpenAI-compatible LLM · Web Speech API. Planned: Cloudflare R2, WebSockets
 
 ## Core idea
 `AI proposes -> command engine validates & executes -> document model stores truth -> Fabric.js renders`

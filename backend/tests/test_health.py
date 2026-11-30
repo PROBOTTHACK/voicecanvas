@@ -4,9 +4,13 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.main import create_app
 
+# No database here, so the result doesn't depend on whether PostgreSQL is running
+# (tests/test_db.py covers "ok").
+NO_DATABASE = "postgresql+asyncpg://nobody:nothing@127.0.0.1:1/none"
+
 
 def make_client() -> TestClient:
-    return TestClient(create_app(Settings(_env_file=None)))
+    return TestClient(create_app(Settings(_env_file=None, database_url=NO_DATABASE)))
 
 
 def test_health_returns_ok() -> None:
@@ -16,6 +20,7 @@ def test_health_returns_ok() -> None:
         "status": "ok",
         "service": "voicecanvas-backend",
         "version": "0.1.0",
+        "database": "unavailable",
     }
 
 

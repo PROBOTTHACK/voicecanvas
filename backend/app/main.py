@@ -1,10 +1,13 @@
 """FastAPI application factory. Run in dev with ``uv run fastapi dev app/main.py``."""
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
@@ -12,6 +15,7 @@ from app.agent.providers.openai_compatible import OpenAICompatibleProvider
 from app.api import agent, health
 from app.api.rate_limit import DailyBudget, RateLimiter
 from app.config import Settings, get_settings
+from app.db.engine import create_engine
 from app.logging_setup import configure_logging
 
 logger = logging.getLogger("voicecanvas")
@@ -33,11 +37,22 @@ def provider_from_settings(settings: Settings) -> LLMProvider | None:
     )
 
 
-def create_app(settings: Settings, provider: LLMProvider | None = None) -> FastAPI:
-    """``provider`` overrides the configured one (tests pass a FakeProvider)."""
+def create_app(
+    settings: Settings, provider: LLMProvider | None = None, engine: AsyncEngine | None = None
+) -> FastAPI:
+    """``provider`` and ``engine`` override the configured ones (tests)."""
     configure_logging(settings)
-    app = FastAPI(title="VoiceCanvas backend", version=health.SERVICE_VERSION)
+    db_engine = engine if engine is not None else create_engine(settings)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await db_engine.dispose()
+
+    app = FastAPI(title="VoiceCanvas backend", version=health.SERVICE_VERSION, lifespan=lifespan)
     app.state.settings = settings
+    app.state.engine = db_engine
+    app.state.session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
     app.state.provider = provider if provider is not None else provider_from_settings(settings)
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.daily_budget = DailyBudget(settings.daily_request_budget)

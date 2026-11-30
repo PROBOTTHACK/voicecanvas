@@ -620,12 +620,13 @@ describe("object.change_fill via dispatcher", () => {
     expect(state().lastCreatedObjectId).toBe(a);
   });
 
-  it("only the UI may recolor (not canvas gestures, not voice yet)", () => {
+  it("canvas gestures may not recolor; voice may (V-4 allowlist)", () => {
     const a = createRect().targetIds[0];
     const fillBefore = flattenLeaves(state().document)[0].fill;
     expect(recolor([a], "#FF0000", "canvas")).toMatchObject({ status: "rejected" });
-    expect(recolor([a], "#FF0000", "voice")).toMatchObject({ status: "rejected" });
     expect(flattenLeaves(state().document)[0].fill).toBe(fillBefore);
+    expect(recolor([a], "#FF0000", "voice")).toMatchObject({ status: "success", origin: "voice" });
+    expect(flattenLeaves(state().document)[0].fill).toBe("#FF0000");
   });
 });
 

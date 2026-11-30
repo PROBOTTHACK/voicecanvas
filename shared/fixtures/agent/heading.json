@@ -7,7 +7,12 @@
         "width": 1080,
         "height": 1080,
         "background": "#FFFFFF"
-      }
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
     }
   },
   "response": {

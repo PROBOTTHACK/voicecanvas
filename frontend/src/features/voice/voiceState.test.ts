@@ -102,7 +102,8 @@ describe("voiceReducer", () => {
       type: "agent-response",
       response: { status: "clarification_required", clarificationQuestion: "Which one?" },
     });
-    expect(ask.status === "completed" && ask.message).toBe("Which one?");
+    // A question opens the clarifying state (clarification.test.ts covers it).
+    expect(ask).toMatchObject({ status: "clarifying", question: "Which one?" });
   });
 
   it("agent failure -> failed, keeping the transcript (the client's plain message when given)", () => {

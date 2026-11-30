@@ -4,14 +4,46 @@
  * Mirrors `backend/app/agent/schemas.py`; `shared/fixtures/agent/*.json` checks both sides.
  */
 
-/** What the agent may know about the design. Objects and selection arrive in V-4. */
+/** One visible object as the agent sees it: no image data, path points or icon drawings. */
+export interface ContextObject {
+  id: string;
+  type: string;
+  /** Custom name, else the type; a text uses its content (truncated). */
+  label: string;
+  parentId?: string;
+  /** Visual (rotated) bounding box, rounded document px. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Main colour (#RRGGBB): fill, a line's stroke, an icon's colour. */
+  color?: string;
+  locked?: true;
+  selected?: true;
+}
+
+/** What the agent may know about the design (built by `buildEditorContext`). */
 export interface EditorContext {
   canvas: { width: number; height: number; background: string };
+  selectedObjectIds: string[];
+  enteredGroupId: string | null;
+  lastCreatedObjectId: string | null;
+  /** What "it / this / that" means right now (computed by the browser, never guessed). */
+  pronounTargets: string[];
+  objects: ContextObject[];
+}
+
+/** A question the agent asked and what the user answered. */
+export interface ClarificationTurn {
+  question: string;
+  answer: string;
 }
 
 export interface AgentRequest {
   transcript: string;
   context: EditorContext;
+  /** Earlier questions and answers about this same command (at most 3). */
+  conversation?: ClarificationTurn[];
 }
 
 /**

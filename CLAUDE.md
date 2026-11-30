@@ -8,7 +8,7 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
-Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton) and V-2 (push-to-talk, voice bar) are committed; V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) is built and awaiting review.
+Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton), V-2 (push-to-talk, voice bar) and V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) are committed; V-4 (editor context, references like "it" / "the heading", clarification buttons, voice recolouring) is built and awaiting review.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)

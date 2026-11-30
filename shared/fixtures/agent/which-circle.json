@@ -1,0 +1,67 @@
+{
+  "name": "which-circle",
+  "request": {
+    "transcript": "Make the circle red",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "circle-a",
+          "type": "circle",
+          "label": "Circle",
+          "x": 100,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-b",
+          "type": "circle",
+          "label": "Circle",
+          "x": 440,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-c",
+          "type": "circle",
+          "label": "Circle",
+          "x": 780,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "clarification_required",
+    "clarificationQuestion": "Which circle do you mean?",
+    "options": [
+      {
+        "id": "circle-a",
+        "label": "Left circle"
+      },
+      {
+        "id": "circle-b",
+        "label": "Middle circle"
+      },
+      {
+        "id": "circle-c",
+        "label": "Right circle"
+      }
+    ]
+  }
+}

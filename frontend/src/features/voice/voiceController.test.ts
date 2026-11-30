@@ -107,7 +107,14 @@ describe("voiceController", () => {
     expect(submitText("  make it blue ")).toBe(true);
     expect(agent.pending[0].request).toEqual({
       transcript: "make it blue",
-      context: { canvas: { width: 1080, height: 1080, background: "#FFFFFF" } },
+      context: {
+        canvas: { width: 1080, height: 1080, background: "#FFFFFF" },
+        selectedObjectIds: [],
+        enteredGroupId: null,
+        lastCreatedObjectId: null,
+        pronounTargets: [],
+        objects: [],
+      },
     });
     expect(submitText("another")).toBe(false);
     agent.pending[0].resolve({ status: "unsupported", message: "Not yet." });

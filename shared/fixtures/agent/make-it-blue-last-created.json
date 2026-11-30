@@ -1,0 +1,55 @@
+{
+  "name": "make-it-blue-last-created",
+  "request": {
+    "transcript": "Make it blue",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": "rect-1",
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1"
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "object.change_fill",
+        "parameters": {
+          "objectIds": [
+            "rect-1"
+          ],
+          "fill": "#0000FF"
+        }
+      }
+    ]
+  }
+}

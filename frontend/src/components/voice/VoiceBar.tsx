@@ -1,12 +1,13 @@
-import { ArrowUp, CircleAlert, CircleCheck, Info, LoaderCircle, Mic, MicOff, X } from "lucide-react";
+import { ArrowUp, CircleAlert, CircleCheck, CircleHelp, Info, LoaderCircle, Mic, MicOff, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   cancelVoice,
+  chooseClarificationOption,
   dismissVoiceResult,
   submitText,
   toggleListening,
 } from "../../features/voice/voiceController";
-import { isVoiceBusy, VOICE_MESSAGES, type VoiceState } from "../../features/voice/voiceState";
+import { isVoiceBusy, VOICE_MESSAGES, type ClarificationOption, type VoiceState } from "../../features/voice/voiceState";
 import { selectSpeechSupported, selectVoice, useVoiceStore } from "../../store/voiceStore";
 import { IconButton } from "../ui/IconButton";
 import { Waveform } from "./Waveform";
@@ -33,6 +34,13 @@ export function VoiceBar() {
     if (submitText(text)) setText("");
   };
 
+  const clarifying = voice.status === "clarifying";
+  const placeholder = clarifying
+    ? "Or type your answer"
+    : supported
+      ? "Type a command, or hold M to talk"
+      : "Type a command";
+
   const micLabel = !supported
     ? VOICE_MESSAGES.unsupported
     : listening
@@ -45,7 +53,7 @@ export function VoiceBar() {
         aria-label="Voice"
         className="pointer-events-auto w-full max-w-[520px] rounded-xl border border-line bg-panel/95 shadow-lg shadow-black/40 backdrop-blur"
       >
-        <VoiceStatus voice={voice} />
+        {voice.status === "clarifying" ? <ClarificationPanel question={voice.question} options={voice.options} /> : <VoiceStatus voice={voice} />}
         <form onSubmit={onSubmit} className="flex items-center gap-1.5 p-1.5">
           <IconButton
             icon={supported ? Mic : MicOff}
@@ -60,7 +68,7 @@ export function VoiceBar() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             aria-label="Voice command"
-            placeholder={supported ? "Type a command, or hold M to talk" : "Type a command"}
+            placeholder={placeholder}
             maxLength={500}
             autoComplete="off"
             className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-sm text-fg placeholder:text-subtle focus:outline-none"
@@ -75,7 +83,44 @@ export function VoiceBar() {
   );
 }
 
-function VoiceStatus({ voice }: { voice: VoiceState }) {
+/** The agent's question and one button per answer; the user can also say or type the answer. */
+function ClarificationPanel({ question, options }: { question: string; options: readonly ClarificationOption[] }) {
+  return (
+    <div className="border-b border-line px-3 py-2" data-voice-status="clarifying">
+      <div className="flex items-center gap-2">
+        <CircleHelp size={14} className="shrink-0 text-accent" aria-hidden="true" />
+        <p role="status" className="min-w-0 flex-1 text-xs text-fg">
+          {question}
+        </p>
+        <button
+          type="button"
+          onClick={dismissVoiceResult}
+          aria-label="Cancel question"
+          title="Cancel"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-subtle hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <X size={14} strokeWidth={1.75} />
+        </button>
+      </div>
+      {options.length > 0 && (
+        <div role="group" aria-label="Answers" className="mt-2 flex flex-wrap gap-1.5">
+          {options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => chooseClarificationOption(option)}
+              className="max-w-full truncate rounded-md border border-line bg-panel-raised px-2.5 py-1 text-xs text-fg transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VoiceStatus({ voice }: { voice: Exclude<VoiceState, { status: "clarifying" }> }) {
   if (voice.status === "idle") return <p role="status" className="sr-only" />;
 
   let icon = null;

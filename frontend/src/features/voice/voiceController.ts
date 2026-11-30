@@ -1,4 +1,4 @@
-import { AgentError, type AgentClient } from "../../services/agent/agentClient";
+import { AgentError, type AgentClient, type ClarificationTurn } from "../../services/agent/agentClient";
 import { echoAgentClient } from "../../services/agent/echoAgentClient";
 import type { SpeechEvent, SpeechService } from "../../services/speech/speechService";
 import { unsupportedSpeechService } from "../../services/speech/speechService";
@@ -6,7 +6,7 @@ import { useEditorStore } from "../../store/editorStore";
 import { useVoiceStore } from "../../store/voiceStore";
 import { buildEditorContext } from "./editorContext";
 import { runAgentOperations } from "./runAgentOperations";
-import { IDLE, voiceReducer, type VoiceEvent } from "./voiceState";
+import { IDLE, voiceReducer, type ClarificationOption, type VoiceEvent } from "./voiceState";
 
 /*
  * Runs the voice state machine: feeds it speech and agent events and performs the side
@@ -34,15 +34,16 @@ function send(event: VoiceEvent): void {
   const next = voiceReducer(previous, event);
   if (next === previous) return;
   useVoiceStore.setState({ voice: next });
-  if (next.status === "processing" && previous.status !== "processing") void interpret(next.transcript);
+  if (next.status === "processing" && previous.status !== "processing") void interpret(next.transcript, next.conversation);
 }
 
-async function interpret(transcript: string): Promise<void> {
+async function interpret(transcript: string, conversation: ClarificationTurn[] | undefined): Promise<void> {
   request += 1;
   const mine = request;
   let event: VoiceEvent;
   try {
-    const response = await agent.interpret({ transcript, context: buildEditorContext(useEditorStore.getState()) });
+    const context = buildEditorContext(useEditorStore.getState());
+    const response = await agent.interpret(conversation ? { transcript, context, conversation } : { transcript, context });
     // A cancelled or superseded request must never edit the document.
     if (mine !== request) return;
     event =
@@ -91,14 +92,19 @@ export function toggleListening(): void {
   else startListening();
 }
 
-/** The typed fallback. Returns false when nothing was sent (empty text, or busy). */
+/** Answers the agent's question with one of its options (a button). */
+export function chooseClarificationOption(option: ClarificationOption): void {
+  send({ type: "choose-option", option });
+}
+
+/** The typed fallback (a command, or the answer while a question is open). Returns false when nothing was sent (empty text, or busy). */
 export function submitText(text: string): boolean {
   const before = useVoiceStore.getState().voice;
   send({ type: "submit-text", text });
   return useVoiceStore.getState().voice !== before;
 }
 
-/** Hides a finished result or error. */
+/** Hides a finished result or error, or drops an open question. */
 export function dismissVoiceResult(): void {
   send({ type: "dismiss" });
 }

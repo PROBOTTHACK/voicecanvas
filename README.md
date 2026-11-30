@@ -2,7 +2,7 @@
 
 A voice-first, AI-powered graphic design editor. Speak what you want; a validated command engine builds it on the canvas. Manual editing and voice share one document.
 
-> **Status:** the manual editor is complete (Sprint 1 + Editor Expansion EX-1 to EX-16). Next: voice and the FastAPI agent backend, see [`docs/VOICE_BACKEND_PLAN.md`](docs/VOICE_BACKEND_PLAN.md) and the handoff in [`docs/HANDOFF.md`](docs/HANDOFF.md). On `feat/voice-agent`: the voice bar (hold **M**, click the mic, or type) and the FastAPI agent. Voice can create shapes and text and change the background (V-3), using any free OpenAI-compatible LLM (Groq by default; Gemini, OpenRouter) set in `backend/.env`. Backend setup: [`backend/README.md`](backend/README.md).
+> **Status:** the manual editor is complete (Sprint 1 + Editor Expansion EX-1 to EX-16). Next: voice and the FastAPI agent backend, see [`docs/VOICE_BACKEND_PLAN.md`](docs/VOICE_BACKEND_PLAN.md) and the handoff in [`docs/HANDOFF.md`](docs/HANDOFF.md). On `feat/voice-agent`: the voice bar (hold **M**, click the mic, or type) and the FastAPI agent. Voice can create shapes and text, change the background (V-3) and recolour what's on the page, understanding "it", "the heading" or "the red circle" and asking which one when it isn't clear (V-4), using any free OpenAI-compatible LLM (Groq by default; Gemini, OpenRouter) set in `backend/.env`. Backend setup: [`backend/README.md`](backend/README.md).
 
 ## Quick start
 ```bash

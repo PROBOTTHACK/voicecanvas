@@ -13,6 +13,7 @@ from app.agent.schemas import (
     ReadyResponse,
     UnsupportedResponse,
     agent_response_adapter,
+    target_ids,
 )
 
 AgentResult = ReadyResponse | ClarificationResponse | UnsupportedResponse
@@ -30,7 +31,15 @@ def _validation_summary(error: ValidationError) -> str:
     return "; ".join(parts)
 
 
-def parse_reply(raw: str) -> AgentResult | str:
+def unknown_ids(result: AgentResult, known: set[str]) -> list[str]:
+    """Object IDs in the answer that aren't in the context (the model must never invent one)."""
+    if isinstance(result, ReadyResponse):
+        ids = [i for op in result.operations for i in target_ids(op)]
+        return [i for i in ids if i not in known]
+    return []
+
+
+def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | str:
     """The validated response, or a short description of what was wrong (for the retry)."""
     try:
         data = json.loads(raw)
@@ -42,9 +51,13 @@ def parse_reply(raw: str) -> AgentResult | str:
     if data.get("status") == "ready" and isinstance(operations, list) and len(operations) > 1:
         return UnsupportedResponse(status="unsupported", message=ONE_AT_A_TIME_MESSAGE)
     try:
-        return agent_response_adapter.validate_python(data)
+        result = agent_response_adapter.validate_python(data)
     except ValidationError as error:
         return _validation_summary(error)
+    missing = unknown_ids(result, known_ids or set())
+    if missing:
+        return f"unknown object id {missing[0]!r}: use only ids from the context"
+    return result
 
 
 async def interpret(request: AgentRequest, provider: LLMProvider) -> AgentResult:
@@ -55,7 +68,7 @@ async def interpret(request: AgentRequest, provider: LLMProvider) -> AgentResult
     ]
     for _ in range(MAX_ATTEMPTS):
         raw = await provider.complete_json(messages)
-        result = parse_reply(raw)
+        result = parse_reply(raw, request.object_ids())
         if not isinstance(result, str):
             return result
         messages = [

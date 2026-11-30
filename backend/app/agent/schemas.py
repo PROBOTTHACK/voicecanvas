@@ -39,10 +39,44 @@ class CanvasContext(ContractModel):
     background: HexColor
 
 
+ObjectId = Annotated[str, StringConstraints(min_length=1, max_length=100)]
+ShortText = Annotated[str, StringConstraints(max_length=300)]
+
+
+class ContextObject(ContractModel):
+    """One visible object as the agent sees it (built by the browser's buildEditorContext)."""
+
+    id: ObjectId
+    type: Annotated[str, StringConstraints(min_length=1, max_length=20)]
+    label: Annotated[str, StringConstraints(max_length=100)]
+    parent_id: ObjectId | None = None
+    x: float
+    y: float
+    width: float
+    height: float
+    color: Annotated[str, StringConstraints(max_length=30)] | None = None
+    locked: Literal[True] | None = None
+    selected: Literal[True] | None = None
+
+
 class EditorContext(ContractModel):
-    """What the agent may know about the design. Objects and selection arrive in V-4."""
+    """What the agent may know about the design."""
 
     canvas: CanvasContext
+    selected_object_ids: Annotated[list[ObjectId], Field(max_length=500)] = []
+    entered_group_id: ObjectId | None = None
+    last_created_object_id: ObjectId | None = None
+    # What "it / this / that" means right now, computed by the browser.
+    pronoun_targets: Annotated[list[ObjectId], Field(max_length=500)] = []
+    objects: Annotated[list[ContextObject], Field(max_length=150)] = []
+
+
+class ClarificationTurn(ContractModel):
+    question: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    answer: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+
+
+MAX_CLARIFICATIONS = 3
 
 
 class AgentRequest(ContractModel):
@@ -50,6 +84,12 @@ class AgentRequest(ContractModel):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)
     ]
     context: EditorContext
+    conversation: (
+        Annotated[list[ClarificationTurn], Field(max_length=MAX_CLARIFICATIONS)] | None
+    ) = None
+
+    def object_ids(self) -> set[str]:
+        return {obj.id for obj in self.context.objects}
 
 
 # --- Operations (the voice allowlist) ---------------------------------------------------
@@ -120,12 +160,34 @@ class SetBackground(ContractModel):
     parameters: SetBackgroundParams
 
 
+class ChangeFillParams(ContractModel):
+    object_ids: Annotated[list[ObjectId], Field(min_length=1, max_length=50)]
+    fill: HexColor
+
+
+class ChangeFill(ContractModel):
+    operation: Literal["object.change_fill"]
+    parameters: ChangeFillParams
+
+
 VoiceOperation = Annotated[
-    ShapeCreate | TextCreate | SetBackground,
+    ShapeCreate | TextCreate | SetBackground | ChangeFill,
     Field(discriminator="operation"),
 ]
 
-ALLOWED_OPERATIONS = ("shape.create", "text.create", "document.set_background")
+ALLOWED_OPERATIONS = (
+    "shape.create",
+    "text.create",
+    "document.set_background",
+    "object.change_fill",
+)
+
+
+def target_ids(operation: ShapeCreate | TextCreate | SetBackground | ChangeFill) -> list[str]:
+    """The existing objects an operation refers to (none for creations)."""
+    if isinstance(operation, ChangeFill):
+        return list(operation.parameters.object_ids)
+    return []
 
 
 # --- Response --------------------------------------------------------------------------

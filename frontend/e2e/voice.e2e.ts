@@ -7,7 +7,7 @@
  */
 import { test, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { check, checkConsoleClean, openEditor, trackConsole } from "./helpers.ts";
+import { check, checkConsoleClean, openEditor, select, trackConsole } from "./helpers.ts";
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`../../shared/fixtures/agent/${name}.json`, import.meta.url), "utf-8")) as {
@@ -68,7 +68,7 @@ test("voice: typed and spoken commands edit the design through the engine", asyn
   await input.fill(RECTANGLE.request.transcript);
   await input.press("Enter");
   await bar.getByText("Created a rectangle.").waitFor();
-  check("the request carries the transcript and the page context", requests.length === 1 && requests[0].transcript === RECTANGLE.request.transcript && JSON.stringify(requests[0].context) === JSON.stringify({ canvas: { width: 1080, height: 1080, background: "#FFFFFF" } }), JSON.stringify(requests[0]));
+  check("the request carries the transcript and the page context", requests.length === 1 && requests[0].transcript === RECTANGLE.request.transcript && JSON.stringify(requests[0].context) === JSON.stringify({ canvas: { width: 1080, height: 1080, background: "#FFFFFF" }, selectedObjectIds: [], enteredGroupId: null, lastCreatedObjectId: null, pronounTargets: [], objects: [] }), JSON.stringify(requests[0]));
   let doc = await documentState(page);
   const rect = doc.objects[0];
   check("one rectangle, 350 x 400, #FF0000", doc.objects.length === 1 && rect.type === "rectangle" && rect.width === 350 && rect.height === 400 && rect.fill === "#FF0000", JSON.stringify(rect));
@@ -142,5 +142,91 @@ test("voice: typed and spoken commands edit the design through the engine", asyn
   const induced = log.errors.findIndex((e) => e.includes("status of 503"));
   check("the induced 503 was logged once", induced !== -1);
   if (induced !== -1) log.errors.splice(induced, 1);
+  checkConsoleClean(log);
+});
+
+/** V-4: "it" follows the selection; an ambiguous description asks, and the answer buttons pick the object. */
+test("voice: references and clarification buttons", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = trackConsole(page);
+  type Body = { transcript: string; context: { pronounTargets: string[]; objects: { id: string; type: string; x: number }[] }; conversation?: { question: string; answer: string }[] };
+  const requests: Body[] = [];
+  await page.route("**/api/agent/interpret", async (route: Route) => {
+    const body = route.request().postDataJSON() as Body;
+    requests.push(body);
+    const fill = (objectIds: string[], color: string) => ({ status: "ready", operations: [{ operation: "object.change_fill", parameters: { objectIds, fill: color } }] });
+    if (body.transcript === "make it blue") return route.fulfill({ json: fill(body.context.pronounTargets, "#0000FF") });
+    if (body.transcript === "make the circle red") {
+      const answered = body.conversation?.at(-1)?.answer.match(/\(id (.+)\)$/)?.[1];
+      if (answered) return route.fulfill({ json: fill([answered], "#FF0000") });
+      const circles = body.context.objects.filter((o) => o.type === "circle").sort((a, b) => a.x - b.x);
+      return route.fulfill({
+        json: {
+          status: "clarification_required",
+          clarificationQuestion: "Which circle do you mean?",
+          options: circles.map((c, i) => ({ id: c.id, label: ["Left", "Middle", "Right"][i] + " circle" })),
+        },
+      });
+    }
+    return route.fulfill({ json: { status: "unsupported", message: "Not in this test." } });
+  });
+  await openEditor(page);
+
+  // A rectangle and three circles, made through the engine like the UI does.
+  const ids = await page.evaluate(async () => {
+    const { dispatchCommand } = await import("/src/features/commands/dispatch.ts");
+    const make = (parameters: Record<string, unknown>) =>
+      dispatchCommand({ command: { operation: "shape.create", parameters } as never, origin: "ui" }).targetIds[0];
+    return {
+      rect: make({ shape: "rectangle", x: 100, y: 100, width: 300, height: 200, fill: "#6366F1" }),
+      circles: [100, 440, 780].map((x) => make({ shape: "circle", x, y: 600, width: 200, height: 200, fill: "#22C55E" })),
+    };
+  });
+  const fillOf = (id: string) =>
+    page.evaluate(async (target) => {
+      const { useEditorStore } = await import("/src/store/editorStore.ts");
+      const { findObject } = await import("/src/features/document/tree.ts");
+      const object = findObject(useEditorStore.getState().document, target);
+      return object && "fill" in object ? object.fill : null;
+    }, id);
+
+  const bar = page.getByRole("region", { name: "Voice" });
+  const input = bar.getByRole("textbox", { name: "Voice command" });
+
+  // 1. "Make it blue" with the rectangle selected (a real click on the canvas).
+  await select(page, ids.rect);
+  await input.fill("make it blue");
+  await input.press("Enter");
+  await bar.getByText("Changed the fill to #0000FF.").waitFor();
+  check("'it' was sent as the selected rectangle", JSON.stringify(requests[0].context.pronounTargets) === JSON.stringify([ids.rect]), JSON.stringify(requests[0].context.pronounTargets));
+  check("the context lists all four objects", requests[0].context.objects.length === 4);
+  check("the rectangle turned blue", (await fillOf(ids.rect)) === "#0000FF");
+  check("no circle changed", (await Promise.all(ids.circles.map(fillOf))).every((f) => f === "#22C55E"));
+  await blurAll(page);
+  await page.keyboard.press("Control+z");
+  check("one undo restores the rectangle's colour", (await fillOf(ids.rect)) === "#6366F1");
+
+  // 2. "Make the circle red": three fit, so it asks; the Right button picks one.
+  await input.fill("make the circle red");
+  await input.press("Enter");
+  await bar.getByText("Which circle do you mean?").waitFor();
+  const answers = bar.getByRole("group", { name: "Answers" }).getByRole("button");
+  check("three answer buttons", (await answers.count()) === 3);
+  check("nothing changed while asking", (await Promise.all(ids.circles.map(fillOf))).every((f) => f === "#22C55E"));
+  await bar.getByRole("button", { name: "Right circle" }).click();
+  await bar.getByText("Changed the fill to #FF0000.").waitFor();
+  const followUp = requests.at(-1)!;
+  check("the follow-up repeats the command with the answer", followUp.transcript === "make the circle red" && followUp.conversation?.[0].answer === `Right circle (id ${ids.circles[2]})`, JSON.stringify(followUp.conversation));
+  const fills = await Promise.all(ids.circles.map(fillOf));
+  check("only the right circle turned red", fills[2] === "#FF0000" && fills[0] === "#22C55E" && fills[1] === "#22C55E", JSON.stringify(fills));
+
+  // 3. Asked again, then cancelled: nothing changes, no further request.
+  const sent = requests.length;
+  await input.fill("make the circle red");
+  await input.press("Enter");
+  await bar.getByText("Which circle do you mean?").waitFor();
+  await bar.getByRole("button", { name: "Cancel question" }).click();
+  check("cancel closes the question without another request", requests.length === sent + 1 && !(await bar.getByText("Which circle do you mean?").isVisible()));
+
   checkConsoleClean(log);
 });

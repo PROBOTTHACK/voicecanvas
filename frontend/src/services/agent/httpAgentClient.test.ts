@@ -4,7 +4,14 @@ import { AGENT_MESSAGES, createHttpAgentClient } from "./httpAgentClient";
 
 const REQUEST: AgentRequest = {
   transcript: "make the background black",
-  context: { canvas: { width: 1080, height: 1080, background: "#FFFFFF" } },
+  context: {
+    canvas: { width: 1080, height: 1080, background: "#FFFFFF" },
+    selectedObjectIds: [],
+    enteredGroupId: null,
+    lastCreatedObjectId: null,
+    pronounTargets: [],
+    objects: [],
+  },
 };
 
 const json = (status: number, body: unknown) =>

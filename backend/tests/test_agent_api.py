@@ -1,15 +1,17 @@
 import asyncio
 import json
-from collections.abc import Sequence
+import logging
+from collections.abc import Iterator, Sequence
+from datetime import date
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from app.agent.providers.base import ChatMessage, ProviderError, ProviderErrorKind
+from app.agent.providers.base import ChatMessage, Completion, ProviderError, ProviderErrorKind
 from app.agent.providers.fake import FakeProvider
-from app.api.rate_limit import RateLimiter
+from app.api.rate_limit import DailyBudget, RateLimiter
 from app.config import Settings
 from app.main import create_app, provider_from_settings
 
@@ -97,9 +99,9 @@ def test_provider_errors_are_plain_messages(
 
 
 class SlowProvider:
-    async def complete_json(self, messages: Sequence[ChatMessage]) -> str:
+    async def complete_json(self, messages: Sequence[ChatMessage]) -> Completion:
         await asyncio.sleep(5)
-        return BACKGROUND
+        return Completion(BACKGROUND)
 
 
 def test_overall_timeout_is_504() -> None:
@@ -124,3 +126,64 @@ def test_rate_limiter_window() -> None:
     assert limiter.allow("b")
     now[0] = 60.0
     assert limiter.allow("a")
+
+
+def test_daily_budget_is_429() -> None:
+    c = client(FakeProvider([BACKGROUND]), daily_request_budget=2)
+    responses = [post(c) for _ in range(3)]
+    assert [r.status_code for r in responses] == [200, 200, 429]
+    assert responses[2].json() == {
+        "detail": "The voice assistant's daily limit was reached. Try again tomorrow."
+    }
+
+
+def test_daily_budget_resets_each_utc_day() -> None:
+    day = [date(2026, 11, 30)]
+    budget = DailyBudget(1, today=lambda: day[0])
+    assert [budget.allow(), budget.allow()] == [True, False]
+    day[0] = date(2026, 12, 1)
+    assert budget.allow()
+
+
+class TokenProvider:
+    async def complete_json(self, messages: Sequence[ChatMessage]) -> Completion:
+        return Completion(BACKGROUND, prompt_tokens=1500, completion_tokens=40)
+
+
+def log_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.name == "voicecanvas.agent"]
+
+
+@pytest.fixture
+def agent_logs(caplog: pytest.LogCaptureFixture) -> Iterator[pytest.LogCaptureFixture]:
+    # Our logger doesn't propagate (it has its own handler); let caplog see it here.
+    logger = logging.getLogger("voicecanvas")
+    logger.addHandler(caplog.handler)
+    caplog.set_level(logging.INFO, logger="voicecanvas")
+    yield caplog
+    logger.removeHandler(caplog.handler)
+
+
+def test_one_structured_log_line_per_request_without_the_transcript(
+    agent_logs: pytest.LogCaptureFixture,
+) -> None:
+    response = post(client(TokenProvider()))
+    (line,) = log_lines(agent_logs)
+    request_id = response.headers["x-request-id"]
+    assert line.startswith(f"agent_request request_id={request_id} status=200 outcome=ready ms=")
+    assert "attempts=1 prompt_tokens=1500 completion_tokens=40 ops=document.set_background" in line
+    assert "transcript" not in line
+    assert "background black" not in line
+
+
+def test_transcript_is_logged_only_when_opted_in(agent_logs: pytest.LogCaptureFixture) -> None:
+    post(client(TokenProvider(), log_transcripts=True))
+    (line,) = log_lines(agent_logs)
+    assert 'transcript="Make the background black"' in line
+
+
+def test_failures_are_logged_with_their_outcome(agent_logs: pytest.LogCaptureFixture) -> None:
+    post(client(FakeProvider([ProviderError("auth", "HTTP 401")])))
+    lines = log_lines(agent_logs)
+    assert any("agent_provider_error" in line and "kind=auth" in line for line in lines)
+    assert any("status=502 outcome=provider_auth" in line for line in lines)

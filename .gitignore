@@ -13,3 +13,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+
+# Golden-set reports (backend/evals/run_golden.py)
+backend/evals/reports/

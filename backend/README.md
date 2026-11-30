@@ -49,12 +49,36 @@ Errors are `{ "detail": "<plain message>" }`: 413 too long, 422 malformed, 429 t
 requests (here or at the provider), 502 provider problem (key, model, outage), 503 no key,
 504 too slow. Logs carry a request ID, status and timing, never the transcript.
 
+## Measuring accuracy (golden set)
+`shared/golden/golden.json` holds ~100 commands with what a correct answer looks like
+(built by `shared/golden/build_golden.py`). The test suite checks the set itself without a
+model. To measure your configured model (spends free-tier quota, ~100 requests, a few
+minutes; never part of the tests):
+```bash
+python -m uv run python -m evals.run_golden                # everything
+python -m uv run python -m evals.run_golden --only position --only multi
+python -m uv run python -m evals.run_golden --delay 4      # slower, for tighter limits
+```
+It prints each case and writes a Markdown report to `backend/evals/reports/` (git-ignored):
+accuracy per category, every failure with what was expected and what came back, latency
+and tokens.
+
+## Limits and logs
+- Per client: 20 agent requests per minute (`VOICECANVAS_RATE_LIMIT_PER_MINUTE`); for
+  everyone: 1000 per UTC day (`VOICECANVAS_DAILY_REQUEST_BUDGET`).
+- A server error or dropped connection at the provider is retried once; auth, model and
+  rate-limit errors never are.
+- One log line per command: `agent_request request_id=… status=… outcome=… ms=… attempts=…
+  prompt_tokens=… completion_tokens=… ops=…`. What people say is never logged unless
+  `VOICECANVAS_LOG_TRANSCRIPTS=true` (local debugging only). `VOICECANVAS_LOG_LEVEL`
+  defaults to INFO.
+
 ## Checks
 ```bash
 uv run pytest
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy app tests
+uv run mypy            # app, tests and evals
 ```
 `shared/fixtures/agent/*.json` are the contract examples; pytest validates them here and
 Vitest runs them through the frontend's engine.

@@ -23,7 +23,14 @@ class ProviderError(Exception):
         self.detail = detail
 
 
+@dataclass(frozen=True)
+class Completion:
+    """The model's reply text (should be one JSON object) and token usage when reported."""
+
+    content: str
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
 class LLMProvider(Protocol):
-    async def complete_json(self, messages: Sequence[ChatMessage]) -> str:
-        """Returns the model's reply text, which should be one JSON object."""
-        ...
+    async def complete_json(self, messages: Sequence[ChatMessage]) -> Completion: ...

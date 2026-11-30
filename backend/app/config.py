@@ -36,8 +36,14 @@ class Settings(BaseSettings):
     llm_json_mode: bool = True
     llm_timeout_seconds: float = 15.0
 
-    # Agent requests per client IP per minute (protects the free-tier quota).
+    # Agent requests per client IP per minute, and for everyone per UTC day (protects the
+    # free-tier quota).
     rate_limit_per_minute: int = 20
+    daily_request_budget: int = 1000
+
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # Local debugging only: also log what was said. Never on in shared environments.
+    log_transcripts: bool = False
 
 
 @lru_cache

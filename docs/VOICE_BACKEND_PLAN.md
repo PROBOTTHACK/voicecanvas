@@ -155,7 +155,7 @@ Start with **one `POST` per utterance**: it is simpler to build, test and rate-l
   - batch rollback and undo are tested;
   - an e2e test covers "put it 30 pixels below the heading".
 
-### V-7 — Hardening and evaluation (M)
+### V-7 — Hardening and evaluation (M) — built 2026-11-30
 - **Rate limits:** per IP, plus a global budget.
 - **Size limits:** transcript length and context size.
 - **Timeouts:** the provider timeout leads to a friendly "That took too long, try again".

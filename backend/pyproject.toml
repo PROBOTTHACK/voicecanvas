@@ -28,6 +28,7 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
+files = ["app", "tests", "evals"]
 strict = true
 plugins = ["pydantic.mypy"]
 

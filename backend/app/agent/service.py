@@ -3,11 +3,12 @@ anything outside the allowlist."""
 
 import json
 import re
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
 from app.agent.prompt import SYSTEM_PROMPT, user_message
-from app.agent.providers.base import ChatMessage, LLMProvider
+from app.agent.providers.base import ChatMessage, Completion, LLMProvider
 from app.agent.schemas import (
     CREATE_OPERATIONS,
     MAX_OPERATIONS,
@@ -83,14 +84,33 @@ def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | st
     return result
 
 
-async def interpret(request: AgentRequest, provider: LLMProvider) -> AgentResult:
+@dataclass
+class InterpretStats:
+    """Filled in while interpreting (also when it times out part-way): for the request log."""
+
+    attempts: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+    def add(self, completion: Completion) -> None:
+        self.attempts += 1
+        self.prompt_tokens += completion.prompt_tokens or 0
+        self.completion_tokens += completion.completion_tokens or 0
+
+
+async def interpret(
+    request: AgentRequest, provider: LLMProvider, stats: InterpretStats | None = None
+) -> AgentResult:
     """Raises ProviderError when the provider itself fails (the API maps it to a message)."""
+    stats = stats if stats is not None else InterpretStats()
     messages = [
         ChatMessage("system", SYSTEM_PROMPT),
         ChatMessage("user", user_message(request)),
     ]
     for _ in range(MAX_ATTEMPTS):
-        raw = await provider.complete_json(messages)
+        completion = await provider.complete_json(messages)
+        stats.add(completion)
+        raw = completion.content
         result = parse_reply(raw, request.object_ids())
         if not isinstance(result, str):
             return result

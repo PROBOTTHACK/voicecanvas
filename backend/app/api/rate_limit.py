@@ -3,6 +3,7 @@
 import time
 from collections import defaultdict, deque
 from collections.abc import Callable
+from datetime import UTC, date, datetime
 
 
 class RateLimiter:
@@ -25,4 +26,28 @@ class RateLimiter:
         if len(hits) >= self._limit:
             return False
         hits.append(now)
+        return True
+
+
+def _utc_today() -> date:
+    return datetime.now(UTC).date()
+
+
+class DailyBudget:
+    """All agent requests together, per UTC day: a ceiling for the shared provider quota."""
+
+    def __init__(self, limit: int, today: Callable[[], date] = _utc_today) -> None:
+        self._limit = limit
+        self._today = today
+        self._day = today()
+        self._used = 0
+
+    def allow(self) -> bool:
+        day = self._today()
+        if day != self._day:
+            self._day = day
+            self._used = 0
+        if self._used >= self._limit:
+            return False
+        self._used += 1
         return True

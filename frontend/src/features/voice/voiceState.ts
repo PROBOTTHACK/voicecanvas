@@ -54,6 +54,9 @@ export type VoiceEvent =
   | { type: "agent-error"; message?: string }
   | { type: "dismiss" };
 
+/** The longest command sent to the agent (the backend accepts the same). */
+export const MAX_TRANSCRIPT_LENGTH = 500;
+
 /** Questions about one command before giving up (the backend accepts the same number). */
 export const MAX_CLARIFICATIONS = 3;
 
@@ -63,6 +66,8 @@ export const VOICE_MESSAGES = {
   agentUnreachable: "Couldn't reach the voice assistant. Try again.",
   done: "Done.",
   stillUnclear: "I still couldn't tell which one you mean. Select it and try again.",
+  tooLong: "That was too long. Try a shorter command.",
+  offline: "You're offline. Voice needs an internet connection.",
 } as const;
 
 const SPEECH_ERROR_MESSAGES: Record<Exclude<SpeechErrorCode, "aborted">, string> = {
@@ -131,6 +136,7 @@ export function voiceReducer(state: VoiceState, event: VoiceEvent): VoiceState {
         // Nothing heard while answering: keep the question open.
         return state.answering ? { status: "clarifying", ...state.answering } : { status: "failed", message: VOICE_MESSAGES.notHeard };
       }
+      if (transcript.length > MAX_TRANSCRIPT_LENGTH) return { status: "failed", message: VOICE_MESSAGES.tooLong };
       return state.answering ? answer(state.answering, transcript) : { status: "processing", transcript };
     }
 
@@ -142,6 +148,7 @@ export function voiceReducer(state: VoiceState, event: VoiceEvent): VoiceState {
     case "submit-text": {
       const text = event.text.trim();
       if (isVoiceBusy(state) || text === "") return state;
+      if (text.length > MAX_TRANSCRIPT_LENGTH) return { status: "failed", message: VOICE_MESSAGES.tooLong };
       if (state.status === "clarifying") return answer(clarificationOf(state), text);
       return { status: "processing", transcript: text };
     }

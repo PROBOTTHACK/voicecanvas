@@ -18,6 +18,7 @@ def provider(handler: httpx.MockTransport, json_mode: bool = True) -> OpenAIComp
         timeout_seconds=5,
         json_mode=json_mode,
         transport=handler,
+        retry_delay_seconds=0,
     )
 
 
@@ -35,7 +36,8 @@ def test_request_shape_and_reply() -> None:
         return completion('{"status": "unsupported", "message": "x"}')
 
     reply = asyncio.run(provider(httpx.MockTransport(handle)).complete_json(MESSAGES))
-    assert reply == '{"status": "unsupported", "message": "x"}'
+    assert reply.content == '{"status": "unsupported", "message": "x"}'
+    assert reply.prompt_tokens is None and reply.completion_tokens is None
     (request,) = seen
     assert str(request.url) == "https://llm.example.com/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer secret-key"
@@ -98,3 +100,54 @@ def test_transport_errors(exc: Exception, kind: ProviderErrorKind) -> None:
     with pytest.raises(ProviderError) as info:
         asyncio.run(provider(httpx.MockTransport(handle)).complete_json(MESSAGES))
     assert info.value.kind == kind
+
+
+def test_usage_is_read_when_reported() -> None:
+    def handle(_: httpx.Request) -> httpx.Response:
+        body = {
+            "choices": [{"message": {"content": "{}"}}],
+            "usage": {"prompt_tokens": 1200, "completion_tokens": 35, "total_tokens": 1235},
+        }
+        return httpx.Response(200, json=body)
+
+    reply = asyncio.run(provider(httpx.MockTransport(handle)).complete_json(MESSAGES))
+    assert (reply.prompt_tokens, reply.completion_tokens) == (1200, 35)
+
+
+def test_a_transient_failure_is_retried_once() -> None:
+    calls: list[int] = []
+
+    def flaky(_: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(503) if len(calls) == 1 else completion("{}")
+
+    assert asyncio.run(provider(httpx.MockTransport(flaky)).complete_json(MESSAGES)).content == "{}"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"), [(401, "auth"), (429, "rate_limited"), (400, "config")]
+)
+def test_other_failures_are_not_retried(status: int, kind: ProviderErrorKind) -> None:
+    calls: list[int] = []
+
+    def failing(_: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(status)
+
+    with pytest.raises(ProviderError) as info:
+        asyncio.run(provider(httpx.MockTransport(failing)).complete_json(MESSAGES))
+    assert info.value.kind == kind
+    assert len(calls) == 1
+
+
+def test_still_failing_after_the_retry() -> None:
+    calls: list[int] = []
+
+    def down(_: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(502)
+
+    with pytest.raises(ProviderError):
+        asyncio.run(provider(httpx.MockTransport(down)).complete_json(MESSAGES))
+    assert len(calls) == 2

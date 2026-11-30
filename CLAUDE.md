@@ -8,7 +8,7 @@ VoiceCanvas is a **voice-first, agentic graphic design editor** (web). Users spe
 ## Current stage
 **Sprint 1 — Frontend foundation.** Build the editor only: layout, Fabric.js canvas, rectangle/circle/text, select/move/resize/rotate, fill color, background, layers + properties panels, Zustand sync.
 Do NOT build in Sprint 1 unless explicitly asked: LLM integration, speech recognition, FastAPI endpoints, database, agent workflows.
-Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton), V-2 (push-to-talk, voice bar) and V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) and V-4 (editor context, references like "it" / "the heading", clarification buttons) and V-5 (voice can use almost every editor command, plus voice undo/redo) are committed; V-6 (`layout.position` and multi-step atomic batches) is built and awaiting review. Next: V-7 (hardening and evaluation).
+Sprint 1 and the **Editor Expansion** phase (EX-1 to EX-16) are complete: the manual editor is done and merged to `main` (EX-17 multiple pages is deferred). Next is **voice + backend**, planned in `docs/VOICE_BACKEND_PLAN.md` (milestones V-1 to V-8); read `docs/HANDOFF.md` first. Each milestone needs explicit approval. On `feat/voice-agent`: V-1 (backend skeleton), V-2 (push-to-talk, voice bar) and V-3 (agent contract, free OpenAI-compatible LLM, voice creates shapes/text/background) and V-4 (editor context, references like "it" / "the heading", clarification buttons) V-5 (voice can use almost every editor command, plus voice undo/redo) and V-6 (`layout.position`, multi-step atomic batches) are committed; V-7 (hardening: daily budget, retries, structured logs, size/offline guards; the golden set and `python -m evals.run_golden`) is built and awaiting review. Next: V-8 (optional WebSocket streaming) or the persistence backend.
 Never claim a feature is implemented/tested unless it was actually built and verified.
 
 ## Stack (do not change without explaining why)
@@ -65,7 +65,8 @@ uv sync
 uv run fastapi dev app/main.py   # :8000; Vite proxies /api to it
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
-uv run mypy app tests
+uv run mypy                      # app, tests, evals
+python -m uv run python -m evals.run_golden   # on demand: real-model accuracy report
 ```
 
 ## Docs map

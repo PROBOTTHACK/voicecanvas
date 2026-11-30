@@ -10,8 +10,9 @@ from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
 from app.agent.providers.openai_compatible import OpenAICompatibleProvider
 from app.api import agent, health
-from app.api.rate_limit import RateLimiter
+from app.api.rate_limit import DailyBudget, RateLimiter
 from app.config import Settings, get_settings
+from app.logging_setup import configure_logging
 
 logger = logging.getLogger("voicecanvas")
 
@@ -34,10 +35,12 @@ def provider_from_settings(settings: Settings) -> LLMProvider | None:
 
 def create_app(settings: Settings, provider: LLMProvider | None = None) -> FastAPI:
     """``provider`` overrides the configured one (tests pass a FakeProvider)."""
+    configure_logging(settings)
     app = FastAPI(title="VoiceCanvas backend", version=health.SERVICE_VERSION)
     app.state.settings = settings
     app.state.provider = provider if provider is not None else provider_from_settings(settings)
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.daily_budget = DailyBudget(settings.daily_request_budget)
 
     app.add_middleware(
         CORSMiddleware,

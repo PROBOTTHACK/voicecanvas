@@ -1,11 +1,18 @@
 """Any OpenAI-compatible chat-completions API: Groq, Gemini (OpenAI compatibility),
 OpenRouter, a local server... Plain httpx, no SDK."""
 
+import asyncio
 from collections.abc import Sequence
+from typing import Any
 
 import httpx
 
-from app.agent.providers.base import ChatMessage, ProviderError
+from app.agent.providers.base import ChatMessage, Completion, ProviderError
+
+
+def _token_count(usage: Any, key: str) -> int | None:
+    value = usage.get(key) if isinstance(usage, dict) else None
+    return value if isinstance(value, int) and value >= 0 else None
 
 
 class OpenAICompatibleProvider:
@@ -18,6 +25,7 @@ class OpenAICompatibleProvider:
         timeout_seconds: float,
         json_mode: bool = True,
         transport: httpx.AsyncBaseTransport | None = None,
+        retry_delay_seconds: float = 0.5,
     ) -> None:
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._model = model
@@ -25,8 +33,20 @@ class OpenAICompatibleProvider:
         self._timeout = timeout_seconds
         self._json_mode = json_mode
         self._transport = transport
+        self._retry_delay = retry_delay_seconds
 
-    async def complete_json(self, messages: Sequence[ChatMessage]) -> str:
+    async def complete_json(self, messages: Sequence[ChatMessage]) -> Completion:
+        """One call; a transient failure (server error, dropped connection) is retried once.
+        Auth, configuration and rate-limit errors are never retried."""
+        try:
+            return await self._call(messages)
+        except ProviderError as error:
+            if error.kind != "unavailable":
+                raise
+        await asyncio.sleep(self._retry_delay)
+        return await self._call(messages)
+
+    async def _call(self, messages: Sequence[ChatMessage]) -> Completion:
         body: dict[str, object] = {
             "model": self._model,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
@@ -57,9 +77,15 @@ class OpenAICompatibleProvider:
             raise ProviderError("unavailable", f"HTTP {status}")
 
         try:
-            content = response.json()["choices"][0]["message"]["content"]
+            data = response.json()
+            content = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("unavailable", "unexpected response shape") from exc
         if not isinstance(content, str) or not content.strip():
             raise ProviderError("unavailable", "empty reply")
-        return content
+        usage = data.get("usage") if isinstance(data, dict) else None
+        return Completion(
+            content,
+            prompt_tokens=_token_count(usage, "prompt_tokens"),
+            completion_tokens=_token_count(usage, "completion_tokens"),
+        )

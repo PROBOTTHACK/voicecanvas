@@ -3,7 +3,7 @@
 import json
 from collections.abc import Sequence
 
-from app.agent.providers.base import ChatMessage, ProviderError
+from app.agent.providers.base import ChatMessage, Completion, ProviderError
 
 NO_KEY_REPLY = json.dumps(
     {
@@ -24,10 +24,10 @@ class FakeProvider:
         self._replies = list(replies)
         self.calls: list[list[ChatMessage]] = []
 
-    async def complete_json(self, messages: Sequence[ChatMessage]) -> str:
+    async def complete_json(self, messages: Sequence[ChatMessage]) -> Completion:
         self.calls.append(list(messages))
         index = min(len(self.calls) - 1, len(self._replies) - 1)
         reply = self._replies[index]
         if isinstance(reply, ProviderError):
             raise reply
-        return reply
+        return Completion(reply)

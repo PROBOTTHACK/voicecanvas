@@ -4,9 +4,9 @@ import type { SpeechEvent, SpeechService } from "../../services/speech/speechSer
 import { unsupportedSpeechService } from "../../services/speech/speechService";
 import { useEditorStore } from "../../store/editorStore";
 import { useVoiceStore } from "../../store/voiceStore";
-import { buildEditorContext } from "./editorContext";
+import { buildEditorContext, fitRequest } from "./editorContext";
 import { runAgentOperations } from "./runAgentOperations";
-import { IDLE, voiceReducer, type ClarificationOption, type VoiceEvent } from "./voiceState";
+import { IDLE, VOICE_MESSAGES, voiceReducer, type ClarificationOption, type VoiceEvent } from "./voiceState";
 
 /*
  * Runs the voice state machine: feeds it speech and agent events and performs the side
@@ -41,9 +41,13 @@ async function interpret(transcript: string, conversation: ClarificationTurn[] |
   request += 1;
   const mine = request;
   let event: VoiceEvent;
+  if (isOffline()) {
+    send({ type: "agent-error", message: VOICE_MESSAGES.offline });
+    return;
+  }
   try {
     const context = buildEditorContext(useEditorStore.getState());
-    const response = await agent.interpret(conversation ? { transcript, context, conversation } : { transcript, context });
+    const response = await agent.interpret(fitRequest(conversation ? { transcript, context, conversation } : { transcript, context }));
     // A cancelled or superseded request must never edit the document.
     if (mine !== request) return;
     event =
@@ -54,6 +58,12 @@ async function interpret(transcript: string, conversation: ClarificationTurn[] |
     event = { type: "agent-error", message: error instanceof AgentError ? error.message : undefined };
   }
   if (mine === request) send(event);
+}
+
+/** The browser says there's no network (unknown = assume online). */
+function isOffline(): boolean {
+  const nav = (globalThis as { navigator?: { onLine?: boolean } }).navigator;
+  return nav?.onLine === false;
 }
 
 function fromSpeech(event: SpeechEvent): VoiceEvent {

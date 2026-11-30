@@ -7,7 +7,13 @@ from app.agent.prompt import SYSTEM_PROMPT
 from app.agent.providers.base import ProviderError
 from app.agent.providers.fake import FakeProvider
 from app.agent.schemas import AgentRequest, ReadyResponse, UnsupportedResponse
-from app.agent.service import REPHRASE_MESSAGE, TOO_MANY_MESSAGE, AgentResult, interpret
+from app.agent.service import (
+    REPHRASE_MESSAGE,
+    TOO_MANY_MESSAGE,
+    AgentResult,
+    InterpretStats,
+    interpret,
+)
 
 REQUEST = AgentRequest.model_validate(
     {
@@ -233,3 +239,9 @@ def test_clarification_with_options_passes_through() -> None:
     }
     result = asyncio.run(interpret(SCENE, FakeProvider([json.dumps(reply)])))
     assert result.to_wire() == reply
+
+
+def test_stats_count_attempts() -> None:
+    stats = InterpretStats()
+    asyncio.run(interpret(REQUEST, FakeProvider(["nope", RECTANGLE]), stats))
+    assert stats.attempts == 2

@@ -1,4 +1,4 @@
-import type { ContextObject, EditorContext } from "../../services/agent/agentClient";
+import type { AgentRequest, ContextObject, EditorContext } from "../../services/agent/agentClient";
 import type { EditorState } from "../../store/editorStore";
 import type { CanvasObject } from "../../types/document";
 import { objectLabel } from "../document/objectLabel";
@@ -127,4 +127,37 @@ export function buildEditorContext(
     pronounTargets,
     objects: kept,
   };
+}
+
+/** Largest request sent (the backend accepts 64 000 bytes; room for headers and growth). */
+export const MAX_REQUEST_BYTES = 56_000;
+
+const byteLength = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+
+/**
+ * Keeps a request under the size limit: drops the lowest objects (never what "it" or the
+ * selection refers to) until it fits, so a huge design degrades instead of being refused.
+ */
+export function fitRequest(request: AgentRequest, maxBytes = MAX_REQUEST_BYTES): AgentRequest {
+  if (byteLength(request) <= maxBytes) return request;
+  const { context } = request;
+  const keep = new Set([...context.pronounTargets, ...context.selectedObjectIds]);
+  const objects = [...context.objects];
+  let fitted: AgentRequest = request;
+  while (byteLength(fitted) > maxBytes) {
+    const lowest = objects.findIndex((o) => !keep.has(o.id));
+    if (lowest === -1) break; // only required objects left: send what we have
+    // Drop in chunks so a very large design doesn't take hundreds of passes.
+    const drop = Math.max(1, Math.ceil(objects.length / 10));
+    let dropped = 0;
+    for (let i = 0; i < objects.length && dropped < drop; ) {
+      if (keep.has(objects[i].id)) i += 1;
+      else {
+        objects.splice(i, 1);
+        dropped += 1;
+      }
+    }
+    fitted = { ...request, context: { ...context, objects: [...objects] } };
+  }
+  return fitted;
 }

@@ -1,0 +1,17 @@
+{
+  "name": "unsupported",
+  "request": {
+    "transcript": "Make it look more professional",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "unsupported",
+    "message": "I can't do that yet. I can create shapes and text, or change the background."
+  }
+}

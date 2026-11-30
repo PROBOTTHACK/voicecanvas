@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { AgentClient, AgentRequest, AgentResponse } from "../../services/agent/agentClient";
+import { AgentError, type AgentClient, type AgentRequest, type AgentResponse } from "../../services/agent/agentClient";
 import { echoAgentClient } from "../../services/agent/echoAgentClient";
 import { createFakeSpeechService, type FakeSpeechService } from "../../services/speech/fakeSpeechService";
+import { createInitialEditorState, useEditorStore } from "../../store/editorStore";
 import { createInitialVoiceState, useVoiceStore } from "../../store/voiceStore";
+import { undo } from "../commands/dispatch";
 import {
   cancelVoice,
   configureVoice,
@@ -30,6 +32,7 @@ let speech: FakeSpeechService;
 
 beforeEach(() => {
   useVoiceStore.setState(createInitialVoiceState(), true);
+  useEditorStore.setState(createInitialEditorState(), true);
   speech = createFakeSpeechService();
   configureVoice({ speech, agent: echoAgentClient });
 });
@@ -55,8 +58,8 @@ describe("voiceController", () => {
     await flush();
     expect(voice()).toMatchObject({
       status: "completed",
-      outcome: "unsupported",
-      message: 'Heard: "Create a red rectangle". Voice editing arrives in the next update.',
+      tone: "info",
+      message: `Heard: "Create a red rectangle". Voice editing isn't connected.`,
     });
   });
 
@@ -102,13 +105,64 @@ describe("voiceController", () => {
     configureVoice({ speech, agent: agent.client });
     expect(submitText("   ")).toBe(false);
     expect(submitText("  make it blue ")).toBe(true);
-    expect(agent.pending[0].request).toEqual({ transcript: "make it blue" });
+    expect(agent.pending[0].request).toEqual({
+      transcript: "make it blue",
+      context: { canvas: { width: 1080, height: 1080, background: "#FFFFFF" } },
+    });
     expect(submitText("another")).toBe(false);
     agent.pending[0].resolve({ status: "unsupported", message: "Not yet." });
     await flush();
     expect(voice()).toMatchObject({ status: "completed", message: "Not yet." });
     dismissVoiceResult();
     expect(voice()).toEqual({ status: "idle" });
+  });
+
+  it("a ready answer runs through the engine as voice: one undo step, the engine's message", async () => {
+    const agent = manualAgent();
+    configureVoice({ speech, agent: agent.client });
+    submitText("red rectangle 350 by 400");
+    agent.pending[0].resolve({
+      status: "ready",
+      operations: [{ operation: "shape.create", parameters: { shape: "rectangle", width: 350, height: 400, fill: "#FF0000" } }],
+      message: "I made a lovely rectangle!",
+    });
+    await flush();
+    const doc = useEditorStore.getState().document;
+    expect(doc.objects).toHaveLength(1);
+    expect(doc.objects[0]).toMatchObject({ type: "rectangle", x: 365, y: 340, width: 350, height: 400, fill: "#FF0000" });
+    expect(useEditorStore.getState().history.past.at(-1)).toMatchObject({ origin: "voice", operation: "shape.create" });
+    expect(voice()).toMatchObject({ status: "completed", tone: "success", message: "Created a rectangle." });
+    undo();
+    expect(useEditorStore.getState().document.objects).toHaveLength(0);
+  });
+
+  it("an operation the engine refuses changes nothing and shows the engine's reason", async () => {
+    const agent = manualAgent();
+    configureVoice({ speech, agent: agent.client });
+    submitText("delete everything");
+    agent.pending[0].resolve({ status: "ready", operations: [{ operation: "object.delete", parameters: { objectIds: ["x"] } }] });
+    await flush();
+    expect(useEditorStore.getState().history.past).toHaveLength(0);
+    expect(voice()).toMatchObject({ status: "failed", message: "That action isn't available from voice commands yet." });
+  });
+
+  it("a cancelled request never edits the document, even if its answer arrives", async () => {
+    const agent = manualAgent();
+    configureVoice({ speech, agent: agent.client });
+    submitText("black background");
+    cancelVoice();
+    agent.pending[0].resolve({ status: "ready", operations: [{ operation: "document.set_background", parameters: { color: "#000000" } }] });
+    await flush();
+    expect(useEditorStore.getState().document.background).toBe("#FFFFFF");
+  });
+
+  it("an AgentError's plain message is shown", async () => {
+    const agent = manualAgent();
+    configureVoice({ speech, agent: agent.client });
+    submitText("hello");
+    agent.pending[0].reject(new AgentError("Couldn't reach the voice assistant. Is the backend running?"));
+    await flush();
+    expect(voice()).toMatchObject({ status: "failed", message: "Couldn't reach the voice assistant. Is the backend running?" });
   });
 
   it("an agent failure becomes a friendly error", async () => {

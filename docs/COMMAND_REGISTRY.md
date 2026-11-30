@@ -63,6 +63,8 @@ Logical names; payload schemas must stay consistent app-wide. **Not all in Sprin
 | `asset.delete` | `assetId` | Removes an upload; rejected while any object uses it ("This image is used in the design."). Deleting an image object keeps its upload. UI only. |
 | `text.update` | `objectId`, `text` | Replaces one text object's content (multi-line allowed, whitespace kept). Non-blank, max 5000 characters; an emptied text box is deleted with `object.delete` instead. Locked text is rejected. Formatting, x/y, width and rotation unchanged; the renderer re-measures the height and amends it into the same history entry. Same text = no-op. UI + canvas (one per on-canvas editing session); not voice yet. |
 
+**Voice (V-3).** `AI_OPERATION_ALLOWLIST` (`features/commands/permissions.ts`) allows `shape.create` (box shapes: rectangle, circle, triangle, polygon, star), `text.create` and `document.set_background` from the voice origin; every other operation is rejected for voice with "That action isn't available from voice commands yet." The backend's schemas (`backend/app/agent/schemas.py`) mirror this list and the parameter limits; the browser's validation stays the authority.
+
 **Export is not a command (EX-14).** Exporting PNG/JPG/SVG only reads the document, so it has no registry entry, no undo step and no validation stage; it can be offered to voice later as a read-only action.
 
 **Icons (EX-13).** Icons have no fill or stroke: `object.change_fill` on an icon is rejected ("Icons have no fill; change their color instead."); their look is `color` + `lineWeight` (`icon.update`).

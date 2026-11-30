@@ -1,0 +1,27 @@
+{
+  "name": "red-rectangle",
+  "request": {
+    "transcript": "Create a red rectangle with width 350 and height 400 pixels",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "shape.create",
+        "parameters": {
+          "shape": "rectangle",
+          "width": 350,
+          "height": 400,
+          "fill": "#FF0000"
+        }
+      }
+    ]
+  }
+}

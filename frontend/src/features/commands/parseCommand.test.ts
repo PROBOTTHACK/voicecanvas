@@ -76,8 +76,10 @@ describe("registries and permissions", () => {
     ]);
   });
 
-  it("keeps the AI allowlist separate from the UI registry and empty until granted", () => {
-    expect(AI_OPERATION_ALLOWLIST).toEqual([]);
+  it("keeps the AI allowlist separate from the UI registry, with only what was granted (V-3)", () => {
+    // Every addition is a deliberate, reviewed change (and needs the backend schema too).
+    expect(AI_OPERATION_ALLOWLIST).toEqual(["shape.create", "text.create", "document.set_background"]);
+    expect(AI_OPERATION_ALLOWLIST.every((operation) => PUBLIC_OPERATIONS.includes(operation))).toBe(true);
     expect(ORIGIN_PERMISSIONS.voice).toBe(AI_OPERATION_ALLOWLIST);
     expect(ORIGIN_PERMISSIONS.ui).toEqual(PUBLIC_OPERATIONS);
   });

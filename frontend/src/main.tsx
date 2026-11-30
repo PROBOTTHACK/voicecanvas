@@ -8,15 +8,15 @@ import { configureDrafts, startAutosave } from './features/persistence/drafts'
 import { indexedDbStorage } from './features/persistence/storage'
 import { renderThumbnail } from './services/canvas/thumbnail'
 import { configureVoice } from './features/voice/voiceController'
-import { echoAgentClient } from './services/agent/echoAgentClient'
+import { httpAgentClient } from './services/agent/httpAgentClient'
 import { createWebSpeechService } from './services/speech/webSpeechService'
 
 // Drafts live in this browser's IndexedDB; the first screen (Home, or the
 // design in the address) is ready before the app appears.
 configureDrafts({ storage: indexedDbStorage, thumbnail: renderThumbnail })
 startAutosave()
-// Voice: the browser's speech recognition; the agent only echoes until V-3.
-configureVoice({ speech: createWebSpeechService(), agent: echoAgentClient })
+// Voice: the browser's speech recognition and the backend agent (/api, proxied in dev).
+configureVoice({ speech: createWebSpeechService(), agent: httpAgentClient })
 await startRouting()
 
 createRoot(document.getElementById('root')!).render(

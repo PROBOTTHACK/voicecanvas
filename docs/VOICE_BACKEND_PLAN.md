@@ -179,9 +179,7 @@ Start with **one `POST` per utterance**: it is simpler to build, test and rate-l
 - It gets its own plan when it starts.
 
 ## Open decisions for the V-plans
-1. **LLM provider and model.**
-   - Recommended: Anthropic Claude (`claude-sonnet-5-5`, which is fast and precise enough for tool-use structured output), behind `LLMProvider` so it can be swapped.
-   - The model ID comes from config, not code.
+1. **LLM provider and model.** *Settled in V-3 (2026-11-30):* the user chose a free provider. One `openai_compatible` provider (plain httpx) talks to any OpenAI-compatible chat-completions API; Groq (`openai/gpt-oss-120b`) is the default, Gemini and OpenRouter work by changing `backend/.env`. The model ID comes from config, not code; other providers can be added behind `LLMProvider`.
 2. **The push-to-talk key.** Space is already used for panning (see V-2).
 3. **Python tooling:** `uv`, recommended, or plain `pip` with `venv`.
 4. **Deployment target** for the backend (only needed before a public prototype).

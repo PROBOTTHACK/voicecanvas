@@ -1,15 +1,18 @@
-import type { AgentClient } from "../../services/agent/agentClient";
+import { AgentError, type AgentClient } from "../../services/agent/agentClient";
 import { echoAgentClient } from "../../services/agent/echoAgentClient";
 import type { SpeechEvent, SpeechService } from "../../services/speech/speechService";
 import { unsupportedSpeechService } from "../../services/speech/speechService";
+import { useEditorStore } from "../../store/editorStore";
 import { useVoiceStore } from "../../store/voiceStore";
+import { buildEditorContext } from "./editorContext";
+import { runAgentOperations } from "./runAgentOperations";
 import { IDLE, voiceReducer, type VoiceEvent } from "./voiceState";
 
 /*
  * Runs the voice state machine: feeds it speech and agent events and performs the side
  * effects. The services are injected at startup (`main.tsx`), like the draft storage, so
- * tests use fakes. Nothing here edits the document yet: V-3 dispatches the agent's
- * operations through the command engine with origin "voice".
+ * tests use fakes. The agent's operations are dispatched through the command engine with
+ * origin "voice" (`runAgentOperations`), like any other edit.
  */
 
 let speech: SpeechService = unsupportedSpeechService;
@@ -39,9 +42,15 @@ async function interpret(transcript: string): Promise<void> {
   const mine = request;
   let event: VoiceEvent;
   try {
-    event = { type: "agent-response", response: await agent.interpret({ transcript }) };
-  } catch {
-    event = { type: "agent-error" };
+    const response = await agent.interpret({ transcript, context: buildEditorContext(useEditorStore.getState()) });
+    // A cancelled or superseded request must never edit the document.
+    if (mine !== request) return;
+    event =
+      response.status === "ready"
+        ? { type: "executed", outcome: runAgentOperations(response.operations) }
+        : { type: "agent-response", response };
+  } catch (error) {
+    event = { type: "agent-error", message: error instanceof AgentError ? error.message : undefined };
   }
   if (mine === request) send(event);
 }

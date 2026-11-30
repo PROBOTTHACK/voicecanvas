@@ -1,0 +1,27 @@
+{
+  "name": "circle-diameter",
+  "request": {
+    "transcript": "Add a blue circle with a diameter of 200 pixels",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "shape.create",
+        "parameters": {
+          "shape": "circle",
+          "width": 200,
+          "height": 200,
+          "fill": "#0000FF"
+        }
+      }
+    ]
+  }
+}

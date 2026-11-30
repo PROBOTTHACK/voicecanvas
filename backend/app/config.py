@@ -3,7 +3,11 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
 class Settings(BaseSettings):
@@ -18,8 +22,22 @@ class Settings(BaseSettings):
     # Origins allowed to call the API from a browser. In dev the Vite server proxies
     # /api, so this only matters when the frontend calls the backend directly.
     cors_origins: list[str] = ["http://localhost:5173"]
-    # Upper bound for a request body; enforced by the agent endpoint (V-3).
+    # Upper bound for a request body (bytes).
     max_request_bytes: int = 64_000
+
+    # The LLM: any OpenAI-compatible chat-completions API (Groq by default; Gemini and
+    # OpenRouter work by changing the base URL and model). "fake" answers without a key.
+    llm_provider: Literal["openai_compatible", "fake"] = "openai_compatible"
+    llm_base_url: str = GROQ_BASE_URL
+    llm_model: str = GROQ_DEFAULT_MODEL
+    llm_api_key: SecretStr | None = None
+    # Ask the provider for a JSON object (`response_format: json_object`). Turn off only
+    # for a provider that rejects the field; the reply is validated either way.
+    llm_json_mode: bool = True
+    llm_timeout_seconds: float = 15.0
+
+    # Agent requests per client IP per minute (protects the free-tier quota).
+    rate_limit_per_minute: int = 20
 
 
 @lru_cache

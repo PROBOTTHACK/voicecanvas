@@ -4,10 +4,11 @@ import type { CommandOrigin, PublicOperation } from "./types";
 /**
  * Operations the AI agent (voice origin) may request. Deliberately separate
  * from the public UI registry: an operation is only exposed to the AI when it
- * is explicitly added here. Empty until the voice phase, which starts after
- * the Editor Expansion baseline (see docs/ROADMAP.md).
+ * is explicitly added here. It grows one group at a time (docs/VOICE_BACKEND_PLAN.md);
+ * the backend's schemas (`backend/app/agent/schemas.py`) mirror it.
+ * V-3: creating shapes and text, and the page background.
  */
-export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = [];
+export const AI_OPERATION_ALLOWLIST: readonly PublicOperation[] = ["shape.create", "text.create", "document.set_background"];
 
 /**
  * Public operations each origin may dispatch. The canvas may only send what

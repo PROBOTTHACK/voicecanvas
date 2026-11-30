@@ -15,7 +15,7 @@ describe("voiceReducer", () => {
   });
 
   it("starts again after a result or an error", () => {
-    const done: VoiceState = { status: "completed", transcript: "a", outcome: "unsupported", message: "m" };
+    const done: VoiceState = { status: "completed", transcript: "a", tone: "info", message: "m" };
     expect(voiceReducer(done, { type: "start", supported: true })).toEqual(listening);
     expect(voiceReducer({ status: "failed", message: "x" }, { type: "start", supported: true })).toEqual(listening);
   });
@@ -93,7 +93,7 @@ describe("voiceReducer", () => {
     expect(voiceReducer(processing, { type: "agent-response", response: { status: "unsupported", message: "Not yet." } })).toEqual({
       status: "completed",
       transcript: "make it blue",
-      outcome: "unsupported",
+      tone: "info",
       message: "Not yet.",
     });
     const ready = voiceReducer(processing, { type: "agent-response", response: { status: "ready", operations: [] } });
@@ -105,12 +105,31 @@ describe("voiceReducer", () => {
     expect(ask.status === "completed" && ask.message).toBe("Which one?");
   });
 
-  it("agent failure -> failed, keeping the transcript", () => {
+  it("agent failure -> failed, keeping the transcript (the client's plain message when given)", () => {
     expect(voiceReducer(processing, { type: "agent-error" })).toEqual({
       status: "failed",
       message: VOICE_MESSAGES.agentUnreachable,
       transcript: "make it blue",
     });
+    expect(voiceReducer(processing, { type: "agent-error", message: "That took too long. Try again." })).toMatchObject({
+      status: "failed",
+      message: "That took too long. Try again.",
+    });
+  });
+
+  it("executed -> completed with the engine's message, or failed when the engine refused", () => {
+    expect(voiceReducer(processing, { type: "executed", outcome: { ok: true, tone: "success", message: "Created a rectangle." } })).toEqual({
+      status: "completed",
+      transcript: "make it blue",
+      tone: "success",
+      message: "Created a rectangle.",
+    });
+    expect(voiceReducer(processing, { type: "executed", outcome: { ok: false, message: "The fill color is invalid." } })).toEqual({
+      status: "failed",
+      message: "The fill color is invalid.",
+      transcript: "make it blue",
+    });
+    expect(voiceReducer(IDLE, { type: "executed", outcome: { ok: true, tone: "success", message: "x" } })).toBe(IDLE);
   });
 
   it("agent events outside processing are ignored", () => {

@@ -6,14 +6,38 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import health
+from app.agent.providers.base import LLMProvider
+from app.agent.providers.fake import FakeProvider
+from app.agent.providers.openai_compatible import OpenAICompatibleProvider
+from app.api import agent, health
+from app.api.rate_limit import RateLimiter
 from app.config import Settings, get_settings
 
 logger = logging.getLogger("voicecanvas")
 
 
-def create_app(settings: Settings) -> FastAPI:
+def provider_from_settings(settings: Settings) -> LLMProvider | None:
+    """The configured LLM, or None when it needs a key that isn't set (the agent endpoint
+    then answers 503 with setup instructions)."""
+    if settings.llm_provider == "fake":
+        return FakeProvider()
+    if settings.llm_api_key is None or not settings.llm_api_key.get_secret_value().strip():
+        return None
+    return OpenAICompatibleProvider(
+        base_url=settings.llm_base_url,
+        model=settings.llm_model,
+        api_key=settings.llm_api_key.get_secret_value().strip(),
+        timeout_seconds=settings.llm_timeout_seconds,
+        json_mode=settings.llm_json_mode,
+    )
+
+
+def create_app(settings: Settings, provider: LLMProvider | None = None) -> FastAPI:
+    """``provider`` overrides the configured one (tests pass a FakeProvider)."""
     app = FastAPI(title="VoiceCanvas backend", version=health.SERVICE_VERSION)
+    app.state.settings = settings
+    app.state.provider = provider if provider is not None else provider_from_settings(settings)
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
 
     app.add_middleware(
         CORSMiddleware,
@@ -32,6 +56,7 @@ def create_app(settings: Settings) -> FastAPI:
         )
 
     app.include_router(health.router, prefix="/api")
+    app.include_router(agent.router, prefix="/api")
     return app
 
 

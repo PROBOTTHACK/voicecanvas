@@ -97,7 +97,7 @@ function VoiceStatus({ voice }: { voice: VoiceState }) {
       break;
     case "completed":
       icon =
-        voice.outcome === "ready" ? (
+        voice.tone === "success" ? (
           <CircleCheck size={14} className="text-success" />
         ) : (
           <Info size={14} className="text-muted" />

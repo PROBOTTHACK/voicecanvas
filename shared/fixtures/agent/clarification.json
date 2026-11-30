@@ -1,0 +1,31 @@
+{
+  "name": "clarification",
+  "request": {
+    "transcript": "Add a shape",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "clarification_required",
+    "clarificationQuestion": "Which shape: rectangle, circle or star?",
+    "options": [
+      {
+        "id": "rectangle",
+        "label": "Rectangle"
+      },
+      {
+        "id": "circle",
+        "label": "Circle"
+      },
+      {
+        "id": "star",
+        "label": "Star"
+      }
+    ]
+  }
+}

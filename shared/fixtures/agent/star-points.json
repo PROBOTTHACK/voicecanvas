@@ -1,0 +1,26 @@
+{
+  "name": "star-points",
+  "request": {
+    "transcript": "Add a yellow star with 6 points",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "shape.create",
+        "parameters": {
+          "shape": "star",
+          "points": 6,
+          "fill": "#FFFF00"
+        }
+      }
+    ]
+  }
+}

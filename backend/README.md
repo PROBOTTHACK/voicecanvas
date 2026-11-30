@@ -1,23 +1,53 @@
 # VoiceCanvas Backend
 
-The FastAPI service behind voice editing. It will receive a transcript plus a compact
-`EditorContext` and return an `AgentResponse` of allowlisted operations
-(see [`docs/VOICE_BACKEND_PLAN.md`](../docs/VOICE_BACKEND_PLAN.md)).
+The FastAPI service behind voice editing. It receives a transcript plus a compact
+`EditorContext` and returns an `AgentResponse` with at most one allowlisted operation
+(see [`docs/VOICE_BACKEND_PLAN.md`](../docs/VOICE_BACKEND_PLAN.md)). The browser re-validates
+and runs that operation through its command engine; the backend never edits anything.
 
-**Status: V-1 (skeleton).** Only `GET /api/health` exists. No LLM yet.
+**Status: V-3.** `GET /api/health` and `POST /api/agent/interpret`. Voice can create shapes
+and text and change the page background.
 
 ## Setup
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) (`python -m pip install --user uv`).
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/) (`python -m pip install --user uv`;
+if `uv` isn't on your PATH, write `python -m uv` instead of `uv` below).
 
 ```bash
 cd backend
 uv sync                              # creates .venv and installs deps from uv.lock
-cp .env.example .env                 # optional
+cp .env.example .env                 # then put your free API key in it
 uv run fastapi dev app/main.py       # http://localhost:8000/api/health
 ```
 
 In dev, the Vite server (`frontend/`, port 5173) proxies `/api` to `localhost:8000`, so the
 frontend calls same-origin URLs.
+
+## The LLM
+Any **OpenAI-compatible** chat-completions API works; nothing is tied to one vendor.
+Set it in `backend/.env` (see `.env.example`):
+
+| Provider | `VOICECANVAS_LLM_BASE_URL` | `VOICECANVAS_LLM_MODEL` |
+|---|---|---|
+| Groq (default) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | a Gemini model ID |
+| OpenRouter | `https://openrouter.ai/api/v1` | a model that supports JSON output |
+
+plus `VOICECANVAS_LLM_API_KEY`. Without a key the agent endpoint answers 503 with setup
+instructions; `VOICECANVAS_LLM_PROVIDER=fake` answers "not supported" to everything.
+Free tiers are rate-limited, and some (e.g. Gemini's free tier) may use prompts to improve
+their models; don't speak anything private.
+
+## API
+`POST /api/agent/interpret` with `{ "transcript": "...", "context": { "canvas": { "width", "height", "background" } } }`
+returns one of:
+```json
+{ "status": "ready", "operations": [ { "operation": "shape.create", "parameters": { "shape": "rectangle", "width": 350, "height": 400, "fill": "#FF0000" } } ] }
+{ "status": "unsupported", "message": "..." }
+{ "status": "clarification_required", "clarificationQuestion": "...", "options": [ { "id": "...", "label": "..." } ] }
+```
+Errors are `{ "detail": "<plain message>" }`: 413 too long, 422 malformed, 429 too many
+requests (here or at the provider), 502 provider problem (key, model, outage), 503 no key,
+504 too slow. Logs carry a request ID, status and timing, never the transcript.
 
 ## Checks
 ```bash
@@ -26,18 +56,26 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy app tests
 ```
+`shared/fixtures/agent/*.json` are the contract examples; pytest validates them here and
+Vitest runs them through the frontend's engine.
 
 ## Layout
 ```
-app/main.py        create_app(settings): CORS, error handler, routers
-app/config.py      Settings (env prefix VOICECANVAS_, .env)
-app/api/health.py  GET /api/health
-tests/             pytest
+app/main.py                       create_app(settings, provider?): CORS, error handler, routers
+app/config.py                     Settings (env prefix VOICECANVAS_, .env)
+app/api/health.py                 GET /api/health
+app/api/agent.py                  POST /api/agent/interpret (limits, timeout, error messages)
+app/api/rate_limit.py             in-memory per-IP limiter
+app/agent/schemas.py              the contract (Pydantic): request, operations, responses
+app/agent/prompt.py               the system prompt (static) and the per-request message
+app/agent/service.py              interpret(): call, validate, retry once, refuse the rest
+app/agent/providers/              LLMProvider interface, OpenAI-compatible and fake providers
+tests/                            pytest
 ```
 
 ## Rules
 - LLM API keys stay server-side only.
 - Validate all incoming requests; rate-limit; enforce size limits.
-- Never execute LLM-generated code; only return structured operations.
+- Never execute LLM-generated code; only return structured, allowlisted operations.
   The browser re-validates every operation and stays the final authority.
 - Errors returned to clients are plain language, never stack traces.

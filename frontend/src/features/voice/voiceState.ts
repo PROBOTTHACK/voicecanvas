@@ -1,10 +1,12 @@
 import type { AgentResponse } from "../../services/agent/agentClient";
 import type { SpeechErrorCode } from "../../services/speech/speechService";
+import type { ExecutionOutcome } from "./runAgentOperations";
 
 /**
  * The voice bar's state machine (docs/PRODUCT_SPEC.md, "Push-to-talk states"). Pure: the
  * controller (`voiceController.ts`) feeds it events and performs the side effects.
- * `executing` and `clarifying` join when commands run (V-3) and references are resolved (V-4).
+ * Operations run synchronously in the engine, so there is no separate `executing` state;
+ * `clarifying` (answer buttons) arrives with references in V-4.
  */
 export type VoiceState =
   | { status: "idle" }
@@ -14,7 +16,8 @@ export type VoiceState =
   | { status: "transcribing"; transcript: string }
   /** Waiting for the agent. */
   | { status: "processing"; transcript: string }
-  | { status: "completed"; transcript: string; outcome: AgentResponse["status"]; message: string }
+  /** `tone`: "success" when the design changed; "info" for an answer that changed nothing. */
+  | { status: "completed"; transcript: string; tone: "success" | "info"; message: string }
   | { status: "failed"; message: string; transcript?: string };
 
 export type VoiceEvent =
@@ -25,8 +28,11 @@ export type VoiceEvent =
   | { type: "speech-end" }
   | { type: "speech-error"; code: SpeechErrorCode }
   | { type: "submit-text"; text: string }
+  /** An answer that runs nothing (unsupported, or a question). */
   | { type: "agent-response"; response: AgentResponse }
-  | { type: "agent-error" }
+  /** The engine ran the agent's operation (or refused it); its own message is shown. */
+  | { type: "executed"; outcome: ExecutionOutcome }
+  | { type: "agent-error"; message?: string }
   | { type: "dismiss" };
 
 export const VOICE_MESSAGES = {
@@ -108,16 +114,17 @@ export function voiceReducer(state: VoiceState, event: VoiceEvent): VoiceState {
 
     case "agent-response":
       if (state.status !== "processing") return state;
-      return {
-        status: "completed",
-        transcript: state.transcript,
-        outcome: event.response.status,
-        message: responseMessage(event.response),
-      };
+      return { status: "completed", transcript: state.transcript, tone: "info", message: responseMessage(event.response) };
+
+    case "executed":
+      if (state.status !== "processing") return state;
+      return event.outcome.ok
+        ? { status: "completed", transcript: state.transcript, tone: event.outcome.tone, message: event.outcome.message }
+        : { status: "failed", message: event.outcome.message, transcript: state.transcript };
 
     case "agent-error":
       if (state.status !== "processing") return state;
-      return { status: "failed", message: VOICE_MESSAGES.agentUnreachable, transcript: state.transcript };
+      return { status: "failed", message: event.message ?? VOICE_MESSAGES.agentUnreachable, transcript: state.transcript };
 
     case "dismiss":
       return state.status === "completed" || state.status === "failed" ? IDLE : state;

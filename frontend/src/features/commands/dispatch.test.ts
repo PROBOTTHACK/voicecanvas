@@ -95,10 +95,17 @@ describe("dispatchCommand: boundaries", () => {
     expect(result).toMatchObject({ status: "rejected", operation: "eval" });
   });
 
-  it("rejects public operations not permitted for the origin (voice allowlist is empty)", () => {
-    const result = createRect({ origin: "voice" });
+  it("rejects public operations not permitted for the origin (voice: only the AI allowlist)", () => {
+    const result = dispatchCommand({ origin: "voice", command: { operation: "document.rename", parameters: { name: "Hacked" } } });
     expect(result).toMatchObject({ status: "rejected", origin: "voice", message: "That action isn't available from voice commands yet." });
-    expect(state().document.objects).toHaveLength(0);
+    expect(state().document.name).not.toBe("Hacked");
+    expect(state().history.past).toHaveLength(0);
+  });
+
+  it("voice may create shapes (V-3 allowlist), recorded with origin voice", () => {
+    const result = createRect({ origin: "voice" });
+    expect(result).toMatchObject({ status: "success", origin: "voice" });
+    expect(state().history.past.at(-1)).toMatchObject({ origin: "voice" });
   });
 });
 

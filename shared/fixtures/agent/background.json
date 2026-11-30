@@ -1,0 +1,24 @@
+{
+  "name": "background",
+  "request": {
+    "transcript": "Make the background black",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "document.set_background",
+        "parameters": {
+          "color": "#000000"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "heading",
+  "request": {
+    "transcript": "Add a heading that says Summer Sale",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      }
+    }
+  },
+  "response": {
+    "status": "ready",
+    "operations": [
+      {
+        "operation": "text.create",
+        "parameters": {
+          "text": "Summer Sale",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      }
+    ]
+  }
+}

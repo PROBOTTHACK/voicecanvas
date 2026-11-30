@@ -6,3 +6,10 @@ dist/
 .DS_Store
 *.log
 .vite/
+
+# Python (backend)
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/

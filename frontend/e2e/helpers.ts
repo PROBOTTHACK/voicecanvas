@@ -4,7 +4,7 @@
  * hook (`window.__voicecanvasDebug__`). Scenes are set up through the app's own
  * command dispatcher, never by writing the document directly.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { RenderedGeometry } from "../src/services/canvas/FabricCanvasAdapter.ts";
 import type {} from "../src/services/canvas/devHooks.ts"; // declares window.__voicecanvasDebug__
 
@@ -332,6 +332,73 @@ export const RECT_FILL = [99, 102, 241, 255];
  * The specs run without a backend: answer "nobody is signed in" for the startup account
  * check, so no failed request is logged (the account spec mocks its own answers).
  */
+/** What the fake designs API holds; share one between browser contexts to act as one account. */
+export interface FakeProject {
+  document: { id: string; name: string; width: number; height: number; updatedAt: string };
+}
+export interface FakeDesigns {
+  designs: Map<string, { project: FakeProject; revision: number; thumbnail: Buffer | null; contentType: string }>;
+  calls: string[];
+  /** While true, every request fails as if the network were down. */
+  offline: boolean;
+}
+export const createFakeDesigns = (): FakeDesigns => ({ designs: new Map(), calls: [], offline: false });
+
+/**
+ * A fake of `/api/designs` (P-3's rules: revisions, If-Match, 409 when stale, 404 when
+ * missing) through `route`, so sync specs never need a backend.
+ */
+export async function fakeDesignsApi(target: Page | BrowserContext, state: FakeDesigns = createFakeDesigns()): Promise<FakeDesigns> {
+  const summary = (id: string) => {
+    const stored = state.designs.get(id)!;
+    const { name, width, height, updatedAt } = stored.project.document;
+    return { id, name, width, height, updatedAt, revision: stored.revision, hasThumbnail: stored.thumbnail !== null };
+  };
+  await target.route("**/api/designs**", async (route) => {
+    const request = route.request();
+    const method = request.method();
+    const path = new URL(request.url()).pathname;
+    state.calls.push(`${method} ${path}`);
+    if (state.offline) return route.abort("internetdisconnected");
+    const [id, sub] = path.replace(/^\/api\/designs\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    const notFound = () => route.fulfill({ status: 404, json: { detail: "This design wasn't found." } });
+    if (id === undefined) {
+      const designs = [...state.designs.keys()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      return route.fulfill({ json: { designs } });
+    }
+    const stored = state.designs.get(id);
+    if (sub === "thumbnail") {
+      if (method === "PUT") {
+        if (!stored) return notFound();
+        stored.thumbnail = request.postDataBuffer();
+        stored.contentType = request.headers()["content-type"] ?? "image/png";
+        return route.fulfill({ status: 204, body: "" });
+      }
+      if (!stored?.thumbnail) return notFound();
+      return route.fulfill({ status: 200, body: stored.thumbnail, contentType: stored.contentType });
+    }
+    if (method === "GET") return stored ? route.fulfill({ json: { summary: summary(id), project: stored.project }, headers: { ETag: `"${stored.revision}"` } }) : notFound();
+    if (method === "DELETE") {
+      if (!stored) return notFound();
+      state.designs.delete(id);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    const { project } = request.postDataJSON() as { project: FakeProject };
+    const ifMatch = request.headers()["if-match"];
+    if (ifMatch === undefined) {
+      if (stored) return route.fulfill({ status: 409, json: { detail: "A design with this id is already saved.", revision: stored.revision } });
+      state.designs.set(id, { project, revision: 1, thumbnail: null, contentType: "image/png" });
+      return route.fulfill({ status: 201, json: { summary: summary(id) }, headers: { ETag: '"1"' } });
+    }
+    if (!stored) return notFound();
+    if (`"${stored.revision}"` !== ifMatch) return route.fulfill({ status: 409, json: { detail: "This design was changed somewhere else.", revision: stored.revision } });
+    stored.project = project;
+    stored.revision += 1;
+    return route.fulfill({ json: { summary: summary(id) }, headers: { ETag: `"${stored.revision}"` } });
+  });
+  return state;
+}
+
 export async function mockSignedOut(page: Page): Promise<void> {
   await page.route("**/api/auth/me", (route) => route.fulfill({ json: { account: null } }));
 }

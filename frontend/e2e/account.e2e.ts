@@ -4,7 +4,7 @@
  * Signed-out use of the editor is unchanged.
  */
 import { test, type Page, type Route } from "@playwright/test";
-import { check, checkConsoleClean, openEditor, trackConsole } from "./helpers.ts";
+import { check, checkConsoleClean, fakeDesignsApi, openEditor, trackConsole } from "./helpers.ts";
 
 /** A tiny fake of the account API: one known account; the session is a flag. */
 async function fakeAccounts(page: Page) {
@@ -43,6 +43,8 @@ test("accounts: sign in, wrong password, create account, sign out", async ({ pag
   await page.setViewportSize({ width: 1440, height: 900 });
   const log = trackConsole(page);
   const { calls, known } = await fakeAccounts(page);
+  // Signed in, designs sync to the account (P-4): a fake designs API keeps this spec backend-free.
+  await fakeDesignsApi(page);
   await openEditor(page, { account: "own" });
 
   const header = page.locator("header");

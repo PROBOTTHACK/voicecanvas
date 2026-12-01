@@ -2,8 +2,10 @@ import { FolderOpen, X } from "lucide-react";
 import { AccountMenu } from "../account/AccountMenu";
 import { useDrafts } from "../../features/persistence/drafts";
 import { dismissProjectMessage, openProject, useProjectMessage } from "../../features/persistence/projectActions";
+import { useSyncStatus } from "../../features/sync/syncStatus";
 import { CreateDesign } from "./CreateDesign";
 import { DraftCard } from "./DraftCard";
+import { UploadOffer } from "./UploadOffer";
 
 /**
  * Home (EX-16): create a design from a size, and every draft kept in this
@@ -13,6 +15,7 @@ export function HomeScreen() {
   const drafts = useDrafts((state) => state.drafts);
   const loaded = useDrafts((state) => state.loaded);
   const problem = useProjectMessage((state) => state.message);
+  const synced = useSyncStatus((state) => state.active);
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-app text-fg">
@@ -55,8 +58,11 @@ export function HomeScreen() {
               <h2 id="drafts-heading" className="text-sm font-semibold">
                 Your drafts
               </h2>
-              <span className="text-xs text-subtle">Kept in this browser</span>
+              <span className="text-xs text-subtle" data-drafts-place>
+                {synced ? "Saved to your account · this browser keeps a copy" : "Kept in this browser"}
+              </span>
             </div>
+            <UploadOffer />
             {loaded && drafts.length === 0 ? (
               <p className="rounded-xl border border-dashed border-line px-4 py-10 text-center text-sm text-subtle">No designs yet. Pick a size above to start one.</p>
             ) : (

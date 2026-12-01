@@ -48,13 +48,30 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 - Built with: envelope checks only (`app/designs/envelope.py`), mirroring what the browser accepts on open, so the server never refuses a design the browser would open. This corrected three points of the detailed plan: a document id is any string of 1–200 characters (not a UUID), the page size any number in (0, 10000] (not whole pixels from 16), and `updatedAt` any string ≤ 100 (stored as text). Bodies ≤ 50 MB, refused with 413 before parsing; NaN/Infinity, NUL and unpaired surrogates refused (PostgreSQL can't store them). 200 designs per account (403 past it), 120 writes per minute per account (429), a calm 503 when the database is down.
 - Frontend: `services/designs/designsClient.ts` only (`DesignConflictError` with the current revision, `DesignsError` with the status); no visible change until P-4.
 
-### P-4 — Sync (L)
-- `cloudStorage` behind `DraftStorage`, writing to IndexedDB first and the server in the background (retry when back online).
-- On first sign-in, offer to upload this browser's drafts.
-- Conflicts (409) keep both: the other copy becomes "Name (conflicted copy)".
-- Home shows where each design lives (this browser / your account).
+### P-4 — Sync (L) — built 2026-12-01
+- **Sync layer:**
+  - `syncingStorage` wraps `DraftStorage`: IndexedDB first, then the account's sync engine is told. `drafts.ts`, autosave and the command engine are unchanged.
+  - Per-draft sync records live in a new IndexedDB store, `sync` (database version 3): `{accountId, revision, dirty, thumbnailDirty, deleted, problem}`.
+- **Engine** (`features/sync/syncEngine.ts`):
+  - It uploads one design at a time, about 2 s after a change, and right away when the page is hidden.
+  - It downloads after sign-in, when Home shows, and when the window regains focus.
+  - Everything downloaded goes through `parseProject`.
+  - The design open in the editor is never replaced or removed.
+- **Conflicts:** a stale save (409) keeps the account's version as a new design, "Name (conflicted copy)", and saves this browser's version over the original. Nothing is lost.
+- **Deletes:** deleting leaves a tombstone until the server confirms. A design deleted elsewhere is removed here if it's unchanged, and saved again if it was changed here.
+- **Failures:** offline, 429 and 5xx retry after 2, 5, 15, then 60 s, and again on `online`. A 401 signs out. 413, 403 and 422 show the server's message on the card.
+- **Decided with the user:**
+  - Signing out keeps every design in this browser.
+  - Drafts made while signed out reach the account only after a one-time question on Home ("Save the N designs in this browser to your account?"). The answer is remembered per account in `localStorage`.
+  - Designs created while signed in upload by themselves, including one created as the app opens, before the account check answers.
+- **Switching accounts:** a draft whose record belongs to another account counts as "only in this browser". The same id in the signed-in account is linked, and the newer `updatedAt` wins.
+- **UI:**
+  - Home: a status icon on each card (In your account, Saving…, Only in this browser, Offline, Not saved and why), a new subtitle, and the offer banner.
+  - The editor header shows a quiet status.
+  - Nothing changes when signed out.
 
-### P-5 — Images to object storage (M)
+### P-5 — Images to object storage (M) — detailed plan: [`P5_IMAGES_PLAN.md`](P5_IMAGES_PLAN.md)
+- The detailed plan replaces the "file format v4" below with packing at the storage boundary: files and export keep embedding images, and only stored drafts and account designs use hash refs.
 - MinIO in `docker-compose.yml`; presigned uploads; content-hash keys (the same image is stored once).
 - File format v4: assets referenced by key instead of embedded (with a migration from v3). Saving to a file and exporting still embed the images, so files stay self-contained.
 

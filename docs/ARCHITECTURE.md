@@ -111,7 +111,17 @@ Every edit reversible. Snapshot history OK for small docs; move toward patches/t
 The backend owns accounts (`backend/app/auth/`, `/api/auth/*`): Argon2id passwords, a session token in an httpOnly cookie (only its hash stored), a same-origin guard on state-changing requests. In the browser, `services/account/accountClient.ts` talks to it, `features/account/session.ts` keeps `store/accountStore.ts` (`unknown | signed-out | signed-in | unavailable`) and `components/account/` shows the header's Sign in button / account menu and the sign-in dialog. The session check runs in the background at startup; nothing else depends on it yet (designs are saved to the account from P-4).
 
 ## Designs API (P-3)
-`/api/designs` (`backend/app/api/designs.py`) keeps designs in the signed-in account: table `designs` keyed by (owner, document id) holding the whole project object as JSONB plus summary columns copied from `project.document`, and `design_thumbnails` beside it. The server checks only the envelope (`backend/app/designs/envelope.py`); content validation stays in the browser (`parseProject` on open). Writes are revisioned (`ETag: "<revision>"`, `If-Match` on update, 409 with the current revision when stale). The browser side is `services/designs/designsClient.ts`; nothing uses it yet; P-4 plugs it in behind `DraftStorage`.
+`/api/designs` (`backend/app/api/designs.py`) keeps designs in the signed-in account: table `designs` keyed by (owner, document id) holding the whole project object as JSONB plus summary columns copied from `project.document`, and `design_thumbnails` beside it. The server checks only the envelope (`backend/app/designs/envelope.py`); content validation stays in the browser (`parseProject` on open). Writes are revisioned (`ETag: "<revision>"`, `If-Match` on update, 409 with the current revision when stale). The browser side is `services/designs/designsClient.ts`, used by the sync layer (P-4).
+
+## Sync (P-4)
+- **The working copy stays in this browser.** `main.tsx` configures the drafts with `syncingStorage(indexedDbStorage, syncNotes)`: every write goes to IndexedDB first, then to the sync engine for the signed-in account.
+- **`features/sync/syncLifecycle.ts`** runs one engine per signed-in account. It starts on sign-in and stops on sign-out. It downloads when Home shows and on window focus, retries when the browser comes back `online`, and uploads when the page is hidden. It also handles the one-time upload offer.
+- **`features/sync/syncEngine.ts`:**
+  - It is pure of the DOM and the editor; its parts (client, storage, records, the "is this design open" check) are injected.
+  - It keeps a `SyncRecord` per draft in the IndexedDB store `sync`.
+  - It uploads one design at a time and downloads by comparing `list()` with the records.
+  - It resolves 409s by keeping a conflicted copy.
+  - It publishes per-design state to `useSyncStatus`, which Home's `SyncBadge`, the `UploadOffer` banner and the editor header's `SyncLabel` read.
 
 ## Services
 Speech provider and LLM provider are interfaces so implementations are swappable.

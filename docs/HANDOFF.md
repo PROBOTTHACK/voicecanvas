@@ -1,11 +1,13 @@
-# Handoff: voice done, persistence P-1 to P-3 done (2026-12-01)
+# Handoff: voice done, persistence P-1 to P-4 done (2026-12-02)
 
-**Start a new session by reading** `CLAUDE.md`, this file and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). The next milestone, P-4 (sync), has no detailed plan yet: write one in plan mode and get approval. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
+**Start a new session by reading** `CLAUDE.md`, this file, [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md) and then [`P5_IMAGES_PLAN.md`](P5_IMAGES_PLAN.md), the next milestone's detailed plan. It is **waiting for the user's approval**; don't build it before that.
+
+P-4 is committed together with this handoff and the P-5 plan. The working tree is clean. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
 
 ## Where things stand
 - **Branch:** `feat/voice-agent`. It is not merged to `main` and not pushed.
 - **Voice phase:** V-1 to V-7 are done ([`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md)). V-8 (streaming and WebSockets) was left for later.
-- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts) and P-3 (designs API) are done. **Next is P-4 (sync with the browser drafts).** P-5 (images in object storage) and P-6 (readiness) follow.
+- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API) and P-4 (sync) are done and committed. **Next is P-5 (images in object storage)**, planned in `P5_IMAGES_PLAN.md`. P-6 (readiness) follows.
 - **Commits on the branch** (oldest first):
 
 | Commit | Milestone |
@@ -21,7 +23,8 @@
 | `1d61446` | P-1: database foundation |
 | `dfef7d4` | P-2: accounts with email and password |
 | `b06cf2f` | docs: handoff and P-3 plan |
-| (next commit) | P-3: designs API |
+| `6347fb5` | P-3: designs API |
+| (latest) | P-4: sync with the account, handoff and P-5 plan |
 
 ## Running it locally (Windows)
 1. **Start the database:** start Docker Desktop, then run `docker compose up -d db` from the repo root. This is PostgreSQL 16 on **port 5433**. A native PostgreSQL 18 service already uses 5432; leave it alone.
@@ -42,10 +45,10 @@
 | Backend `pytest` (PostgreSQL running) | 411 passed |
 | `ruff check`, `ruff format --check`, `mypy` (strict) | clean |
 | Frontend `npx tsc -b` and `npm run lint` | clean |
-| `npm test` | 1128 unit tests |
+| `npm test` | 1153 unit tests |
 | `npm run build` | OK |
-| `npx playwright test` | 35/35 (about 14 min) |
-| Live check (throw-away database, server on :8765) | create 201 `"1"`, update 200 `"2"`, stale 409 with revision 2, other account 404, thumbnail round trip, delete 204 |
+| `npx playwright test` | 37/37 (about 13 min) |
+| P-4 live check (real backend on a throw-away database) | 15/15: upload offer, automatic upload, thumbnail, second browser downloads, conflicted copy, offline then online, delete reaches the other browser, sign-out keeps drafts |
 
 ## What exists
 - **Voice:**
@@ -73,8 +76,14 @@
   - Tables `designs` (key owner + document id, project as JSONB, `revision`) and `design_thumbnails`.
   - `GET /api/designs`, `GET|PUT|DELETE /api/designs/{id}` (PUT without `If-Match` creates; with `If-Match: "<rev>"` updates, 409 `{detail, revision}` when stale), `PUT|GET /api/designs/{id}/thumbnail`. Someone else's design is 404.
   - Envelope checks only; they mirror `validateDocument.ts` (ids are text, not UUIDs; page sides any number in (0, 10000]).
-  - Frontend: `services/designs/designsClient.ts` (`DesignConflictError`, `DesignsError`); nothing calls it yet.
-- **Drafts:** they live only in the browser (IndexedDB behind `DraftStorage` in `frontend/src/features/persistence/storage.ts`). Nothing is saved to the account yet; P-4 plugs `designsClient` in behind `DraftStorage`.
+  - Frontend: `services/designs/designsClient.ts` (`DesignConflictError`, `DesignsError`), used by the sync engine.
+- **Drafts and sync (P-4):**
+  - Drafts live in IndexedDB behind `DraftStorage` (`frontend/src/features/persistence/storage.ts`).
+  - `features/sync/syncingStorage.ts` wraps the drafts' storage, and `syncEngine.ts` keeps the signed-in account in step: one upload at a time, downloads on sign-in, when Home shows and on focus, and a conflicted copy on a 409.
+  - `syncLifecycle.ts` starts and stops the engine with the account and runs the upload offer.
+  - Status is in `useSyncStatus`.
+  - The IndexedDB database is at version 3 (store `sync`).
+  - Images are still embedded in each design (data URLs) until P-5.
 - **Test harness:**
   - Backend tests that need the database create a throw-away database per module, migrate it and drop it (`backend/tests/conftest.py`). They are skipped, with a visible reason, when PostgreSQL is down.
   - End-to-end specs never need a backend. `openEditor` calls `mockSignedOut` (in `frontend/e2e/helpers.ts`), and `account.e2e.ts` fakes `/api/auth/**`.
@@ -90,12 +99,26 @@
 
 ## Gotchas
 - **Windows shell:** long bash heredocs containing quotes break. Write a Python script to a file and run it, or use the edit tools.
+- **File edits through the shell may be blocked.** The permission classifier has refused file writes done by shell scripts and `sed`. Use the Edit and Write tools.
+- **Live checks without touching :8000.** The user's own `fastapi dev` server often runs on :8000 against the dev database. For a live check:
+  - run a backend on :8766 against a throw-away database, with `VOICECANVAS_CORS_ORIGINS='["http://localhost:5199"]'`;
+  - run `npx vite --config <scratchpad>/vite.p4live.config.mjs`, a copy of the project's config that serves on :5199 and proxies `/api` to :8766;
+  - drive both with a Node script that imports `frontend/node_modules/playwright` (see the P-4 check, which had two browser contexts on one account).
 - **Console checks in e2e specs:** Chrome logs every failed request. Specs that cause a 4xx or 5xx on purpose remove exactly those console entries before `checkConsoleClean`.
 - **Docker:** Docker Desktop may be stopped. Start it with `Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"`.
 - **Stray servers:** a uvicorn worker can outlive its parent. Kill it by PID if a port stays busy.
 - **SQLAlchemy 2.1:** `Row.tuple()` is deprecated; unpack rows directly.
 - **Async sessions and rollback:** a rollback expires loaded objects; reading `user.id` afterwards needs a lazy load, which fails in async (it surfaced as a 503). Capture ids first (the designs router takes only the owner id).
+- **e2e and sign-in:** a spec that signs in starts sync, so it must also fake `/api/designs` with `fakeDesignsApi` (`e2e/helpers.ts`). Otherwise its requests reach the Vite proxy with no backend behind it, and the console check fails.
 - **One TestClient per app:** each `TestClient` runs its own event loop, and the engine's pool can't be shared across loops. Switch accounts in tests by swapping the session cookie.
+
+## Next: P-5 in one paragraph
+- **Problem:** images are base64 data URLs inside each design, so every synced save re-uploads megabytes.
+- **Fix:** store each image once by SHA-256, in IndexedDB (a new store `images`) and in the account's object storage (MinIO in development, R2 later).
+- **How:** only the *stored* form of a design changes. Packed format 4 has `image: "sha256:…"` refs; packing and unpacking happen in a `DraftStorage` wrapper and in the sync engine.
+- **Unchanged:** the document model, the commands, the canvas, export and `.vcanvas` files.
+- **Backend:** a new `images` table, presigned upload and download through an `ObjectStore` interface (boto3), and an envelope check that every image of a v4 design was uploaded.
+- **Details:** `P5_IMAGES_PLAN.md`.
 
 ## Open decisions
 - Whether the server keeps design history beyond the latest revision.

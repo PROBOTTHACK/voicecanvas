@@ -4,6 +4,7 @@ import { goToDesign } from "../../features/app/location";
 import { matchPreset } from "../../features/document/pageSizes";
 import { deleteDraft, draftStorage, duplicateDraft, relativeTime, renameDraft } from "../../features/persistence/drafts";
 import type { DraftSummary } from "../../features/persistence/storage";
+import { SyncBadge } from "./SyncBadge";
 
 /** The draft's thumbnail as an object URL (revoked when no longer shown). */
 function useThumbnail(id: string, version: string): string | null {
@@ -66,9 +67,12 @@ export function DraftCard({ draft }: { draft: DraftSummary }) {
               }}
             />
           ) : (
-            <h3 className="truncate text-sm font-medium" title={draft.name} data-draft-name>
-              {draft.name}
-            </h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="min-w-0 truncate text-sm font-medium" title={draft.name} data-draft-name>
+                {draft.name}
+              </h3>
+              <SyncBadge id={draft.id} />
+            </div>
           )}
           <p className="truncate text-xs text-subtle" data-draft-meta>
             <span className="tabular-nums">

@@ -18,6 +18,7 @@ import { InlineRename } from "../ui/InlineRename";
 import { toggleExportPanel, useExportPanel } from "../../features/export/exportActions";
 import { ExportPanel } from "./ExportPanel";
 import { AccountMenu } from "../account/AccountMenu";
+import { SyncLabel } from "../home/SyncBadge";
 import { goHome } from "../../features/app/location";
 
 const STATUS_LABELS: Record<SaveStatus, string> = {
@@ -67,6 +68,7 @@ export function EditorHeader() {
         <span className="text-xs text-subtle" data-save-status={saveStatus} title="Changes are also kept in this browser.">
           {STATUS_LABELS[saveStatus]}
         </span>
+        <SyncLabel id={document.id} />
       </div>
       {problem && (
         <div role="alert" className="absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-md border border-line bg-panel-raised px-3 py-1.5 text-xs text-danger shadow-lg">

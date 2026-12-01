@@ -2,8 +2,10 @@ import type { CanvasDocument } from "../../types/document";
 import { parseProject } from "./projectFile";
 
 /*
- * Where the drafts live (this browser only; nothing is uploaded). Each draft is
- * one design: a summary for Home, the project file text, and a thumbnail.
+ * Where the drafts live in this browser. Each draft is one design: a summary
+ * for Home, the project file text, and a thumbnail. When someone is signed in,
+ * `features/sync/` also keeps them in the account (P-4); this stays the
+ * working copy.
  * The interface keeps the actions testable: IndexedDB in the app, memory in
  * unit tests.
  */
@@ -71,11 +73,53 @@ export function memoryStorage(initial: readonly { summary: DraftSummary; text: s
   };
 }
 
+/**
+ * How a draft stands with an account (P-4). `revision` is the server revision
+ * this browser last had (null: never saved to the account); `dirty` and
+ * `thumbnailDirty` mean local changes not uploaded yet; `deleted` is a
+ * tombstone kept until the server confirms the delete; `problem` is a message
+ * that stopped the upload (too large, the design limit). A record for another
+ * account doesn't count: for the signed-in account the draft is "only in this
+ * browser".
+ */
+export interface SyncRecord {
+  accountId: string;
+  revision: number | null;
+  dirty: boolean;
+  thumbnailDirty: boolean;
+  deleted: boolean;
+  problem?: string;
+}
+
+export interface SyncStore {
+  get(id: string): Promise<SyncRecord | null>;
+  put(id: string, record: SyncRecord): Promise<void>;
+  remove(id: string): Promise<void>;
+  all(): Promise<[string, SyncRecord][]>;
+}
+
+export function memorySyncStore(): SyncStore & { readonly records: Map<string, SyncRecord> } {
+  const records = new Map<string, SyncRecord>();
+  return {
+    records,
+    get: async (id) => records.get(id) ?? null,
+    put: async (id, record) => {
+      records.set(id, record);
+    },
+    remove: async (id) => {
+      records.delete(id);
+    },
+    all: async () => [...records.entries()],
+  };
+}
+
 const DB_NAME = "voicecanvas";
-const DB_VERSION = 2;
+/** 1: one autosaved project. 2: drafts (EX-16). 3: sync records (P-4). */
+const DB_VERSION = 3;
 const SUMMARIES = "drafts";
 const FILES = "draftFiles";
 const THUMBNAILS = "thumbnails";
+const SYNC = "sync";
 /** Version 1: one record, the current project. */
 const LEGACY_STORE = "autosave";
 const LEGACY_KEY = "current";
@@ -86,7 +130,7 @@ function openDb(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       const db = request.result;
       const transaction = request.transaction!;
-      for (const name of [SUMMARIES, FILES, THUMBNAILS]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      for (const name of [SUMMARIES, FILES, THUMBNAILS, SYNC]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       if (!db.objectStoreNames.contains(LEGACY_STORE)) return;
       // Version 1 -> 2: the autosaved project becomes the first draft.
       const read = transaction.objectStore(LEGACY_STORE).get(LEGACY_KEY);
@@ -148,5 +192,39 @@ export const indexedDbStorage: DraftStorage = {
     await run([THUMBNAILS], "readwrite", (t) => {
       t.objectStore(THUMBNAILS).put(image, id);
     });
+  },
+};
+
+const isSyncRecord = (value: unknown): value is SyncRecord =>
+  typeof value === "object" && value !== null && typeof (value as SyncRecord).accountId === "string" && typeof (value as SyncRecord).dirty === "boolean";
+
+/** Sync records in the same IndexedDB database. */
+export const indexedDbSyncStore: SyncStore = {
+  get: async (id) => {
+    const value = await run<unknown>([SYNC], "readonly", (t) => t.objectStore(SYNC).get(id));
+    return isSyncRecord(value) ? value : null;
+  },
+  put: async (id, record) => {
+    await run([SYNC], "readwrite", (t) => {
+      t.objectStore(SYNC).put(record, id);
+    });
+  },
+  remove: async (id) => {
+    await run([SYNC], "readwrite", (t) => {
+      t.objectStore(SYNC).delete(id);
+    });
+  },
+  all: async () => {
+    const result: [string, SyncRecord][] = [];
+    await run([SYNC], "readonly", (t) => {
+      const cursor = t.objectStore(SYNC).openCursor();
+      cursor.onsuccess = () => {
+        const current = cursor.result;
+        if (!current) return;
+        if (isSyncRecord(current.value)) result.push([String(current.key), current.value]);
+        current.continue();
+      };
+    });
+    return result;
   },
 };

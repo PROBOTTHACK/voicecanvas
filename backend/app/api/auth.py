@@ -6,17 +6,18 @@ and the rest of the app (drafts in the browser, voice) keeps working.
 
 import re
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import database_errors as shared_database_errors
 from app.api.rate_limit import FailureCounter, RateLimiter
 from app.auth.guard import require_same_origin
 from app.auth.passwords import hash_password, needs_rehash, verify_password
@@ -77,15 +78,9 @@ def normalized_email(raw: str) -> str:
     return email
 
 
-@asynccontextmanager
-async def database_errors() -> AsyncIterator[None]:
-    """Any database failure (down, timeout) becomes a calm 503."""
-    try:
-        yield
-    except HTTPException:
-        raise
-    except (SQLAlchemyError, OSError, TimeoutError) as error:
-        raise HTTPException(status_code=503, detail=MESSAGES["unavailable"]) from error
+def database_errors() -> AbstractAsyncContextManager[None]:
+    """Any database failure (down, timeout) becomes a calm 503 (app/api/errors.py)."""
+    return shared_database_errors(MESSAGES["unavailable"])
 
 
 async def guarded[T](work: Awaitable[T]) -> T:

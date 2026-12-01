@@ -73,6 +73,20 @@ The session is an httpOnly cookie `vc_session` (30 days, extended while used; `S
 must come from an allowed `Origin` or carry `X-VoiceCanvas: 1`. Errors are plain
 `{"detail": ...}`; with the database down these answer 503 and the rest of the app works.
 
+## Designs
+`/api/designs` (signed in; `docs/PERSISTENCE_PLAN.md`, P-3). Someone else's design answers 404.
+- `GET /api/designs` → `{"designs": [{id, name, width, height, updatedAt, revision, hasThumbnail}]}`, newest `updatedAt` first
+- `GET /api/designs/{id}` → `{summary, project}` with `ETag: "<revision>"`
+- `PUT /api/designs/{id} {"project": <.vcanvas object>}` without `If-Match` → 201 `{summary}` (create; 409 `{detail, revision}` when the id is taken)
+- the same with `If-Match: "<revision>"` → 200 `{summary}` (update; 409 `{detail, revision}` when the design changed meanwhile, 404 when missing)
+- `DELETE /api/designs/{id}` → 204 (the thumbnail goes too)
+- `PUT /api/designs/{id}/thumbnail` (raw PNG or JPEG body, ≤ 512 KB) → 204; `GET` → the image
+
+Only the envelope is checked (format, version ≤ 3, the document's id equal to the address, name,
+page size, `updatedAt`); bodies over `VOICECANVAS_MAX_DESIGN_BYTES` (50 MB) answer 413. Limits:
+`VOICECANVAS_MAX_DESIGNS` (200 per account, 403 past it), `VOICECANVAS_DESIGN_WRITES_PER_MINUTE`
+(120 saves/deletes per account, 429), `VOICECANVAS_MAX_THUMBNAIL_BYTES`.
+
 ## Measuring accuracy (golden set)
 `shared/golden/golden.json` holds ~100 commands with what a correct answer looks like
 (built by `shared/golden/build_golden.py`). The test suite checks the set itself without a

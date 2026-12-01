@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     session_days: int = 30
     cookie_secure: bool | None = None
 
+    # Designs kept in an account (P-3): how many per account, the largest save request
+    # (the browser's MAX_PROJECT_FILE_SIZE), the largest thumbnail, and saves/deletes per
+    # account per minute.
+    max_designs: int = 200
+    max_design_bytes: int = 50 * 1024 * 1024
+    max_thumbnail_bytes: int = 512 * 1024
+    design_writes_per_minute: int = 120
+
     @property
     def secure_cookies(self) -> bool:
         if self.cookie_secure is not None:

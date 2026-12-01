@@ -1,11 +1,11 @@
-# Handoff: voice done, persistence P-1 and P-2 done (2026-12-01)
+# Handoff: voice done, persistence P-1 to P-3 done (2026-12-01)
 
-**Start a new session by reading** `CLAUDE.md`, this file, [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md), and then [`P3_DESIGNS_API_PLAN.md`](P3_DESIGNS_API_PLAN.md) (the next milestone, waiting for approval). The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
+**Start a new session by reading** `CLAUDE.md`, this file and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). The next milestone, P-4 (sync), has no detailed plan yet: write one in plan mode and get approval. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
 
 ## Where things stand
 - **Branch:** `feat/voice-agent`. It is not merged to `main` and not pushed.
 - **Voice phase:** V-1 to V-7 are done ([`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md)). V-8 (streaming and WebSockets) was left for later.
-- **Cloud persistence phase:** P-1 (database foundation) and P-2 (accounts) are done. **Next is P-3 (the designs API).** P-4 (sync), P-5 (images in object storage) and P-6 (readiness) follow.
+- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts) and P-3 (designs API) are done. **Next is P-4 (sync with the browser drafts).** P-5 (images in object storage) and P-6 (readiness) follow.
 - **Commits on the branch** (oldest first):
 
 | Commit | Milestone |
@@ -20,10 +20,12 @@
 | `1799fa9` | V-7: hardening and golden-set evaluation |
 | `1d61446` | P-1: database foundation |
 | `dfef7d4` | P-2: accounts with email and password |
+| `b06cf2f` | docs: handoff and P-3 plan |
+| (next commit) | P-3: designs API |
 
 ## Running it locally (Windows)
 1. **Start the database:** start Docker Desktop, then run `docker compose up -d db` from the repo root. This is PostgreSQL 16 on **port 5433**. A native PostgreSQL 18 service already uses 5432; leave it alone.
-2. **Start the backend:** `uv` is not on PATH, so always call it as `python -m uv`:
+2. **Start the backend:** `uv` is not on PATH, so always call it as `python -m uv`. If the shell has `backend/.venv` activated, `python` is the venv's (no uv in it): use `C:\Users\ks190\anaconda3\python.exe -m uv` instead.
    ```bash
    cd backend
    python -m uv sync
@@ -37,12 +39,13 @@
 
 | Check | Result |
 |---|---|
-| Backend `pytest` (PostgreSQL running) | 388 passed |
+| Backend `pytest` (PostgreSQL running) | 411 passed |
 | `ruff check`, `ruff format --check`, `mypy` (strict) | clean |
 | Frontend `npx tsc -b` and `npm run lint` | clean |
-| `npm test` | 1117 unit tests |
+| `npm test` | 1128 unit tests |
 | `npm run build` | OK |
-| `npx playwright test` | 35/35 (about 13 min) |
+| `npx playwright test` | 35/35 (about 14 min) |
+| Live check (throw-away database, server on :8765) | create 201 `"1"`, update 200 `"2"`, stale 409 with revision 2, other account 404, thumbnail round trip, delete 204 |
 
 ## What exists
 - **Voice:**
@@ -52,7 +55,7 @@
   - The editor context carries `pronounTargets`. Clarification uses buttons.
   - Agent fixtures are in `shared/fixtures/agent/`. The golden set (107 cases) is in `shared/golden/`, and `python -m uv run python -m evals.run_golden` runs it.
 - **Database** (`backend/app/db/`):
-  - SQLAlchemy 2.1 async with asyncpg; Alembic migrations in `backend/migrations/` (head `3b81b802662e`).
+  - SQLAlchemy 2.1 async with asyncpg; Alembic migrations in `backend/migrations/` (head `8c4e1f7a2d93`). `test_models_match_the_migrations` fails when a model changes without a migration.
   - `GET /api/health` reports the database status.
 - **Accounts** (`backend/app/auth/`, `backend/app/api/auth.py`):
   - `POST /api/auth/register|login|logout`, `GET /api/auth/me`. The last returns `{"account": null}` when signed out; it is never a 401.
@@ -66,7 +69,12 @@
   - `store/accountStore.ts`: `unknown | signed-out | signed-in | unavailable`.
   - `features/account/session.ts`.
   - `components/account/AccountMenu.tsx` and `SignInDialog.tsx`, in the header and on Home.
-- **Drafts:** they live only in the browser (IndexedDB behind `DraftStorage` in `frontend/src/features/persistence/storage.ts`). Nothing is saved to the account yet; that comes in P-3 and P-4.
+- **Designs API** (`backend/app/api/designs.py`, `backend/app/designs/envelope.py`):
+  - Tables `designs` (key owner + document id, project as JSONB, `revision`) and `design_thumbnails`.
+  - `GET /api/designs`, `GET|PUT|DELETE /api/designs/{id}` (PUT without `If-Match` creates; with `If-Match: "<rev>"` updates, 409 `{detail, revision}` when stale), `PUT|GET /api/designs/{id}/thumbnail`. Someone else's design is 404.
+  - Envelope checks only; they mirror `validateDocument.ts` (ids are text, not UUIDs; page sides any number in (0, 10000]).
+  - Frontend: `services/designs/designsClient.ts` (`DesignConflictError`, `DesignsError`); nothing calls it yet.
+- **Drafts:** they live only in the browser (IndexedDB behind `DraftStorage` in `frontend/src/features/persistence/storage.ts`). Nothing is saved to the account yet; P-4 plugs `designsClient` in behind `DraftStorage`.
 - **Test harness:**
   - Backend tests that need the database create a throw-away database per module, migrate it and drop it (`backend/tests/conftest.py`). They are skipped, with a visible reason, when PostgreSQL is down.
   - End-to-end specs never need a backend. `openEditor` calls `mockSignedOut` (in `frontend/e2e/helpers.ts`), and `account.e2e.ts` fakes `/api/auth/**`.
@@ -86,6 +94,8 @@
 - **Docker:** Docker Desktop may be stopped. Start it with `Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"`.
 - **Stray servers:** a uvicorn worker can outlive its parent. Kill it by PID if a port stays busy.
 - **SQLAlchemy 2.1:** `Row.tuple()` is deprecated; unpack rows directly.
+- **Async sessions and rollback:** a rollback expires loaded objects; reading `user.id` afterwards needs a lazy load, which fails in async (it surfaced as a 503). Capture ids first (the designs router takes only the owner id).
+- **One TestClient per app:** each `TestClient` runs its own event loop, and the engine's pool can't be shared across loops. Switch accounts in tests by swapping the session cookie.
 
 ## Open decisions
 - Whether the server keeps design history beyond the latest revision.

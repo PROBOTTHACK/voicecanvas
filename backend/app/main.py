@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
 from app.agent.providers.openai_compatible import OpenAICompatibleProvider
-from app.api import agent, auth, health
+from app.api import agent, auth, designs, health
 from app.api.rate_limit import DailyBudget, FailureCounter, RateLimiter
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
@@ -61,12 +61,15 @@ def create_app(
     app.state.login_limiter = RateLimiter(10, 60)
     app.state.login_failures = FailureCounter(5, 15 * 60)
     app.state.register_limiter = RateLimiter(5, 60 * 60)
+    # Designs: saves and deletes per account.
+    app.state.design_write_limiter = RateLimiter(settings.design_writes_per_minute, 60)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-VoiceCanvas"],
+        allow_headers=["Content-Type", "X-VoiceCanvas", "If-Match"],
+        expose_headers=["ETag"],
         allow_credentials=True,
     )
 
@@ -87,6 +90,7 @@ def create_app(
     app.include_router(health.router, prefix="/api")
     app.include_router(agent.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(designs.router, prefix="/api")
     return app
 
 

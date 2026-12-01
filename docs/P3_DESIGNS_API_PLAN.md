@@ -1,6 +1,6 @@
-# P-3: Designs API (detailed plan, awaiting approval)
+# P-3: Designs API (detailed plan, built 2026-12-01)
 
-Part of [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). Written 2026-12-01. **Get explicit approval before building.**
+Part of [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). Written 2026-12-01, approved and built the same day. **Corrections made while building:** the envelope mirrors what the browser accepts on open (`validateDocument.ts`), so a document id is any string of 1–200 characters (column `String(200)`, not uuid), width and height are any number in (0, 10000] (column `Double`), and `updatedAt` is any string ≤ 100, stored verbatim as text. A create on a taken id answers 409 with `revision` too, and a wrong thumbnail `Content-Type` answers 415. See `PERSISTENCE_PLAN.md` (P-3) for what was built.
 
 ## Context
 P-2 gave each person an account (cookie session, `current_user`, `require_same_origin`). P-3 adds the server side for keeping designs in that account: a table and a small REST API, scoped to the owner, with revisions so two tabs can't silently overwrite each other. The browser doesn't use it yet. P-4 plugs it in behind `DraftStorage` with sync and conflict handling. That keeps P-3 testable on its own.

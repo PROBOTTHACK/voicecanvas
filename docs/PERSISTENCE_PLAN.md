@@ -42,9 +42,11 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 - Built with: sessions of 30 days, extended while in use (token in an httpOnly `SameSite=Lax` cookie `vc_session` on `/api`, only its SHA-256 stored, `Secure` in production); passwords 8–200 characters, Argon2id; same-origin check on every state-changing request (`Origin` in `cors_origins`, else header `X-VoiceCanvas: 1`); 10 sign-ins per minute per IP, 5 wrong passwords per 15 minutes per email, 5 sign-ups per hour per IP; a calm 503 when the database is down.
 - Frontend: a sign-in / create-account dialog and an account menu in the header; signed-out use stays exactly as today.
 
-### P-3 — Designs API (M) — detailed plan: [`P3_DESIGNS_API_PLAN.md`](P3_DESIGNS_API_PLAN.md)
-- Table `designs` (id = document id, owner, name, size, `updated_at`, `revision`, project text as JSONB, thumbnail).
-- `GET /api/designs` (summaries), `GET/PUT/DELETE /api/designs/{id}`, `PUT` with `If-Match: <revision>` (409 on conflict), thumbnail upload/download; every query scoped to the owner.
+### P-3 — Designs API (M) — built 2026-12-01 (plan: [`P3_DESIGNS_API_PLAN.md`](P3_DESIGNS_API_PLAN.md))
+- Tables `designs` (primary key owner + document id; name, width, height, `updated_at` = the document's `updatedAt` verbatim, `revision`, the project object as JSONB, `size_bytes`, `saved_at`) and `design_thumbnails` (apart, so listings never load images; cascades with the design); migration `8c4e1f7a2d93`.
+- `GET /api/designs` (summaries, newest first), `GET/PUT/DELETE /api/designs/{id}`, `PUT` without `If-Match` creates (201; 409 when the id is taken), with `If-Match: "<revision>"` updates (409 with the current revision when stale), thumbnail upload/download (PNG or JPEG, ≤ 512 KB, magic bytes checked); every query scoped to the owner, someone else's design answers 404.
+- Built with: envelope checks only (`app/designs/envelope.py`), mirroring what the browser accepts on open, so the server never refuses a design the browser would open. This corrected three points of the detailed plan: a document id is any string of 1–200 characters (not a UUID), the page size any number in (0, 10000] (not whole pixels from 16), and `updatedAt` any string ≤ 100 (stored as text). Bodies ≤ 50 MB, refused with 413 before parsing; NaN/Infinity, NUL and unpaired surrogates refused (PostgreSQL can't store them). 200 designs per account (403 past it), 120 writes per minute per account (429), a calm 503 when the database is down.
+- Frontend: `services/designs/designsClient.ts` only (`DesignConflictError` with the current revision, `DesignsError` with the status); no visible change until P-4.
 
 ### P-4 — Sync (L)
 - `cloudStorage` behind `DraftStorage`, writing to IndexedDB first and the server in the background (retry when back online).

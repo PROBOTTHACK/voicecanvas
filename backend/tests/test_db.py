@@ -3,12 +3,15 @@
 import asyncio
 
 from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.config import Settings
 from app.db.engine import database_ok
+from app.db.models import Base
 from app.main import create_app
 from tests.conftest import alembic_config
 
@@ -42,6 +45,25 @@ def test_migrations_go_down_and_up_cleanly(database_url: str) -> None:
             await engine.dispose()
 
     assert asyncio.run(version())
+
+
+def test_models_match_the_migrations(database_url: str) -> None:
+    """What `alembic revision --autogenerate` would find: nothing, if the hand-checked
+    migrations describe exactly the tables in app/db/models.py."""
+
+    def diff(connection: Connection) -> list[object]:
+        context = MigrationContext.configure(connection)
+        return list(compare_metadata(context, Base.metadata))
+
+    async def check() -> list[object]:
+        engine = create_async_engine(database_url)
+        try:
+            async with engine.connect() as connection:
+                return await connection.run_sync(diff)
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(check()) == []
 
 
 def test_health_reports_the_database(database_url: str) -> None:

@@ -2,13 +2,25 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import (
+    DateTime,
+    Double,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-__all__ = ["Base", "User", "UserSession"]
+__all__ = ["Base", "Design", "DesignThumbnail", "User", "UserSession"]
 
 
 class User(Base):
@@ -35,3 +47,53 @@ class UserSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Design(Base):
+    """A design kept in an account: the whole `.vcanvas` project object, stored as-is.
+
+    Keyed by (owner, document id), so two accounts can hold the same document id. The
+    summary columns are copied from `project.document` on every write (app/designs/).
+    `revision` starts at 1 and goes up by one per update (the ETag).
+    """
+
+    __tablename__ = "designs"
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The document's own id (any non-empty string up to 200, as the browser accepts).
+    id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    width: Mapped[float] = mapped_column(Double)
+    height: Mapped[float] = mapped_column(Double)
+    project: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The document's `updatedAt`, verbatim (the browser writes ISO 8601 UTC, so text order
+    # is time order).
+    updated_at: Mapped[str] = mapped_column(String(100))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+Index("ix_designs_owner_id_updated_at", Design.owner_id, Design.updated_at.desc())
+
+
+class DesignThumbnail(Base):
+    """A design's preview image, apart from the design so listings never load images."""
+
+    __tablename__ = "design_thumbnails"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner_id", "design_id"],
+            ["designs.owner_id", "designs.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    design_id: Mapped[str] = mapped_column(String(200), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

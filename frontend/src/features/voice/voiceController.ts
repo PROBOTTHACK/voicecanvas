@@ -1,32 +1,76 @@
 import { AgentError, type AgentClient, type ClarificationTurn } from "../../services/agent/agentClient";
 import { echoAgentClient } from "../../services/agent/echoAgentClient";
+import { silentSpeechOutput, type SpeechOutput } from "../../services/speech/speechOutput";
 import type { SpeechEvent, SpeechService } from "../../services/speech/speechService";
 import { unsupportedSpeechService } from "../../services/speech/speechService";
 import { useEditorStore } from "../../store/editorStore";
 import { useVoiceStore } from "../../store/voiceStore";
 import { buildEditorContext, fitRequest } from "./editorContext";
 import { runAgentOperations } from "./runAgentOperations";
-import { IDLE, VOICE_MESSAGES, voiceReducer, type ClarificationOption, type VoiceEvent } from "./voiceState";
+import { IDLE, VOICE_MESSAGES, voiceReducer, type ClarificationOption, type VoiceEvent, type VoiceState } from "./voiceState";
 
 /*
  * Runs the voice state machine: feeds it speech and agent events and performs the side
  * effects. The services are injected at startup (`main.tsx`), like the draft storage, so
  * tests use fakes. The agent's operations are dispatched through the command engine with
- * origin "voice" (`runAgentOperations`), like any other edit.
+ * origin "voice" (`runAgentOperations`), like any other edit. Replies are also spoken
+ * aloud (`SpeechOutput`) unless the person turned that off; speaking stops before the mic
+ * opens, so the recognizer never hears the app.
  */
 
 let speech: SpeechService = unsupportedSpeechService;
 let agent: AgentClient = echoAgentClient;
+let output: SpeechOutput = silentSpeechOutput;
+let preferences: Pick<Storage, "getItem" | "setItem"> | null = null;
+
+/** Where the speaker on/off choice is remembered. */
+export const SPEAK_REPLIES_KEY = "vc.speakReplies";
 /** Bumped on every new listening session or cancel; events from older sessions are dropped. */
 let session = 0;
 /** Bumped on every agent request or cancel; late answers to older requests are dropped. */
 let request = 0;
 
-export function configureVoice(options: { speech?: SpeechService; agent?: AgentClient }): void {
+export function configureVoice(options: { speech?: SpeechService; agent?: AgentClient; output?: SpeechOutput; preferences?: Pick<Storage, "getItem" | "setItem"> | null }): void {
   cancelVoice();
   if (options.speech) speech = options.speech;
   if (options.agent) agent = options.agent;
-  useVoiceStore.setState({ supported: speech.supported });
+  if (options.output) output = options.output;
+  if (options.preferences !== undefined) preferences = options.preferences;
+  useVoiceStore.setState({ supported: speech.supported, canSpeak: output.supported, speakReplies: preferences?.getItem(SPEAK_REPLIES_KEY) !== "off" });
+}
+
+/** The speaker toggle: speak replies aloud or not (remembered). */
+export function setSpeakReplies(on: boolean): void {
+  useVoiceStore.setState({ speakReplies: on });
+  preferences?.setItem(SPEAK_REPLIES_KEY, on ? "on" : "off");
+  if (!on) output.cancel();
+}
+
+/** What the voice bar says aloud when it reaches `state` (null: nothing). */
+export function replyFor(state: VoiceState): string | null {
+  switch (state.status) {
+    case "completed":
+    case "failed":
+      return state.message;
+    case "clarifying": {
+      const labels = state.options.map((option) => option.label);
+      if (labels.length === 0) return state.question;
+      const list = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
+      return `${state.question} ${list}?`;
+    }
+    default:
+      return null;
+  }
+}
+
+function speakFor(previous: VoiceState, next: VoiceState): void {
+  if (next.status === "listening" || next.status === "idle") {
+    if (previous.status !== next.status) output.cancel();
+    return;
+  }
+  if (!useVoiceStore.getState().speakReplies) return;
+  const reply = replyFor(next);
+  if (reply) output.speak(reply);
 }
 
 function send(event: VoiceEvent): void {
@@ -34,6 +78,7 @@ function send(event: VoiceEvent): void {
   const next = voiceReducer(previous, event);
   if (next === previous) return;
   useVoiceStore.setState({ voice: next });
+  speakFor(previous, next);
   if (next.status === "processing" && previous.status !== "processing") void interpret(next.transcript, next.conversation);
 }
 
@@ -126,5 +171,6 @@ export function cancelVoice(): void {
   session += 1;
   request += 1;
   if (micOpen) speech.abort();
+  output.cancel();
   useVoiceStore.setState({ voice: IDLE });
 }

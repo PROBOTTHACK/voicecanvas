@@ -1,8 +1,12 @@
-# Handoff: voice done, persistence P-1 to P-5 done (2026-12-06)
+# Handoff: voice, persistence P-1 to P-5 and demo-ready voice (2026-12-06)
 
-**Start a new session by reading** `CLAUDE.md`, this file and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). The next milestone is P-6 (readiness). It has no detailed plan yet: write one in plan mode and get the user's approval before building.
+**Start a new session by reading** `CLAUDE.md`, this file, [`DEMO.md`](DEMO.md) and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md).
 
-P-5 (images in object storage) is built and goes into one commit with this handoff once the user approves. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
+P-5 is committed (`e0c034a`). Demo-ready voice is built and committed together with this handoff once the user approves. Its parts: real-model measurement, prompt and `ids` fixes, spoken replies, the demo script and the golden `demo` category.
+
+**Next steps:**
+- Re-measure the golden categories the free quota cut off (position, page, history, multi, unsupported, injection) on a fresh day.
+- Then P-6 (readiness). It has no detailed plan yet: write one in plan mode and get approval before building. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
 
 ## Where things stand
 - **Branch:** `feat/voice-agent`. It is not merged to `main` and not pushed.
@@ -25,7 +29,8 @@ P-5 (images in object storage) is built and goes into one commit with this hando
 | `b06cf2f` | docs: handoff and P-3 plan |
 | `6347fb5` | P-3: designs API |
 | `b089aa0` | P-4: sync with the account, handoff and P-5 plan |
-| (latest) | P-5: images in object storage, this handoff |
+| `e0c034a` | P-5: images in object storage |
+| (latest) | Demo-ready voice: prompt fixes, spoken replies, DEMO.md, this handoff |
 
 ## Running it locally (Windows)
 1. **Start the database and the image storage:** start Docker Desktop, then run `docker compose up -d db storage` from the repo root.
@@ -45,12 +50,13 @@ P-5 (images in object storage) is built and goes into one commit with this hando
 
 | Check | Result |
 |---|---|
-| Backend `pytest` (PostgreSQL and storage running) | 425 passed |
+| Backend `pytest` (PostgreSQL and storage running) | 442 passed |
 | `ruff check`, `ruff format --check`, `mypy` (strict) | clean |
 | Frontend `npx tsc -b` and `npm run lint` | clean |
-| `npm test` | 1177 unit tests |
+| `npm test` | 1184 unit tests |
 | `npm run build` | OK |
 | `npx playwright test` | 37/37 (about 13 min) |
+| Golden set, real model (2026-12-06) | first run 87/107 (11 unanswered: DNS, rate limit); after the fixes 79 of the 80 answered correct, no retries, median 1.8 s; the rest hit the daily free limit (see `DEMO.md`) |
 | P-5 live check (real backend, throw-away database and bucket, two browsers) | 17/17: one object per photo, design JSON about 1 KB, duplicate adds no object, second browser shows the photo, offline message then opens once online, `.vcanvas` still embeds the photo |
 
 ## What exists
@@ -109,7 +115,7 @@ P-5 (images in object storage) is built and goes into one commit with this hando
 - **Full regression** means:
   - backend: `pytest`, `ruff check`, `ruff format --check`, `mypy`;
   - frontend: `npx tsc -b`, `npm run lint`, `npm test`, `npm run build`, and Playwright (run it in the background).
-- **Don't run the golden eval with the user's key.** It spends their free quota; they run it themselves.
+- **The golden eval spends the user's free Groq quota** (about 400k tokens for a full run; the free daily limit runs out during a second full run). Run it only with the user's explicit permission, prefer `--only <category>`, and use `--delay 4`.
 - **Live checks use a throw-away database.** Create one with `docker compose exec -T db createdb -U voicecanvas <name>`, point a server on a spare port at it, then drop it. Never touch the dev database's data.
 - **Keep user details private:** no personal data in requests to outside services.
 

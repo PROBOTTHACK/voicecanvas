@@ -4,6 +4,7 @@ anything outside the allowlist."""
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -59,6 +60,24 @@ def unknown_ids(result: AgentResult, known: set[str]) -> list[str]:
     return unknown
 
 
+# The prompt calls "objectIds" / "objectId" "ids" / "id" for short, and models sometimes
+# copy the short name. Only the name is fixed; validation is exactly as strict.
+SHORT_NAMES = {"ids": "objectIds", "id": "objectId"}
+
+
+def _full_parameter_names(data: dict[str, Any]) -> None:
+    operations = data.get("operations")
+    if not isinstance(operations, list):
+        return
+    for operation in operations:
+        parameters = operation.get("parameters") if isinstance(operation, dict) else None
+        if not isinstance(parameters, dict):
+            continue
+        for short, full in SHORT_NAMES.items():
+            if short in parameters and full not in parameters:
+                parameters[full] = parameters.pop(short)
+
+
 def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | str:
     """The validated response, or a short description of what was wrong (for the retry)."""
     try:
@@ -67,6 +86,7 @@ def parse_reply(raw: str, known_ids: set[str] | None = None) -> AgentResult | st
         return "the reply was not valid JSON"
     if not isinstance(data, dict):
         return "the reply must be one JSON object"
+    _full_parameter_names(data)
     operations = data.get("operations")
     too_many = isinstance(operations, list) and len(operations) > MAX_OPERATIONS
     if data.get("status") == "ready" and too_many:

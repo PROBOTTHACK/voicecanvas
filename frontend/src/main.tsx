@@ -14,6 +14,7 @@ import { configureVoice } from './features/voice/voiceController'
 import { loadSession } from './features/account/session'
 import { httpAgentClient } from './services/agent/httpAgentClient'
 import { createWebSpeechService } from './services/speech/webSpeechService'
+import { createBrowserSpeechOutput } from './services/speech/speechOutput'
 
 // Drafts live in this browser's IndexedDB; the first screen (Home, or the
 // design in the address) is ready before the app appears. Signed in, every
@@ -24,8 +25,9 @@ import { createWebSpeechService } from './services/speech/webSpeechService'
 const drafts = imageStorage(indexedDbStorage, indexedDbImageStore, accountImages)
 configureDrafts({ storage: syncingStorage(drafts, syncNotes), thumbnail: renderThumbnail })
 startAutosave()
-// Voice: the browser's speech recognition and the backend agent (/api, proxied in dev).
-configureVoice({ speech: createWebSpeechService(), agent: httpAgentClient })
+// Voice: the browser's speech recognition and the backend agent (/api, proxied in dev);
+// replies are spoken with the browser's speech synthesis (the speaker toggle remembers off).
+configureVoice({ speech: createWebSpeechService(), agent: httpAgentClient, output: createBrowserSpeechOutput(), preferences: localStorage })
 // Before routing: a design created as the app opens (#/new) is noted for the account.
 startSync({ storage: indexedDbStorage, records: indexedDbSyncStore, images: indexedDbImageStore })
 await startRouting()

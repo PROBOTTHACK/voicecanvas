@@ -1,14 +1,15 @@
-import { ArrowUp, CircleAlert, CircleCheck, CircleHelp, Info, LoaderCircle, Mic, MicOff, X } from "lucide-react";
+import { ArrowUp, CircleAlert, CircleCheck, CircleHelp, Info, LoaderCircle, Mic, MicOff, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   cancelVoice,
   chooseClarificationOption,
   dismissVoiceResult,
+  setSpeakReplies,
   submitText,
   toggleListening,
 } from "../../features/voice/voiceController";
 import { isVoiceBusy, VOICE_MESSAGES, type ClarificationOption, type VoiceState } from "../../features/voice/voiceState";
-import { selectSpeechSupported, selectVoice, useVoiceStore } from "../../store/voiceStore";
+import { selectCanSpeak, selectSpeakReplies, selectSpeechSupported, selectVoice, useVoiceStore } from "../../store/voiceStore";
 import { IconButton } from "../ui/IconButton";
 import { Waveform } from "./Waveform";
 
@@ -17,11 +18,13 @@ const PRIVACY_NOTE =
 
 /**
  * Floating voice bar over the canvas: mic (click, or hold M), live transcript, result line
- * and a typed fallback. UI only: state and actions live in `features/voice`.
+ * (also spoken aloud unless muted with the speaker button) and a typed fallback. UI only: state and actions live in `features/voice`.
  */
 export function VoiceBar() {
   const voice = useVoiceStore(selectVoice);
   const supported = useVoiceStore(selectSpeechSupported);
+  const canSpeak = useVoiceStore(selectCanSpeak);
+  const speakReplies = useVoiceStore(selectSpeakReplies);
   const [text, setText] = useState("");
   const listening = voice.status === "listening";
   const busy = isVoiceBusy(voice);
@@ -74,6 +77,15 @@ export function VoiceBar() {
             className="h-9 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-sm text-fg placeholder:text-subtle focus:outline-none"
           />
           <IconButton icon={ArrowUp} label="Send command" type="submit" size="sm" disabled={busy || text.trim() === ""} />
+          {canSpeak && (
+            <IconButton
+              icon={speakReplies ? Volume2 : VolumeX}
+              label={speakReplies ? "Mute spoken replies" : "Speak replies aloud"}
+              size="sm"
+              aria-pressed={speakReplies}
+              onClick={() => setSpeakReplies(!speakReplies)}
+            />
+          )}
           <span className="inline-flex h-8 w-8 items-center justify-center text-subtle" title={PRIVACY_NOTE} aria-label={PRIVACY_NOTE} role="img">
             <Info size={14} strokeWidth={1.75} />
           </span>

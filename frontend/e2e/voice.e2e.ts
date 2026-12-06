@@ -3,7 +3,7 @@
  * (mocked here with page.route: no backend, no LLM), and a "ready" answer runs through
  * the command engine as voice. Covers the typed fallback, hold-M push-to-talk with a
  * scripted recognizer (real speech can't be automated), M while typing, one-step undo,
- * an unsupported answer and a backend error.
+ * an unsupported answer, a backend error, and spoken replies with the speaker toggle (D-3).
  */
 import { test, type Page, type Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
@@ -109,10 +109,14 @@ test("voice: typed and spoken commands edit the design through the engine", asyn
   await page.evaluate(async () => {
     const { createFakeSpeechService } = await import("/src/services/speech/fakeSpeechService.ts");
     const { configureVoice } = await import("/src/features/voice/voiceController.ts");
+    const { createFakeSpeechOutput } = await import("/src/services/speech/speechOutput.ts");
     const fake = createFakeSpeechService();
+    const output = createFakeSpeechOutput();
     (globalThis as unknown as { __voiceFake: typeof fake }).__voiceFake = fake;
-    configureVoice({ speech: fake });
+    (globalThis as unknown as { __voiceOut: typeof output }).__voiceOut = output;
+    configureVoice({ speech: fake, output, preferences: null });
   });
+  const spoken = () => page.evaluate(() => [...(globalThis as unknown as { __voiceOut: { spoken: string[] } }).__voiceOut.spoken]);
   await blurAll(page);
   await page.keyboard.down("m");
   check("holding M opens the mic", (await voiceStatus(page)) === "listening");
@@ -129,6 +133,13 @@ test("voice: typed and spoken commands edit the design through the engine", asyn
   await bar.getByText("Changed the background to #000000.").waitFor();
   doc = await documentState(page);
   check("spoken command changed the background as voice", doc.background === "#000000" && doc.lastOrigin === "voice", JSON.stringify(doc));
+  check("the reply is spoken aloud", JSON.stringify(await spoken()) === JSON.stringify(["Changed the background to #000000."]), JSON.stringify(await spoken()));
+
+  // The speaker button mutes spoken replies (and says so).
+  const speaker = bar.getByRole("button", { name: "Mute spoken replies" });
+  check("speaker button on by default", (await speaker.getAttribute("aria-pressed")) === "true");
+  await speaker.click();
+  check("muted: the button flips", (await bar.getByRole("button", { name: "Speak replies aloud" }).getAttribute("aria-pressed")) === "false");
 
   // 7. Releasing with nothing heard explains it and sends nothing.
   const before = requests.length;
@@ -136,6 +147,8 @@ test("voice: typed and spoken commands edit the design through the engine", asyn
   await page.keyboard.up("m");
   await bar.getByText("Didn't catch that. Try again.").waitFor();
   check("empty utterance -> Didn't catch that, no request", requests.length === before);
+  check("muted: nothing more is spoken", (await spoken()).length === 1, JSON.stringify(await spoken()));
+  await bar.getByRole("button", { name: "Speak replies aloud" }).click();
 
   // Step 4's 503 is test-induced: Chrome logs any failed request. Drop exactly that entry;
   // every other error still fails the spec.

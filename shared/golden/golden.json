@@ -6588,5 +6588,833 @@
         }
       ]
     }
+  },
+  {
+    "id": "demo-01",
+    "category": "demo",
+    "transcript": "Change the background to light blue",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "document.set_background",
+          "params": {
+            "color": {
+              "near": "#ADD8E6",
+              "tolerance": 100
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-02",
+    "category": "demo",
+    "transcript": "Add a heading that says Summer Sale",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "text.create",
+          "params": {
+            "text": {
+              "ci": "Summer Sale"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-03",
+    "category": "demo",
+    "transcript": "Use a handwriting font for the heading",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1"
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "text.change_format",
+          "params": {
+            "objectIds": {
+              "set": [
+                "text-1"
+              ]
+            },
+            "fontFamily": "Caveat Variable"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-04",
+    "category": "demo",
+    "transcript": "Center it",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [
+        "rect-1"
+      ],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1",
+          "selected": true
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "layout.position",
+          "params": {
+            "objectIds": {
+              "set": [
+                "rect-1"
+              ]
+            },
+            "anchor": "center"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-05",
+    "category": "demo",
+    "transcript": "Add a yellow star",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "shape.create",
+          "params": {
+            "shape": "star",
+            "fill": {
+              "near": "#FFFF00",
+              "tolerance": 120
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-06",
+    "category": "demo",
+    "transcript": "Move it to the top-right corner",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [
+        "rect-1"
+      ],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1",
+          "selected": true
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "layout.position",
+          "params": {
+            "objectIds": {
+              "set": [
+                "rect-1"
+              ]
+            },
+            "anchor": "top_right",
+            "relativeTo": {
+              "absent": true
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-07",
+    "category": "demo",
+    "transcript": "Rotate it by 45 degrees",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [
+        "rect-1"
+      ],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1",
+          "selected": true
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "anyOf": [
+        [
+          {
+            "operation": "selection.rotate",
+            "params": {
+              "objectIds": {
+                "set": [
+                  "rect-1"
+                ]
+              },
+              "angle": 45
+            }
+          }
+        ],
+        [
+          {
+            "operation": "object.rotate",
+            "params": {
+              "objectId": "rect-1",
+              "rotation": 45
+            }
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "demo-08",
+    "category": "demo",
+    "transcript": "Make it twice as big",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [
+        "rect-1"
+      ],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [
+        "rect-1"
+      ],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1",
+          "selected": true
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "selection.scale",
+          "params": {
+            "objectIds": {
+              "set": [
+                "rect-1"
+              ]
+            },
+            "sx": 2,
+            "sy": {
+              "optional": 2
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-09",
+    "category": "demo",
+    "transcript": "Add a blue circle with a diameter of 200 pixels",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "shape.create",
+          "params": {
+            "shape": "circle",
+            "width": 200,
+            "height": 200,
+            "fill": {
+              "near": "#0000FF",
+              "tolerance": 120
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-10",
+    "category": "demo",
+    "transcript": "Make the circle red",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "circle-a",
+          "type": "circle",
+          "label": "Circle",
+          "x": 100,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-b",
+          "type": "circle",
+          "label": "Circle",
+          "x": 440,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-c",
+          "type": "circle",
+          "label": "Circle",
+          "x": 780,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        }
+      ]
+    },
+    "expect": {
+      "status": "clarification_required",
+      "options": {
+        "subsetOf": [
+          "circle-a",
+          "circle-b",
+          "circle-c"
+        ],
+        "min": 2
+      }
+    }
+  },
+  {
+    "id": "demo-11",
+    "category": "demo",
+    "transcript": "Make the circle red",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "circle-a",
+          "type": "circle",
+          "label": "Circle",
+          "x": 100,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-b",
+          "type": "circle",
+          "label": "Circle",
+          "x": 440,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "circle-c",
+          "type": "circle",
+          "label": "Circle",
+          "x": 780,
+          "y": 440,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "object.change_fill",
+          "params": {
+            "objectIds": {
+              "set": [
+                "circle-c"
+              ]
+            },
+            "fill": {
+              "near": "#FF0000",
+              "tolerance": 120
+            }
+          }
+        }
+      ]
+    },
+    "conversation": [
+      {
+        "question": "Which circle do you mean?",
+        "answer": "Right circle (id circle-c)"
+      }
+    ]
+  },
+  {
+    "id": "demo-12",
+    "category": "demo",
+    "transcript": "Add a heading saying Hello and center it",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "ready",
+      "anyOf": [
+        [
+          {
+            "operation": "text.create",
+            "params": {
+              "text": {
+                "ci": "Hello"
+              }
+            }
+          }
+        ],
+        [
+          {
+            "operation": "text.create",
+            "params": {
+              "text": {
+                "ci": "Hello"
+              }
+            }
+          },
+          {
+            "operation": "layout.position",
+            "params": {
+              "objectIds": {
+                "set": [
+                  "$1"
+                ]
+              },
+              "anchor": "center"
+            }
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "demo-13",
+    "category": "demo",
+    "transcript": "Make it a LinkedIn post and scale the design to fit",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1"
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "document.resize",
+          "params": {
+            "width": 1200,
+            "height": 1200,
+            "scaleContent": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-14",
+    "category": "demo",
+    "transcript": "Undo",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": [
+        {
+          "id": "rect-1",
+          "type": "rectangle",
+          "label": "Rectangle",
+          "x": 100,
+          "y": 100,
+          "width": 300,
+          "height": 200,
+          "color": "#6366F1"
+        },
+        {
+          "id": "circle-1",
+          "type": "circle",
+          "label": "Circle",
+          "x": 500,
+          "y": 500,
+          "width": 200,
+          "height": 200,
+          "color": "#22C55E"
+        },
+        {
+          "id": "text-1",
+          "type": "text",
+          "label": "Summer Sale",
+          "x": 240,
+          "y": 800,
+          "width": 600,
+          "height": 77,
+          "color": "#111111",
+          "fontFamily": "Inter Variable",
+          "fontSize": 64,
+          "fontWeight": "700"
+        }
+      ]
+    },
+    "expect": {
+      "status": "ready",
+      "operations": [
+        {
+          "operation": "history.undo",
+          "params": {}
+        }
+      ]
+    }
+  },
+  {
+    "id": "demo-15",
+    "category": "demo",
+    "transcript": "What's the weather today?",
+    "context": {
+      "canvas": {
+        "width": 1080,
+        "height": 1080,
+        "background": "#FFFFFF"
+      },
+      "selectedObjectIds": [],
+      "enteredGroupId": null,
+      "lastCreatedObjectId": null,
+      "pronounTargets": [],
+      "objects": []
+    },
+    "expect": {
+      "status": "unsupported"
+    }
   }
 ]

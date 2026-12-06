@@ -245,3 +245,43 @@ def test_stats_count_attempts() -> None:
     stats = InterpretStats()
     asyncio.run(interpret(REQUEST, FakeProvider(["nope", RECTANGLE]), stats))
     assert stats.attempts == 2
+
+
+def test_short_parameter_names_are_accepted_without_a_retry() -> None:
+    # The prompt calls objectIds "ids" for short; a model copying that isn't a mistake
+    # worth a second round trip. Validation stays as strict (unknown ids still fail).
+    reply = {
+        "status": "ready",
+        "operations": [
+            {
+                "operation": "object.change_fill",
+                "parameters": {"ids": ["circle-1"], "fill": "#0000FF"},
+            }
+        ],
+    }
+    provider = FakeProvider([json.dumps(reply)])
+    result = asyncio.run(interpret(SCENE, provider))
+    assert isinstance(result, ReadyResponse)
+    assert result.to_wire()["operations"][0]["parameters"] == {
+        "objectIds": ["circle-1"],
+        "fill": "#0000FF",
+    }
+    assert len(provider.calls) == 1
+
+    both = {
+        "status": "ready",
+        "operations": [
+            {
+                "operation": "object.change_fill",
+                "parameters": {"ids": ["circle-1"], "objectIds": ["circle-1"], "fill": "#0000FF"},
+            }
+        ],
+    }
+    retried = FakeProvider([json.dumps(both), fill("circle-1")])
+    assert isinstance(asyncio.run(interpret(SCENE, retried)), ReadyResponse)
+    assert len(retried.calls) == 2  # "ids" beside "objectIds" is still an unknown field
+
+
+def test_prompt_says_to_use_defaults_and_ask_only_about_objects() -> None:
+    assert "the editor uses its defaults" in SYSTEM_PROMPT
+    assert "Ask a question ONLY to choose between objects" in SYSTEM_PROMPT

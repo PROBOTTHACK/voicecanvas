@@ -41,6 +41,21 @@ class Settings(BaseSettings):
     max_thumbnail_bytes: int = 512 * 1024
     design_writes_per_minute: int = 120
 
+    # Uploaded images (P-5), kept once per account by SHA-256 in S3-compatible storage:
+    # `docker compose up -d storage` in development, Cloudflare R2 in production (region
+    # "auto"). `storage_public_url` is the address browsers use for presigned URLs, when it
+    # differs from the one the server uses. The largest image matches the editor's
+    # MAX_IMAGE_FILE_SIZE.
+    storage_endpoint_url: str = "http://localhost:9000"
+    storage_public_url: str | None = None
+    storage_bucket: str = "voicecanvas"
+    storage_access_key: str = "voicecanvas"
+    storage_secret_key: SecretStr = SecretStr("voicecanvas-dev-secret")
+    storage_region: str = "us-east-1"
+    storage_timeout_seconds: float = 10.0
+    max_image_bytes: int = 10 * 1024 * 1024
+    image_url_seconds: int = 300
+
     @property
     def secure_cookies(self) -> bool:
         if self.cookie_secure is not None:

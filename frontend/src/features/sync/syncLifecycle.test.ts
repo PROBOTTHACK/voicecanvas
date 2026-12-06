@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInitialAccountState, useAccountStore } from "../../store/accountStore";
 import { createEmptyDocument } from "../document/createDocument";
+import { memoryImageStore } from "../images/imageStore";
 import { serializeProject } from "../persistence/projectFile";
 import { memoryStorage, memorySyncStore, summaryOf, type DraftStorage } from "../persistence/storage";
 import { fakeDesignsServer } from "./fakeDesigns.fixture";
@@ -30,7 +31,7 @@ afterEach(() => {
 function run(storage: DraftStorage = memoryStorage()) {
   const server = fakeDesignsServer();
   const offers = offersStore();
-  stop = startSync({ storage, records: memorySyncStore(), client: server.client, offers, delay: 60_000 });
+  stop = startSync({ storage, records: memorySyncStore(), images: memoryImageStore(), client: server.client, imagesClient: server.imagesClient, offers, delay: 60_000 });
   return { server, offers, storage };
 }
 

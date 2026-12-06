@@ -1,13 +1,13 @@
-# Handoff: voice done, persistence P-1 to P-4 done (2026-12-02)
+# Handoff: voice done, persistence P-1 to P-5 done (2026-12-06)
 
-**Start a new session by reading** `CLAUDE.md`, this file, [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md) and then [`P5_IMAGES_PLAN.md`](P5_IMAGES_PLAN.md), the next milestone's detailed plan. It is **waiting for the user's approval**; don't build it before that.
+**Start a new session by reading** `CLAUDE.md`, this file and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). The next milestone is P-6 (readiness). It has no detailed plan yet: write one in plan mode and get the user's approval before building.
 
-P-4 is committed together with this handoff and the P-5 plan. The working tree is clean. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
+P-5 (images in object storage) is built and goes into one commit with this handoff once the user approves. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
 
 ## Where things stand
 - **Branch:** `feat/voice-agent`. It is not merged to `main` and not pushed.
 - **Voice phase:** V-1 to V-7 are done ([`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md)). V-8 (streaming and WebSockets) was left for later.
-- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API) and P-4 (sync) are done and committed. **Next is P-5 (images in object storage)**, planned in `P5_IMAGES_PLAN.md`. P-6 (readiness) follows.
+- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API), P-4 (sync) and P-5 (images) are done. **Next is P-6 (readiness)**: R2 by settings, account deletion, quotas, image garbage collection, backup and deployment notes.
 - **Commits on the branch** (oldest first):
 
 | Commit | Milestone |
@@ -24,10 +24,13 @@ P-4 is committed together with this handoff and the P-5 plan. The working tree i
 | `dfef7d4` | P-2: accounts with email and password |
 | `b06cf2f` | docs: handoff and P-3 plan |
 | `6347fb5` | P-3: designs API |
-| (latest) | P-4: sync with the account, handoff and P-5 plan |
+| `b089aa0` | P-4: sync with the account, handoff and P-5 plan |
+| (latest) | P-5: images in object storage, this handoff |
 
 ## Running it locally (Windows)
-1. **Start the database:** start Docker Desktop, then run `docker compose up -d db` from the repo root. This is PostgreSQL 16 on **port 5433**. A native PostgreSQL 18 service already uses 5432; leave it alone.
+1. **Start the database and the image storage:** start Docker Desktop, then run `docker compose up -d db storage` from the repo root.
+   - `db` is PostgreSQL 16 on **port 5433**. A native PostgreSQL 18 service already uses 5432; leave it alone.
+   - `storage` is VersityGW, S3-compatible, on **port 9000**, with the bucket `voicecanvas`. Signed-in image sync needs it; without it, image uploads answer 503 and retry later. MinIO no longer publishes Docker images.
 2. **Start the backend:** `uv` is not on PATH, so always call it as `python -m uv`. If the shell has `backend/.venv` activated, `python` is the venv's (no uv in it): use `C:\Users\ks190\anaconda3\python.exe -m uv` instead.
    ```bash
    cd backend
@@ -42,13 +45,13 @@ P-4 is committed together with this handoff and the P-5 plan. The working tree i
 
 | Check | Result |
 |---|---|
-| Backend `pytest` (PostgreSQL running) | 411 passed |
+| Backend `pytest` (PostgreSQL and storage running) | 425 passed |
 | `ruff check`, `ruff format --check`, `mypy` (strict) | clean |
 | Frontend `npx tsc -b` and `npm run lint` | clean |
-| `npm test` | 1153 unit tests |
+| `npm test` | 1177 unit tests |
 | `npm run build` | OK |
 | `npx playwright test` | 37/37 (about 13 min) |
-| P-4 live check (real backend on a throw-away database) | 15/15: upload offer, automatic upload, thumbnail, second browser downloads, conflicted copy, offline then online, delete reaches the other browser, sign-out keeps drafts |
+| P-5 live check (real backend, throw-away database and bucket, two browsers) | 17/17: one object per photo, design JSON about 1 KB, duplicate adds no object, second browser shows the photo, offline message then opens once online, `.vcanvas` still embeds the photo |
 
 ## What exists
 - **Voice:**
@@ -83,7 +86,20 @@ P-4 is committed together with this handoff and the P-5 plan. The working tree i
   - `syncLifecycle.ts` starts and stops the engine with the account and runs the upload offer.
   - Status is in `useSyncStatus`.
   - The IndexedDB database is at version 3 (store `sync`).
-  - Images are still embedded in each design (data URLs) until P-5.
+  - Since P-5 the stored designs are packed (see Images).
+- **Images (P-5):**
+  - **Browser side:**
+    - `features/images/imageStore.ts` keeps images by SHA-256, in the IndexedDB store `images` (database version 4).
+    - `features/persistence/packing.ts` turns version 3 text into packed version 4 text (`"image": "sha256:…"`) and back.
+    - `features/persistence/imageStorage.ts` is the `DraftStorage` wrapper. It throws `ImagesUnavailableError` when it can't load an image, and the route then shows a plain message.
+    - `services/designs/imagesClient.ts` talks to the images API.
+  - **Files and export** still embed images as data URLs (format 3).
+  - **Sync engine:** uploads missing images before a design, fetches images after a download, and validates with `readStoredProject`.
+  - **Backend:**
+    - `app/api/images.py` serves `/api/images`: `missing`, `{hash}/upload` (presigned PUT, checksum signed in), `{hash}/confirm` and `GET {hash}` (302).
+    - `app/storage/objects.py` is the `ObjectStore`: boto3, or `MemoryObjectStore` in tests.
+    - Table `images`, migration head `c5d2a9e47b10`.
+    - `envelope.py` accepts version 4 when every image is uploaded.
 - **Test harness:**
   - Backend tests that need the database create a throw-away database per module, migrate it and drop it (`backend/tests/conftest.py`). They are skipped, with a visible reason, when PostgreSQL is down.
   - End-to-end specs never need a backend. `openEditor` calls `mockSignedOut` (in `frontend/e2e/helpers.ts`), and `account.e2e.ts` fakes `/api/auth/**`.
@@ -98,6 +114,8 @@ P-4 is committed together with this handoff and the P-5 plan. The working tree i
 - **Keep user details private:** no personal data in requests to outside services.
 
 ## Gotchas
+- **Live checks with images:** create a throw-away bucket with `docker compose exec -T storage mkdir -p /data/<name>` (in Git Bash, set `MSYS_NO_PATHCONV=1` first). Start the backend with `VOICECANVAS_STORAGE_BUCKET=<name>`, then `rm -rf` the directory afterwards. Sign-ups are limited to 5 per hour per IP, so restart the throw-away backend if a script registers many accounts.
+- **Never edit `frontend/src` while Playwright runs:** the dev server reloads, and the run is no longer trustworthy.
 - **Windows shell:** long bash heredocs containing quotes break. Write a Python script to a file and run it, or use the edit tools.
 - **File edits through the shell may be blocked.** The permission classifier has refused file writes done by shell scripts and `sed`. Use the Edit and Write tools.
 - **Live checks without touching :8000.** The user's own `fastapi dev` server often runs on :8000 against the dev database. For a live check:
@@ -112,16 +130,17 @@ P-4 is committed together with this handoff and the P-5 plan. The working tree i
 - **e2e and sign-in:** a spec that signs in starts sync, so it must also fake `/api/designs` with `fakeDesignsApi` (`e2e/helpers.ts`). Otherwise its requests reach the Vite proxy with no backend behind it, and the console check fails.
 - **One TestClient per app:** each `TestClient` runs its own event loop, and the engine's pool can't be shared across loops. Switch accounts in tests by swapping the session cookie.
 
-## Next: P-5 in one paragraph
-- **Problem:** images are base64 data URLs inside each design, so every synced save re-uploads megabytes.
-- **Fix:** store each image once by SHA-256, in IndexedDB (a new store `images`) and in the account's object storage (MinIO in development, R2 later).
-- **How:** only the *stored* form of a design changes. Packed format 4 has `image: "sha256:…"` refs; packing and unpacking happen in a `DraftStorage` wrapper and in the sync engine.
-- **Unchanged:** the document model, the commands, the canvas, export and `.vcanvas` files.
-- **Backend:** a new `images` table, presigned upload and download through an `ObjectStore` interface (boto3), and an envelope check that every image of a v4 design was uploaded.
-- **Details:** `P5_IMAGES_PLAN.md`.
+## Next: P-6 (readiness)
+Scope from `PERSISTENCE_PLAN.md` plus what P-5 left out. It needs a detailed plan and the user's approval first.
+- Cloudflare R2 by settings, with bucket CORS for the app's origin.
+- Deleting an account with all its data, including its objects in storage. The rows already cascade; the objects don't.
+- Per-account quotas: designs exist already; add storage bytes.
+- Garbage collection of images no design uses any more.
+- Possibly moving thumbnails out of PostgreSQL.
+- Backup and deployment notes.
 
 ## Open decisions
 - Whether the server keeps design history beyond the latest revision.
 - The deployment target (needed only before a public prototype).
-- Cloudflare R2 credentials (there is no account yet; MinIO for now, from P-5).
+- Cloudflare R2 credentials (there is no account yet; VersityGW in development).
 - Password reset by email, and "remember me".

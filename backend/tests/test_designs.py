@@ -248,7 +248,7 @@ def test_envelope_rejections(client: TestClient) -> None:
     good = project(design_id)
     cases: list[tuple[dict[str, Any], str]] = [
         (_with(good, "photoshop", "format"), "This isn't a VoiceCanvas design."),
-        (_with(good, 4, "version"), "newer version"),
+        (_with(good, 5, "version"), "newer version"),
         (_with(good, True, "version"), "This isn't a VoiceCanvas design."),
         (_without(good, "document"), "This isn't a VoiceCanvas design."),
         (_without(good, "savedAt"), "This isn't a VoiceCanvas design."),

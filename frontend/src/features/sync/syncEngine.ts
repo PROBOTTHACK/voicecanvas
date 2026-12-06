@@ -1,8 +1,11 @@
 import { DesignConflictError, DesignsError, type DesignsClient, type StoredDesign } from "../../services/designs/designsClient";
+import type { ImagesClient } from "../../services/designs/imagesClient";
 import type { CanvasDocument } from "../../types/document";
 import { createId } from "../../utils/id";
 import { MAX_NAME_LENGTH } from "../commands/handlers/rename";
-import { parseProject, serializeProject, type ProjectFile } from "../persistence/projectFile";
+import { bytesOf, sha256Hex, type ImageStore } from "../images/imageStore";
+import { imageHashes, packProject, readStoredProject, writeStoredProject, type StoredProject } from "../persistence/packing";
+import type { ProjectFile } from "../persistence/projectFile";
 import { summaryOf, type DraftStorage, type SyncRecord, type SyncStore } from "../persistence/storage";
 import { useSyncStatus, type DesignSyncState } from "./syncStatus";
 
@@ -20,14 +23,23 @@ import { useSyncStatus, type DesignSyncState } from "./syncStatus";
  * the person. Everything downloaded is validated like a file being opened
  * (`parseProject`).
  *
+ * Images (P-5): designs are stored and uploaded packed (`persistence/packing.ts`),
+ * each image a `sha256:` reference. Before a design is saved to the account, the
+ * images the account lacks are uploaded, one at a time; after a design is
+ * downloaded, the images this browser lacks are fetched (when that fails, opening
+ * the design fetches them later).
+ *
  * Pure of the DOM and of the editor: everything it needs is injected, so the
  * unit tests run it against an in-memory server.
  */
 
 export interface SyncEngineOptions {
   client: DesignsClient;
-  /** The browser's own storage (not the syncing wrapper, so downloads aren't uploaded back). */
+  imagesClient: ImagesClient;
+  /** The browser's own storage, holding the stored (packed) form (not the wrappers, so downloads aren't uploaded back). */
   storage: DraftStorage;
+  /** Images by hash in this browser. */
+  images: ImageStore;
   records: SyncStore;
   accountId: string;
   /** True while the design is open in the editor. */
@@ -76,6 +88,7 @@ export const conflictName = (name: string): string =>
   name.length + CONFLICT_SUFFIX.length <= MAX_NAME_LENGTH ? `${name}${CONFLICT_SUFFIX}` : `${name.slice(0, MAX_NAME_LENGTH - CONFLICT_SUFFIX.length).trimEnd()}${CONFLICT_SUFFIX}`;
 
 export const UNREADABLE = "This design couldn't be read, so it wasn't saved to your account.";
+export const IMAGES_MISSING_HERE = "Some images in this design are missing from this browser, so it wasn't saved to your account.";
 
 type Failure = { kind: "transient" } | { kind: "signed-out" } | { kind: "problem"; message: string };
 
@@ -93,7 +106,7 @@ const savedAtOf = (project: unknown): string | undefined =>
   typeof project === "object" && project !== null && typeof (project as { savedAt?: unknown }).savedAt === "string" ? (project as { savedAt: string }).savedAt : undefined;
 
 export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
-  const { client, storage, records, accountId } = options;
+  const { client, imagesClient, storage, images, records, accountId } = options;
   const delay = options.delay ?? SYNC_DELAY_MS;
   const backoff = options.backoff ?? SYNC_BACKOFF_MS;
   const isOpen = options.isOpen ?? (() => false);
@@ -104,6 +117,13 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** Drafts only in this browser when the engine started: they wait for the upload offer. */
   const heldBack = new Set<string>();
+  /**
+   * Drafts written while `start` decides what is held back: they were written with this
+   * account signed in, so they belong to it (like `ownWrites`), even when `start` read the
+   * drafts before the note's record.
+   */
+  let starting = true;
+  const notedWhileStarting = new Set<string>();
   /** Saved again since its upload started (the upload then leaves it dirty). */
   const edited = new Set<string>();
   const thumbnailEdited = new Set<string>();
@@ -166,11 +186,30 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   // --- Downloads -----------------------------------------------------------
 
+  /** The account's design, validated like a file being opened (its images aren't loaded); null when invalid. */
+  const readDownloaded = (stored: StoredDesign): StoredProject | null => readStoredProject(JSON.stringify(stored.project));
+
+  /** Fetches the images of a downloaded design that this browser lacks. Best effort: opening the design tries again. */
+  async function fetchImages(refs: Map<string, string>): Promise<void> {
+    for (const hash of new Set(refs.values())) {
+      if (stopped) return;
+      try {
+        if (await images.has(hash)) continue;
+        const image = await imagesClient.download(hash);
+        if (!image || (await sha256Hex(await bytesOf(image))) !== hash) continue;
+        await images.put(hash, image);
+      } catch {
+        return; // offline or refused: later
+      }
+    }
+  }
+
   /** Writes the account's version as this browser's draft; false when it isn't a valid design. */
   async function writeDownloaded(id: string, stored: StoredDesign): Promise<boolean> {
-    const parsed = parseProject(JSON.stringify(stored.project));
-    if (!parsed.ok || parsed.value.id !== id) return false;
-    await storage.save(summaryOf(parsed.value), serializeProject(parsed.value, savedAtOf(stored.project)));
+    const read = readDownloaded(stored);
+    if (!read || read.document.id !== id) return false;
+    await storage.save(summaryOf(read.document), writeStoredProject(read, savedAtOf(stored.project)));
+    await fetchImages(read.refs);
     if (stored.summary.hasThumbnail) {
       const image = await client.thumbnail(id);
       if (image) await storage.saveThumbnail(id, image);
@@ -192,10 +231,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   async function keepAccountCopy(id: string): Promise<number | null> {
     const stored = await client.get(id);
     if (!stored) return null;
-    const parsed = parseProject(JSON.stringify(stored.project));
-    if (parsed.ok) {
-      const copy: CanvasDocument = { ...parsed.value, id: createId(), name: conflictName(parsed.value.name) };
-      await storage.save(summaryOf(copy), serializeProject(copy));
+    const read = readDownloaded(stored);
+    if (read) {
+      const copy: CanvasDocument = { ...read.document, id: createId(), name: conflictName(read.document.name) };
+      await storage.save(summaryOf(copy), writeStoredProject({ document: copy, refs: read.refs }));
+      await fetchImages(read.refs);
       if (stored.summary.hasThumbnail) {
         const image = await client.thumbnail(id);
         if (image) await storage.saveThumbnail(copy.id, image);
@@ -218,23 +258,39 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       await change(id, (current) => (current && current.revision === null ? null : current && { ...current, dirty: false }));
       return;
     }
-    const parsed = parseProject(text);
-    if (!parsed.ok) {
+    const read = readStoredProject(text);
+    if (!read) {
       await change(id, (current) => current && { ...current, problem: UNREADABLE });
       return;
     }
-    const project = JSON.parse(text) as ProjectFile;
+    // A draft from before P-5 still embeds its images: upload it packed.
+    const packed = await packProject(text, images);
+    await uploadImages(packed);
+    // The packed form (version 4): the server checks it as an envelope only.
+    const project = JSON.parse(packed) as ProjectFile;
     try {
       const summary = record.revision === null ? await client.create(id, project) : await client.update(id, project, record.revision);
       await uploaded(id, summary.revision);
     } catch (error) {
       if (!(error instanceof DesignConflictError)) throw error;
-      if (record.revision === null) await linkExisting(id, parsed.value);
+      if (record.revision === null) await linkExisting(id, read.document);
       else {
         // Saved somewhere else first: keep that version as a copy, then save this one over the original.
         const current = await keepAccountCopy(id);
         await change(id, (latest) => latest && { ...latest, revision: current, dirty: true });
       }
+    }
+  }
+
+  /** Uploads the design's images the account doesn't have yet, before the design itself. */
+  async function uploadImages(packed: string): Promise<void> {
+    const hashes = imageHashes(packed);
+    if (hashes.length === 0) return;
+    for (const hash of await imagesClient.missing(hashes)) {
+      if (stopped) return;
+      const image = await images.get(hash);
+      if (!image) throw new DesignsError(IMAGES_MISSING_HERE, 422);
+      await imagesClient.upload(hash, image);
     }
   }
 
@@ -372,22 +428,30 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     async start(ownWrites = []) {
       const all = new Map(await records.all());
       for (const draft of await storage.list()) if (!mine(all.get(draft.id))) heldBack.add(draft.id);
-      for (const id of ownWrites) {
+      for (const id of ownWrites) notedWhileStarting.add(id);
+      // A live Set: notes arriving during this loop are visited too.
+      for (const id of notedWhileStarting) {
         if (!heldBack.delete(id)) continue;
-        await change(id, () => ({ ...fresh(), thumbnailDirty: true }));
+        await change(id, (current) => current ?? { ...fresh(), thumbnailDirty: true });
       }
+      starting = false;
+      notedWhileStarting.clear();
       await pull();
       await process();
     },
     async noteSaved(id) {
-      if (stopped || heldBack.has(id)) return;
+      if (stopped) return;
+      if (starting) notedWhileStarting.add(id);
+      if (heldBack.has(id)) return;
       edited.add(id);
       await change(id, (current) => (current ? { ...current, dirty: true, deleted: false, problem: undefined } : fresh()));
       await publish();
       schedule();
     },
     async noteThumbnail(id) {
-      if (stopped || heldBack.has(id)) return;
+      if (stopped) return;
+      if (starting) notedWhileStarting.add(id);
+      if (heldBack.has(id)) return;
       thumbnailEdited.add(id);
       await change(id, (current) => (current ? { ...current, thumbnailDirty: true } : { ...fresh(), thumbnailDirty: true }));
       schedule();

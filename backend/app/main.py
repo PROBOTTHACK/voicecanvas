@@ -13,11 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
 from app.agent.providers.openai_compatible import OpenAICompatibleProvider
-from app.api import agent, auth, designs, health
+from app.api import agent, auth, designs, health, images
 from app.api.rate_limit import DailyBudget, FailureCounter, RateLimiter
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
 from app.logging_setup import configure_logging
+from app.storage.objects import ObjectStore, S3ObjectStore
 
 logger = logging.getLogger("voicecanvas")
 
@@ -39,9 +40,12 @@ def provider_from_settings(settings: Settings) -> LLMProvider | None:
 
 
 def create_app(
-    settings: Settings, provider: LLMProvider | None = None, engine: AsyncEngine | None = None
+    settings: Settings,
+    provider: LLMProvider | None = None,
+    engine: AsyncEngine | None = None,
+    object_store: ObjectStore | None = None,
 ) -> FastAPI:
-    """``provider`` and ``engine`` override the configured ones (tests)."""
+    """``provider``, ``engine`` and ``object_store`` override the configured ones (tests)."""
     configure_logging(settings)
     db_engine = engine if engine is not None else create_engine(settings)
 
@@ -63,6 +67,9 @@ def create_app(
     app.state.register_limiter = RateLimiter(5, 60 * 60)
     # Designs: saves and deletes per account.
     app.state.design_write_limiter = RateLimiter(settings.design_writes_per_minute, 60)
+    # Images (P-5): object storage (no connection until first used), uploads per account.
+    app.state.object_store = object_store if object_store is not None else S3ObjectStore(settings)
+    app.state.image_write_limiter = RateLimiter(settings.design_writes_per_minute, 60)
 
     app.add_middleware(
         CORSMiddleware,
@@ -91,6 +98,7 @@ def create_app(
     app.include_router(agent.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(designs.router, prefix="/api")
+    app.include_router(images.router, prefix="/api")
     return app
 
 

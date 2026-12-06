@@ -123,5 +123,11 @@ The backend owns accounts (`backend/app/auth/`, `/api/auth/*`): Argon2id passwor
   - It resolves 409s by keeping a conflicted copy.
   - It publishes per-design state to `useSyncStatus`, which Home's `SyncBadge`, the `UploadOffer` banner and the editor header's `SyncLabel` read.
 
+## Images (P-5)
+- **Packed at the storage boundary, not in the model.** The document, the commands, Fabric, export and `.vcanvas` files keep images embedded as data URLs (project format 3). Only *stored* designs are packed (format 4, `features/persistence/packing.ts`): each asset holds `"image": "sha256:<hex>"`, and the bytes are kept once in an `ImageStore` (`features/images/imageStore.ts`; the IndexedDB store `images`, database version 4).
+- **The storage stack** in `main.tsx` is `syncingStorage(imageStorage(indexedDbStorage, indexedDbImageStore, accountImages), syncNotes)`. `imageStorage` packs on `save` and unpacks on `load`, so `drafts.ts`, autosave and routing still see version 3 text, and a duplicated design shares its images. An image missing here is fetched from the account (`accountImages`, signed in only). If it can't be, `load` throws `ImagesUnavailableError`, and the route shows "Some images in this design couldn't be loaded. Try again when you're online." instead of opening a broken design.
+- **The sync engine** reads the raw, packed storage. Before saving a design to the account, it asks `imagesClient.missing` and uploads those images one at a time (presigned PUT straight to object storage). After a download, it fetches the images this browser lacks (best effort). It validates downloads with `readStoredProject` (`placeholderUnpack` + `parseProject`). Drafts from before P-5 are packed when uploaded.
+- **Backend:** `backend/app/api/images.py` (table `images`, owner + hash) and `backend/app/storage/objects.py` (`ObjectStore`: S3-compatible through boto3, in-memory for tests). A packed design is accepted only when every image it refers to is in the account.
+
 ## Services
 Speech provider and LLM provider are interfaces so implementations are swappable.

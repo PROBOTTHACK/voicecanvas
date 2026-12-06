@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     DateTime,
     Double,
     ForeignKey,
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-__all__ = ["Base", "Design", "DesignThumbnail", "User", "UserSession"]
+__all__ = ["Base", "Design", "DesignThumbnail", "Image", "User", "UserSession"]
 
 
 class User(Base):
@@ -97,3 +98,23 @@ class DesignThumbnail(Base):
     content_type: Mapped[str] = mapped_column(String(20))
     data: Mapped[bytes] = mapped_column(LargeBinary)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Image(Base):
+    """An uploaded image in an account (P-5), filed by the SHA-256 of its bytes.
+
+    The bytes live in object storage under `images/<owner_id>/<hash>`
+    (app/storage/objects.py). A row is written only after the upload was checked, so a
+    design may refer to the image only once it is here (app/designs/envelope.py).
+    """
+
+    __tablename__ = "images"
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Lower-case hex.
+    hash: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
+    mime: Mapped[str] = mapped_column(String(20))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

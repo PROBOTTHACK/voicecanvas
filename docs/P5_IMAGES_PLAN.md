@@ -1,6 +1,10 @@
-# P-5: Images in object storage (detailed plan, awaiting approval)
+# P-5: Images in object storage (detailed plan, built 2026-12-06)
 
-Part of [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). Written 2026-12-02. **Get explicit approval before building.** Commit P-4 first if it still isn't committed.
+Part of [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md). Written 2026-12-02, approved and built 2026-12-06.
+
+**As built, two changes from this plan:**
+- MinIO no longer publishes Docker images, so development storage is VersityGW. It is the `storage` service in `docker-compose.yml`: port 9000, no console, and the bucket is a directory created at start, so there is no `minio-init`.
+- The live check found a P-4 race in the sync engine's start, which was fixed (see `DECISIONS.md`).
 
 ## Context
 **The problem.** Uploaded images live inside each design as base64 data URLs (`document.assets[*].dataUrl`, `frontend/src/types/document.ts`). Since P-4, every save of a design with photos re-uploads megabytes: a 10 MB photo is about 13 MB of JSON on every edit, and it counts against the 50 MB design limit. A duplicated design stores the same images twice, both in the browser and in the account.

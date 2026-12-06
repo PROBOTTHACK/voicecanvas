@@ -1,4 +1,5 @@
 import { designsClient, type DesignsClient } from "../../services/designs/designsClient";
+import { imagesClient, type ImagesClient } from "../../services/designs/imagesClient";
 import { useAccountStore, type AccountState } from "../../store/accountStore";
 import { useEditorStore } from "../../store/editorStore";
 import { loadSession } from "../account/session";
@@ -6,6 +7,8 @@ import { useScreen } from "../app/route";
 import { loadDocument } from "../commands/dispatch";
 import { createEmptyDocument } from "../document/createDocument";
 import { openDraft, refreshDrafts } from "../persistence/drafts";
+import type { ImageStore } from "../images/imageStore";
+import type { FetchImage } from "../persistence/packing";
 import type { DraftStorage, SyncStore } from "../persistence/storage";
 import { createSyncEngine, type SyncEngine } from "./syncEngine";
 import type { SyncNotes } from "./syncingStorage";
@@ -24,18 +27,28 @@ import { createInitialSyncStatus, useSyncStatus } from "./syncStatus";
  */
 
 export interface SyncSetup {
+  /** The browser's own storage (the stored, packed form). */
   storage: DraftStorage;
   records: SyncStore;
+  /** Images by hash in this browser (P-5). */
+  images: ImageStore;
   client?: DesignsClient;
+  imagesClient?: ImagesClient;
   /** Where the offer's answer is remembered (localStorage in the app). */
   offers?: Pick<Storage, "getItem" | "setItem">;
   delay?: number;
 }
 
-let current: { engine: SyncEngine; accountId: string; offers: Pick<Storage, "getItem" | "setItem"> } | null = null;
+let current: { engine: SyncEngine; accountId: string; offers: Pick<Storage, "getItem" | "setItem">; images: ImagesClient } | null = null;
 
 /** The running engine; null when signed out. */
 export const activeSync = (): SyncEngine | null => current?.engine ?? null;
+
+/** Fetches an image from the signed-in account (for designs whose images aren't in this browser yet); null when signed out. */
+export const accountImages = (): FetchImage | null => {
+  const images = current?.images;
+  return images ? (hash) => images.download(hash) : null;
+};
 
 /**
  * Drafts written while the account check hadn't answered yet (the app opening on
@@ -71,6 +84,7 @@ const memoryOffers = (): Pick<Storage, "getItem" | "setItem"> => {
 
 export function startSync(setup: SyncSetup): () => void {
   const client = setup.client ?? designsClient;
+  const images = setup.imagesClient ?? imagesClient;
   const offers = setup.offers ?? (typeof localStorage !== "undefined" ? localStorage : memoryOffers());
   let accountId: string | null = null;
   accountKnown = false;
@@ -79,7 +93,9 @@ export function startSync(setup: SyncSetup): () => void {
   const begin = (id: string) => {
     const engine = createSyncEngine({
       client,
+      imagesClient: images,
       storage: setup.storage,
+      images: setup.images,
       records: setup.records,
       accountId: id,
       delay: setup.delay,
@@ -88,7 +104,7 @@ export function startSync(setup: SyncSetup): () => void {
       onChanged: () => refreshDrafts().catch(() => []),
       onSignedOut: () => void loadSession(),
     });
-    current = { engine, accountId: id, offers };
+    current = { engine, accountId: id, offers, images };
     const early = [...writtenBeforeSignIn];
     writtenBeforeSignIn.clear();
     void engine

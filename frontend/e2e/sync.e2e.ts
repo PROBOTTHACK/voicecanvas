@@ -2,7 +2,8 @@
  * Sync with the account (P-4), with /api/auth/* and /api/designs mocked by `route` (no
  * backend). One fake account is shared by two browser contexts, which stand for two
  * browsers: a draft made signed out is offered once and uploaded; a design made signed in
- * uploads by itself; the other browser downloads both; offline edits wait and upload when
+ * uploads by itself, and a photo added to it is uploaded once, apart from the design (P-5);
+ * the other browser downloads both and shows the photo; offline edits wait and upload when
  * the network is back.
  */
 import { test, type BrowserContext, type Page } from "@playwright/test";
@@ -82,6 +83,25 @@ test("sync: upload offer, automatic uploads, a second browser, offline", async (
   check("a new design is in the account without asking", account.designs.has(secondId));
   check("the header says 'Saved to your account'", (await page.locator("[data-sync-label]").textContent())?.includes("Saved to your account") ?? false);
 
+  // A photo: uploaded once by hash, and the design itself refers to it (P-5).
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 300;
+    canvas.height = 200;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#3366FF";
+    context.fillRect(0, 0, 300, 200);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByRole("tab", { name: "Uploads" }).click();
+  await page.getByLabel("Choose images to upload").setInputFiles({ name: "blue.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+  check("the photo is uploaded to the account", await waitFor(() => account.images.size === 1));
+  const photoHash = [...account.images.keys()][0];
+  check("the design refers to the photo by hash", await waitFor(() => (account.designs.get(secondId)?.project.document.assets?.[Object.keys(account.designs.get(secondId)?.project.document.assets ?? {})[0]]?.image ?? "") === `sha256:${photoHash}`));
+  check("the saved design carries no image data", !JSON.stringify(account.designs.get(secondId)?.project).includes("base64"));
+  check("the photo went up once", account.calls.filter((call) => call.startsWith("PUT /fake-storage/")).length === 1);
+  await page.locator('[data-sync-label="synced"]').waitFor({ timeout: 10_000 });
+
   // Offline: a rename waits, then uploads when the network is back.
   account.offline = true;
   await page.locator('header button[title="Rename project"]').click();
@@ -108,6 +128,15 @@ test("sync: upload offer, automatic uploads, a second browser, offline", async (
   check("the renamed one shows its new name", (await second.locator("[data-draft-name]", { hasText: "Offline poster" }).count()) === 1);
   check("both are 'In your account' there", (await cardState(second, "Offline poster")) === "synced");
   check("no upload offer in a browser with nothing local", (await second.getByRole("region", { name: "Save designs to your account" }).count()) === 0);
+  // Opening the design with the photo there: the image is downloaded and drawn.
+  await second.evaluate((id) => (window.location.hash = `#/design/${id}`), secondId);
+  const shown = await second.waitForFunction(async () => {
+    const { useEditorStore } = await import("/src/store/editorStore.ts");
+    const assets = Object.values(useEditorStore.getState().document.assets);
+    return assets.length === 1 && assets[0].dataUrl.length > 100 ? assets[0].dataUrl : null;
+  });
+  check("the other browser shows the photo", (await shown.jsonValue()) === `data:image/png;base64,${photo}`);
+  check("it downloaded the photo from the account", account.calls.includes(`GET /api/images/${photoHash}`));
   await other.close();
 
   // The network failures were induced; Chrome logs each one. Any other error still fails.

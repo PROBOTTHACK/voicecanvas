@@ -6,6 +6,8 @@ creates (201, or 409 when the id is taken), a save with `If-Match: "<revision>"`
 only when that is still the stored revision (otherwise 409 with the current one), so two
 tabs can't silently overwrite each other. The project object is stored as-is after an
 envelope check (app/designs/envelope.py); the browser validates content when it opens it.
+A packed design (version 4, P-5) is accepted only when every image it refers to was
+uploaded to the account first (app/api/images.py).
 
 Every failure is a plain `{"detail": ...}`. When the database is down these answer 503
 and the rest of the app (drafts in the browser, voice) keeps working.
@@ -24,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.auth import current_user
 from app.api.errors import database_errors
+from app.api.images import stored_hashes
 from app.api.rate_limit import RateLimiter
 from app.auth.guard import require_same_origin
 from app.config import Settings
@@ -49,6 +52,7 @@ MESSAGES = {
     "malformed": "The request was malformed.",
     "too_many_writes": "Too many saves in a short time. Wait a moment and try again.",
     "thumbnail_type": "The thumbnail must be a PNG or JPEG image.",
+    "images_missing": "Some of this design's images haven't been uploaded yet.",
 }
 
 THUMBNAIL_SIGNATURES = {
@@ -219,6 +223,9 @@ async def save_design(design_id: DesignId, request: Request, owner: Owner, db: D
         raise HTTPException(status_code=422, detail=error.message) from None
 
     async with database_errors(MESSAGES["unavailable"]):
+        # A packed design (P-5) may refer only to images already in the account.
+        if summary.images and await stored_hashes(db, owner, set(summary.images)) != summary.images:
+            raise HTTPException(status_code=422, detail=MESSAGES["images_missing"])
         if expected is None:
             return await _create(db, owner, design_id, project, summary, len(body), settings)
         return await _update(db, owner, design_id, project, summary, len(body), expected)

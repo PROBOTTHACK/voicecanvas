@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CanvasDocument } from "../../types/document";
 import { createEmptyDocument } from "../document/createDocument";
+import { memoryImageStore, type ImageStore } from "../images/imageStore";
+import { asset, hashOf, imageBlob, withImages } from "../persistence/images.fixture";
+import { PACKED_VERSION, packProject, readStoredProject } from "../persistence/packing";
 import { parseProject, serializeProject, type ProjectFile } from "../persistence/projectFile";
 import { memoryStorage, memorySyncStore, summaryOf } from "../persistence/storage";
 import { fakeDesignsServer } from "./fakeDesigns.fixture";
-import { conflictName, createSyncEngine, type SyncEngine, type SyncEngineOptions } from "./syncEngine";
+import { conflictName, createSyncEngine, IMAGES_MISSING_HERE, type SyncEngine, type SyncEngineOptions } from "./syncEngine";
 import { createInitialSyncStatus, useSyncStatus } from "./syncStatus";
 
 const ACCOUNT = "a-1";
@@ -24,12 +27,15 @@ const project = (document: CanvasDocument) => JSON.parse(serializeProject(docume
 function setup(overrides: Partial<SyncEngineOptions> = {}) {
   const server = fakeDesignsServer();
   const storage = memoryStorage();
+  const images = memoryImageStore();
   const records = memorySyncStore();
   const open = new Set<string>();
   const replaced: [string, boolean][] = [];
   const engine = createSyncEngine({
     client: server.client,
+    imagesClient: server.imagesClient,
     storage,
+    images,
     records,
     accountId: ACCOUNT,
     // Long quiet time: the tests upload with `flush`, timers never fire on their own.
@@ -50,7 +56,7 @@ function setup(overrides: Partial<SyncEngineOptions> = {}) {
     return parsed.ok ? parsed.value : null;
   };
   const state = (id: string) => useSyncStatus.getState().designs[id]?.state;
-  return { server, storage, records, engine, open, replaced, save, local, state };
+  return { server, storage, images, records, engine, open, replaced, save, local, state };
 }
 
 describe("uploads", () => {
@@ -277,4 +283,140 @@ it("a stopped engine does nothing", async () => {
   await save(doc("d1"));
   await engine.flush();
   expect(server.designs.size).toBe(0);
+});
+
+describe("images", () => {
+  const packedText = (document: CanvasDocument, images: ImageStore) => packProject(serializeProject(document, "2026-12-01T10:00:00.000Z"), images);
+
+  it("uploads the images the account lacks before the design, and only once", async () => {
+    const { server, engine, storage, images, state } = setup();
+    await engine.start();
+    const document = withImages("d1", asset("a1", "photo"), asset("a2", "photo"));
+    await storage.save(summaryOf(document), await packedText(document, images));
+    await engine.noteSaved("d1");
+    await engine.flush();
+
+    const hash = await hashOf("photo");
+    expect(server.calls.filter((call) => !call.startsWith("list"))).toEqual(["missing 1", `uploadImage ${hash.slice(0, 8)}`, "create d1"]);
+    expect(server.images.has(hash)).toBe(true);
+    const stored = server.designs.get("d1")!.project as unknown as { version: number; document: { assets: Record<string, { image?: string; dataUrl?: string }> } };
+    expect(stored.version).toBe(PACKED_VERSION);
+    expect(stored.document.assets.a1).toMatchObject({ image: `sha256:${hash}` });
+    expect(stored.document.assets.a1.dataUrl).toBeUndefined();
+    expect(state("d1")).toBe("synced");
+
+    const renamed = { ...document, name: "Poster v2", updatedAt: "2026-12-01T11:00:00.000Z" };
+    await storage.save(summaryOf(renamed), await packedText(renamed, images));
+    await engine.noteSaved("d1");
+    await engine.flush();
+    expect(server.calls.filter((call) => call.startsWith("uploadImage"))).toHaveLength(1);
+    expect(server.designs.get("d1")?.revision).toBe(2);
+  });
+
+  it("a draft from before P-5 (images embedded) is uploaded packed", async () => {
+    const { server, engine, save } = setup();
+    await engine.start();
+    await save(withImages("d1", asset("a1", "old photo")));
+    await engine.flush();
+    expect(server.images.has(await hashOf("old photo"))).toBe(true);
+    expect(server.designs.get("d1")?.project.version).toBe(PACKED_VERSION);
+    expect(JSON.stringify(server.designs.get("d1")?.project)).not.toContain("base64");
+  });
+
+  it("an image missing from this browser stops that design with a message", async () => {
+    const { server, engine, storage, state } = setup();
+    await engine.start();
+    const document = withImages("d1", asset("a1", "photo"));
+    // Packed against another store: this browser doesn't hold the bytes.
+    await storage.save(summaryOf(document), await packedText(document, memoryImageStore()));
+    await engine.noteSaved("d1");
+    await engine.flush();
+    expect(server.designs.has("d1")).toBe(false);
+    expect(useSyncStatus.getState().designs.d1).toEqual({ state: "problem", message: IMAGES_MISSING_HERE });
+    expect(state("d1")).toBe("problem");
+  });
+
+  it("offline during the image upload: the design waits and is saved on the retry", async () => {
+    const { server, engine, storage, images, state } = setup();
+    await engine.start();
+    const document = withImages("d1", asset("a1", "photo"));
+    await storage.save(summaryOf(document), await packedText(document, images));
+    await engine.noteSaved("d1");
+    server.fail(0);
+    await engine.flush();
+    expect(server.designs.has("d1")).toBe(false);
+    expect(state("d1")).toBe("offline");
+    await engine.flush();
+    expect(server.designs.has("d1")).toBe(true);
+  });
+
+  it("downloads fetch the images this browser lacks; the stored draft stays packed", async () => {
+    const elsewhere = memoryImageStore();
+    const document = withImages("d1", asset("a1", "photo"));
+    const packed = await packedText(document, elsewhere);
+    const { server, engine, storage, images } = setup();
+    server.put(JSON.parse(packed) as ProjectFile);
+    const hash = await hashOf("photo");
+    server.images.set(hash, imageBlob("photo"));
+
+    await engine.start();
+    expect(await storage.load("d1")).toBe(packed);
+    expect(images.images.has(hash)).toBe(true);
+    expect(server.calls).toContain(`downloadImage ${hash.slice(0, 8)}`);
+    expect(readStoredProject((await storage.load("d1"))!)?.document.name).toBe(document.name);
+  });
+
+  it("a download whose image can't be fetched still keeps the design (opening it fetches later)", async () => {
+    const document = withImages("d1", asset("a1", "photo"));
+    const packed = await packedText(document, memoryImageStore());
+    const { server, engine, storage, images } = setup();
+    server.put(JSON.parse(packed) as ProjectFile);
+    // The account lacks the bytes (or they don't match): nothing is kept.
+    server.images.set(await hashOf("photo"), imageBlob("tampered"));
+    await engine.start();
+    expect(await storage.load("d1")).toBe(packed);
+    expect(images.images.size).toBe(0);
+  });
+
+  it("a conflicted copy keeps the account's images", async () => {
+    const { server, engine, storage, images, records } = setup();
+    await engine.start();
+    const document = withImages("d1", asset("a1", "photo"));
+    await storage.save(summaryOf(document), await packedText(document, images));
+    await engine.noteSaved("d1");
+    await engine.flush();
+    server.editElsewhere("d1", (p) => ({ ...p, document: { ...p.document, name: "Changed elsewhere" } }));
+    const mine = { ...document, name: "Changed here", updatedAt: "2026-12-01T12:00:00.000Z" };
+    await storage.save(summaryOf(mine), await packedText(mine, images));
+    await engine.noteSaved("d1");
+    await engine.flush();
+
+    const drafts = await storage.list();
+    const copy = drafts.find((draft) => draft.name === conflictName("Changed elsewhere"))!;
+    const read = readStoredProject((await storage.load(copy.id))!)!;
+    expect([...read.refs.values()]).toEqual([await hashOf("photo")]);
+    // Saved to the account too (in the same flush), without uploading the image again.
+    expect(records.records.get(copy.id)).toMatchObject({ dirty: false, revision: 1 });
+    expect(server.calls.filter((call) => call.startsWith("uploadImage"))).toHaveLength(1);
+  });
+});
+
+describe("starting", () => {
+  it("a design saved while the engine starts isn't mistaken for one waiting for the offer", async () => {
+    const { server, engine, storage, records } = setup();
+    const first = doc("d1");
+    // Saved (and noted) while start() is reading the drafts and records.
+    const starting = engine.start();
+    await storage.save(summaryOf(first), serializeProject(first));
+    await engine.noteSaved("d1");
+    await starting;
+    await engine.flush();
+    const edited = doc("d1", "Edited right after", "2026-12-01T11:00:00.000Z");
+    await storage.save(summaryOf(edited), serializeProject(edited));
+    await engine.noteSaved("d1");
+    await engine.flush();
+    expect(engine.localOnly()).toEqual([]);
+    expect(server.designs.get("d1")?.project.document.name).toBe("Edited right after");
+    expect(records.records.get("d1")).toMatchObject({ dirty: false });
+  });
 });

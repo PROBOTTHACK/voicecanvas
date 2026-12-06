@@ -5,6 +5,7 @@ import { createId } from "../../utils/id";
 import { dispatchCommand, loadDocument } from "../commands/dispatch";
 import { MAX_NAME_LENGTH } from "../commands/handlers/rename";
 import { createEmptyDocument } from "../document/createDocument";
+import { ImagesUnavailableError } from "./imageStorage";
 import { parseProject, serializeProject } from "./projectFile";
 import { memoryStorage, summaryOf, type DraftStorage, type DraftSummary } from "./storage";
 
@@ -55,14 +56,27 @@ export async function createDraft(size?: { width: number; height: number }): Pro
   return document.id;
 }
 
-/** Opens a draft in the editor; false when it's missing or unreadable (nothing changes). */
-export async function openDraft(id: string): Promise<boolean> {
-  const text = await storage.load(id).catch(() => null);
-  if (text === null) return false;
+/** How opening a draft went: opened, not there (or unreadable), or its images couldn't be loaded (P-5). */
+export type OpenDraftResult = "opened" | "not-found" | "images-unavailable";
+
+/** Opens a draft in the editor; when it can't be opened, nothing changes. */
+export async function openDraftResult(id: string): Promise<OpenDraftResult> {
+  let text: string | null;
+  try {
+    text = await storage.load(id);
+  } catch (error) {
+    return error instanceof ImagesUnavailableError ? "images-unavailable" : "not-found";
+  }
+  if (text === null) return "not-found";
   const parsed = parseProject(text);
-  if (!parsed.ok || parsed.value.id !== id) return false;
+  if (!parsed.ok || parsed.value.id !== id) return "not-found";
   loadDocument(parsed.value, { saved: false });
-  return true;
+  return "opened";
+}
+
+/** Opens a draft in the editor; false when it can't be opened (nothing changes). */
+export async function openDraft(id: string): Promise<boolean> {
+  return (await openDraftResult(id)) === "opened";
 }
 
 const copyName = (name: string) => {
@@ -79,7 +93,11 @@ async function readDraft(id: string): Promise<CanvasDocument | null> {
 
 /** A copy of a draft under a new ID ("Name (copy)"), thumbnail included. Returns the new ID, or null. */
 export async function duplicateDraft(id: string, now = new Date().toISOString()): Promise<string | null> {
-  const original = await readDraft(id);
+  // Images that can't be loaded now (offline): nothing to copy yet.
+  const original = await readDraft(id).catch((error: unknown) => {
+    if (error instanceof ImagesUnavailableError) return null;
+    throw error;
+  });
   if (!original) return null;
   const copy: CanvasDocument = { ...original, id: createId(), name: copyName(original.name), createdAt: now, updatedAt: now };
   await saveDraft(copy);
@@ -102,7 +120,13 @@ export async function renameDraft(id: string, name: string, now = new Date().toI
     if (result.status === "rejected" || result.status === "failed") return { status: "rejected", message: result.message };
     await flushAutosave();
   } else {
-    const document = await readDraft(id);
+    let document: CanvasDocument | null;
+    try {
+      document = await readDraft(id);
+    } catch (error) {
+      if (error instanceof ImagesUnavailableError) return { status: "rejected", message: error.message };
+      throw error;
+    }
     if (!document) return { status: "rejected", message: "That design couldn't be found." };
     if (document.name !== trimmed) await saveDraft({ ...document, name: trimmed, updatedAt: now });
   }

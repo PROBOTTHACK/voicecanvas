@@ -4,6 +4,7 @@
  * hook (`window.__voicecanvasDebug__`). Scenes are set up through the app's own
  * command dispatcher, never by writing the document directly.
  */
+import { createHash } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { RenderedGeometry } from "../src/services/canvas/FabricCanvasAdapter.ts";
 import type {} from "../src/services/canvas/devHooks.ts"; // declares window.__voicecanvasDebug__
@@ -334,19 +335,30 @@ export const RECT_FILL = [99, 102, 241, 255];
  */
 /** What the fake designs API holds; share one between browser contexts to act as one account. */
 export interface FakeProject {
-  document: { id: string; name: string; width: number; height: number; updatedAt: string };
+  version?: number;
+  document: { id: string; name: string; width: number; height: number; updatedAt: string; assets?: Record<string, { image?: string; dataUrl?: string }> };
 }
 export interface FakeDesigns {
   designs: Map<string, { project: FakeProject; revision: number; thumbnail: Buffer | null; contentType: string }>;
+  /** Images by SHA-256 (P-5): `uploaded` holds bytes PUT to the fake storage, `images` the confirmed ones. */
+  images: Map<string, { data: Buffer; contentType: string }>;
+  uploaded: Map<string, { data: Buffer; contentType: string }>;
   calls: string[];
   /** While true, every request fails as if the network were down. */
   offline: boolean;
 }
-export const createFakeDesigns = (): FakeDesigns => ({ designs: new Map(), calls: [], offline: false });
+export const createFakeDesigns = (): FakeDesigns => ({ designs: new Map(), images: new Map(), uploaded: new Map(), calls: [], offline: false });
+
+/** The image hashes a packed design (version 4) refers to. */
+export const fakeImageRefs = (project: FakeProject): string[] =>
+  Object.values(project.document.assets ?? {}).flatMap((asset) => (asset.image?.startsWith("sha256:") ? [asset.image.slice(7)] : []));
 
 /**
  * A fake of `/api/designs` (P-3's rules: revisions, If-Match, 409 when stale, 404 when
- * missing) through `route`, so sync specs never need a backend.
+ * missing) and `/api/images` (P-5: missing, upload to a same-origin fake storage, confirm
+ * with the hash checked, download served directly instead of redirected; a packed design
+ * is refused until its images are confirmed) through `route`, so sync specs never need a
+ * backend.
  */
 export async function fakeDesignsApi(target: Page | BrowserContext, state: FakeDesigns = createFakeDesigns()): Promise<FakeDesigns> {
   const summary = (id: string) => {
@@ -354,6 +366,38 @@ export async function fakeDesignsApi(target: Page | BrowserContext, state: FakeD
     const { name, width, height, updatedAt } = stored.project.document;
     return { id, name, width, height, updatedAt, revision: stored.revision, hasThumbnail: stored.thumbnail !== null };
   };
+  await target.route("**/fake-storage/**", async (route) => {
+    const request = route.request();
+    state.calls.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    if (state.offline) return route.abort("internetdisconnected");
+    const hash = new URL(request.url()).pathname.split("/").pop()!;
+    state.uploaded.set(hash, { data: request.postDataBuffer() ?? Buffer.alloc(0), contentType: request.headers()["content-type"] ?? "" });
+    return route.fulfill({ status: 200, body: "" });
+  });
+  await target.route("**/api/images/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    state.calls.push(`${request.method()} ${path}`);
+    if (state.offline) return route.abort("internetdisconnected");
+    const [hash, action] = path.slice("/api/images/".length).split("/");
+    if (hash === "missing") {
+      const { hashes } = request.postDataJSON() as { hashes: string[] };
+      return route.fulfill({ json: { missing: hashes.filter((item) => !state.images.has(item)) } });
+    }
+    if (action === "upload") {
+      const { mime } = request.postDataJSON() as { mime: string };
+      if (state.images.has(hash)) return route.fulfill({ json: { exists: true } });
+      return route.fulfill({ json: { exists: false, url: `/fake-storage/${hash}`, headers: { "Content-Type": mime, "x-amz-checksum-sha256": "fake" } } });
+    }
+    if (action === "confirm") {
+      const uploaded = state.uploaded.get(hash);
+      if (!uploaded || createHash("sha256").update(uploaded.data).digest("hex") !== hash) return route.fulfill({ status: 422, json: { detail: "The image wasn't uploaded." } });
+      state.images.set(hash, uploaded);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    const stored = state.images.get(hash);
+    return stored ? route.fulfill({ status: 200, body: stored.data, contentType: stored.contentType }) : route.fulfill({ status: 404, json: { detail: "This image wasn't found." } });
+  });
   await target.route("**/api/designs**", async (route) => {
     const request = route.request();
     const method = request.method();
@@ -384,6 +428,7 @@ export async function fakeDesignsApi(target: Page | BrowserContext, state: FakeD
       return route.fulfill({ status: 204, body: "" });
     }
     const { project } = request.postDataJSON() as { project: FakeProject };
+    if (fakeImageRefs(project).some((hash) => !state.images.has(hash))) return route.fulfill({ status: 422, json: { detail: "Some of this design's images haven't been uploaded yet." } });
     const ifMatch = request.headers()["if-match"];
     if (ifMatch === undefined) {
       if (stored) return route.fulfill({ status: 409, json: { detail: "A design with this id is already saved.", revision: stored.revision } });

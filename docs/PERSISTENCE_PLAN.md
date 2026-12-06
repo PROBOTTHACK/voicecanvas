@@ -10,7 +10,7 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
 ## Decisions
 - **Sign-in:** email and password, built into the backend (Argon2 hashes, httpOnly session cookies). No outside auth service. Password reset by email can come later.
 - **Database:** PostgreSQL through SQLAlchemy 2 (async, asyncpg) with Alembic migrations. In development and tests it runs in Docker (`docker compose up -d db`) on **port 5433**, so it never clashes with a PostgreSQL already installed on 5432.
-- **Object storage:** S3-compatible. MinIO in Docker for development; Cloudflare R2 later, by settings only (no account yet).
+- **Object storage:** S3-compatible. In development, VersityGW in Docker (`docker compose up -d storage`, port 9000), because MinIO no longer publishes Docker images. Cloudflare R2 later, by settings only (no account yet).
 
 ## Rules for the whole phase
 - **The browser stays the authority on document content.** Designs are stored as the same validated `.vcanvas` project text, and the browser validates on open exactly as for files (`validateDocument.ts`). The server checks the envelope (format, version, size), ownership and revisions.
@@ -70,10 +70,13 @@ The plan for the phase after voice (V-1 to V-7, branch `feat/voice-agent`): acco
   - The editor header shows a quiet status.
   - Nothing changes when signed out.
 
-### P-5 — Images to object storage (M) — detailed plan: [`P5_IMAGES_PLAN.md`](P5_IMAGES_PLAN.md)
-- The detailed plan replaces the "file format v4" below with packing at the storage boundary: files and export keep embedding images, and only stored drafts and account designs use hash refs.
-- MinIO in `docker-compose.yml`; presigned uploads; content-hash keys (the same image is stored once).
-- File format v4: assets referenced by key instead of embedded (with a migration from v3). Saving to a file and exporting still embed the images, so files stay self-contained.
+### P-5 — Images to object storage (M) — built 2026-12-06 (plan: [`P5_IMAGES_PLAN.md`](P5_IMAGES_PLAN.md))
+- **Packed at the storage boundary** instead of a file format v4: files and export keep embedding images (format 3). Only stored drafts and account designs are format 4, with `"image": "sha256:<hex>"` per asset.
+  - Frontend: `features/images/imageStore.ts` (IndexedDB store `images`, database version 4), `features/persistence/packing.ts` and the `imageStorage` wrapper (`DraftStorage`), `services/designs/imagesClient.ts`. The sync engine uploads missing images before a design and fetches them after a download.
+  - A design whose images can't be loaded (offline, never downloaded) isn't opened: Home says "Some images in this design couldn't be loaded. Try again when you're online."
+- **Backend:** table `images` (owner + hash; migration `c5d2a9e47b10`), `/api/images` (`missing`, presigned `upload` with the SHA-256 checksum signed in, `confirm` after reading the object back, `GET` as a 302), and `ObjectStore` (boto3, in-memory for tests). The designs envelope accepts version 4 only when every image is in the account.
+- **Storage in development** is VersityGW, not MinIO (see Decisions), as the `storage` service in `docker-compose.yml`.
+- **Fixed on the way:** a P-4 race where a design saved while the sync engine started was treated as waiting for the upload offer, so its later saves never reached the account.
 
 ### P-6 — Readiness (M)
 - R2 by settings; account deletion with all its data; per-user quotas (designs, storage); backup and deployment notes.

@@ -8,16 +8,25 @@ itself would open. The limits below mirror the browser's; keep them in step.
 
 The summary columns are taken from the document, never from a separate field, so the
 summary and the content can't disagree.
+
+Version 4 is the *packed* form the browser stores (P-5,
+frontend/src/features/persistence/packing.ts): each uploaded image is
+`"image": "sha256:<64 hex>"`, kept once in object storage, instead of an embedded data
+URL. Files on disk stay version 3. The images a v4 design refers to are returned with its
+summary, so the save can check that every one of them was uploaded first.
 """
 
 import json
 import math
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
-# frontend/src/features/persistence/projectFile.ts
+# frontend/src/features/persistence/projectFile.ts (files) and packing.ts (stored designs)
 PROJECT_FORMAT = "voicecanvas"
 PROJECT_VERSION = 3
+PACKED_VERSION = 4
+IMAGE_REF = re.compile(r"sha256:([0-9a-f]{64})")
 # frontend/src/features/persistence/validateDocument.ts (nonEmptyId, text(100))
 MAX_ID_LENGTH = 200
 MAX_TIMESTAMP_LENGTH = 100
@@ -34,6 +43,7 @@ MESSAGES = {
     "name": f"The design needs a name of at most {MAX_NAME_LENGTH} characters.",
     "size": f"The page's width and height must be greater than 0 and at most {MAX_DIMENSION} px.",
     "characters": "This design contains characters that can't be saved.",
+    "images": "This design's images are damaged.",
 }
 
 
@@ -51,6 +61,8 @@ class DesignSummary:
     width: float
     height: float
     updated_at: str
+    # The SHA-256 (hex) of every image a packed design refers to; empty for version 3.
+    images: frozenset[str] = field(default_factory=frozenset)
 
 
 def _fail(key: str) -> NoReturn:
@@ -116,7 +128,7 @@ def check_project(project: dict[str, Any], design_id: str) -> DesignSummary:
     version = project.get("version")
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         _fail("not_a_design")
-    if version > PROJECT_VERSION:
+    if version > PACKED_VERSION:
         _fail("newer")
     if not isinstance(project.get("savedAt"), str):
         _fail("not_a_design")
@@ -139,4 +151,22 @@ def check_project(project: dict[str, Any], design_id: str) -> DesignSummary:
         _fail("not_a_design")
     if not _storable(project):
         _fail("characters")
-    return DesignSummary(name=name, width=width, height=height, updated_at=updated_at)
+    images = _image_refs(document) if version == PACKED_VERSION else frozenset[str]()
+    return DesignSummary(
+        name=name, width=width, height=height, updated_at=updated_at, images=images
+    )
+
+
+def _image_refs(document: dict[str, Any]) -> frozenset[str]:
+    """Every asset of a packed design refers to its image by hash."""
+    assets = document.get("assets")
+    if not isinstance(assets, dict):
+        _fail("not_a_design")
+    hashes: set[str] = set()
+    for asset in assets.values():
+        ref = asset.get("image") if isinstance(asset, dict) else None
+        match = IMAGE_REF.fullmatch(ref) if isinstance(ref, str) else None
+        if match is None:
+            _fail("images")
+        hashes.add(match.group(1))
+    return frozenset(hashes)

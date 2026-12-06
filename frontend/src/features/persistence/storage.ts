@@ -1,4 +1,5 @@
 import type { CanvasDocument } from "../../types/document";
+import type { ImageStore } from "../images/imageStore";
 import { parseProject } from "./projectFile";
 
 /*
@@ -114,12 +115,13 @@ export function memorySyncStore(): SyncStore & { readonly records: Map<string, S
 }
 
 const DB_NAME = "voicecanvas";
-/** 1: one autosaved project. 2: drafts (EX-16). 3: sync records (P-4). */
-const DB_VERSION = 3;
+/** 1: one autosaved project. 2: drafts (EX-16). 3: sync records (P-4). 4: images by hash (P-5). */
+const DB_VERSION = 4;
 const SUMMARIES = "drafts";
 const FILES = "draftFiles";
 const THUMBNAILS = "thumbnails";
 const SYNC = "sync";
+const IMAGES = "images";
 /** Version 1: one record, the current project. */
 const LEGACY_STORE = "autosave";
 const LEGACY_KEY = "current";
@@ -130,7 +132,7 @@ function openDb(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       const db = request.result;
       const transaction = request.transaction!;
-      for (const name of [SUMMARIES, FILES, THUMBNAILS, SYNC]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      for (const name of [SUMMARIES, FILES, THUMBNAILS, SYNC, IMAGES]) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       if (!db.objectStoreNames.contains(LEGACY_STORE)) return;
       // Version 1 -> 2: the autosaved project becomes the first draft.
       const read = transaction.objectStore(LEGACY_STORE).get(LEGACY_KEY);
@@ -197,6 +199,20 @@ export const indexedDbStorage: DraftStorage = {
 
 const isSyncRecord = (value: unknown): value is SyncRecord =>
   typeof value === "object" && value !== null && typeof (value as SyncRecord).accountId === "string" && typeof (value as SyncRecord).dirty === "boolean";
+
+/** Images by SHA-256 in the same IndexedDB database (P-5). */
+export const indexedDbImageStore: ImageStore = {
+  has: async (hash) => ((await run<number>([IMAGES], "readonly", (t) => t.objectStore(IMAGES).count(hash))) ?? 0) > 0,
+  get: async (hash) => {
+    const value = await run<unknown>([IMAGES], "readonly", (t) => t.objectStore(IMAGES).get(hash));
+    return value instanceof Blob ? value : null;
+  },
+  put: async (hash, image) => {
+    await run([IMAGES], "readwrite", (t) => {
+      t.objectStore(IMAGES).put(image, hash);
+    });
+  },
+};
 
 /** Sync records in the same IndexedDB database. */
 export const indexedDbSyncStore: SyncStore = {

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { useEditorStore } from "../../store/editorStore";
-import { createDraft, flushAutosave, openDraft, refreshDrafts } from "../persistence/drafts";
+import { createDraft, flushAutosave, openDraftResult, refreshDrafts } from "../persistence/drafts";
+import { IMAGES_UNAVAILABLE } from "../persistence/imageStorage";
 import { useProjectMessage } from "../persistence/projectActions";
 import { HOME_HASH, designHash, navigate, parseRoute, type Route } from "./location";
 
@@ -38,12 +39,13 @@ async function apply(route: Route): Promise<void> {
         return;
       }
       if (screen === "editor") await flushAutosave();
-      if (await openDraft(route.id)) {
+      const opened = await openDraftResult(route.id);
+      if (opened === "opened") {
         useProjectMessage.setState({ message: null });
         useScreen.setState({ screen: "editor" });
         return;
       }
-      useProjectMessage.setState({ message: DESIGN_NOT_FOUND });
+      useProjectMessage.setState({ message: opened === "images-unavailable" ? IMAGES_UNAVAILABLE : DESIGN_NOT_FOUND });
       navigate(HOME_HASH, { replace: true });
       return;
     }

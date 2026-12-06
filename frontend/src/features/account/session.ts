@@ -1,5 +1,5 @@
 import { accountClient, AccountError, type AccountClient } from "../../services/account/accountClient";
-import { useAccountStore } from "../../store/accountStore";
+import { useAccountStore, useSignInProviders } from "../../store/accountStore";
 
 /*
  * Signing in and out. Nothing else in the editor depends on it yet: drafts, autosave and
@@ -16,7 +16,8 @@ export function configureAccount(next: AccountClient): void {
 /** Checks who is signed in (at startup). Never throws: unreachable = `unavailable`. */
 export async function loadSession(): Promise<void> {
   try {
-    const account = await client.me();
+    const { account, providers } = await client.me();
+    useSignInProviders.setState(providers, true);
     useAccountStore.setState(account ? { status: "signed-in", account } : { status: "signed-out" }, true);
   } catch {
     useAccountStore.setState({ status: "unavailable" }, true);

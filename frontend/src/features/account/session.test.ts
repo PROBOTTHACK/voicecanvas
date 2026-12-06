@@ -9,15 +9,16 @@ const json = (status: number, body: unknown) => new Response(status === 204 ? nu
 describe("accountClient", () => {
   it("sends the cookie and the X-VoiceCanvas header; me → account or null", async () => {
     const seen: RequestInit[] = [];
-    const replies = [json(200, { account: ME }), json(200, { account: null })];
+    const replies = [json(200, { account: ME, providers: { google: true } }), json(200, { account: null })];
     const client = createAccountClient({
       fetch: async (_url, init) => {
         seen.push(init!);
         return replies.shift()!;
       },
     });
-    expect(await client.me()).toEqual(ME);
-    expect(await client.me()).toBeNull();
+    expect(await client.me()).toEqual({ account: ME, providers: { google: true } });
+    // An older server without providers: no Google.
+    expect(await client.me()).toEqual({ account: null, providers: { google: false } });
     expect(seen[0].credentials).toBe("same-origin");
     expect(seen[0].headers).toEqual({ "X-VoiceCanvas": "1" });
   });
@@ -58,7 +59,7 @@ describe("session", () => {
   beforeEach(() => {
     useAccountStore.setState(createInitialAccountState(), true);
     fake = {
-      me: async () => null,
+      me: async () => ({ account: null, providers: { google: false } }),
       login: async (email) => ({ id: "u-1", email }),
       register: async (email) => ({ id: "u-2", email }),
       logout: async () => {},
@@ -70,7 +71,7 @@ describe("session", () => {
     expect(useAccountStore.getState()).toEqual({ status: "unknown" });
     await loadSession();
     expect(useAccountStore.getState()).toEqual({ status: "signed-out" });
-    fake.me = async () => ME;
+    fake.me = async () => ({ account: ME, providers: { google: true } });
     await loadSession();
     expect(useAccountStore.getState()).toEqual({ status: "signed-in", account: ME });
   });

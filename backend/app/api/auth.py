@@ -57,7 +57,7 @@ class AccountOut(BaseModel):
     email: str
 
 
-def _now(request: Request) -> datetime:
+def now_of(request: Request) -> datetime:
     clock: Callable[[], datetime] = getattr(request.app.state, "clock", lambda: datetime.now(UTC))
     return clock()
 
@@ -88,7 +88,7 @@ async def guarded[T](work: Awaitable[T]) -> T:
         return await work
 
 
-def _set_cookie(response: Response, token: str, settings: Settings) -> None:
+def set_session_cookie(response: Response, token: str, settings: Settings) -> None:
     response.set_cookie(
         COOKIE_NAME,
         token,
@@ -128,8 +128,8 @@ async def register(
         except IntegrityError:
             await db.rollback()
             raise HTTPException(status_code=409, detail=MESSAGES["taken"]) from None
-        token = await create_session(db, user, settings.session_days, _now(request))
-    _set_cookie(response, token, settings)
+        token = await create_session(db, user, settings.session_days, now_of(request))
+    set_session_cookie(response, token, settings)
     return AccountOut(id=user.id, email=user.email)
 
 
@@ -155,11 +155,11 @@ async def login(
             failures.record(email)
             raise HTTPException(status_code=401, detail=MESSAGES["mismatch"])
         failures.clear(email)
-        if needs_rehash(user.password_hash):
+        if user.password_hash is not None and needs_rehash(user.password_hash):
             user.password_hash = hash_password(credentials.password)
             await db.commit()
-        token = await create_session(db, user, settings.session_days, _now(request))
-    _set_cookie(response, token, settings)
+        token = await create_session(db, user, settings.session_days, now_of(request))
+    set_session_cookie(response, token, settings)
     return AccountOut(id=user.id, email=user.email)
 
 
@@ -181,18 +181,20 @@ async def current_user(
     if not token:
         raise HTTPException(status_code=401, detail=MESSAGES["signed_out"])
     settings = _settings(request)
-    found = await guarded(resolve_session(db, token, settings.session_days, _now(request)))
+    found = await guarded(resolve_session(db, token, settings.session_days, now_of(request)))
     if found is None:
         _clear_cookie(response)
         raise HTTPException(status_code=401, detail=MESSAGES["signed_out"])
     user, extended = found
     if extended:
-        _set_cookie(response, token, settings)
+        set_session_cookie(response, token, settings)
     return user
 
 
 class MeOut(BaseModel):
     account: AccountOut | None
+    # Sign-in methods besides email and password that are set up on this server.
+    providers: dict[str, bool]
 
 
 @router.get("/me")
@@ -203,11 +205,15 @@ async def me(
     so browsers don't log a failed request on every visit. Routes that need an account use
     `current_user` and answer 401."""
     if not request.cookies.get(COOKIE_NAME):
-        return MeOut(account=None)
+        return MeOut(account=None, providers=_providers(request))
     try:
         user = await current_user(request, response, db)
     except HTTPException as error:
         if error.status_code == 401:
-            return MeOut(account=None)
+            return MeOut(account=None, providers=_providers(request))
         raise
-    return MeOut(account=AccountOut(id=user.id, email=user.email))
+    return MeOut(account=AccountOut(id=user.id, email=user.email), providers=_providers(request))
+
+
+def _providers(request: Request) -> dict[str, bool]:
+    return {"google": getattr(request.app.state, "google", None) is not None}

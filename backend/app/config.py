@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     session_days: int = 30
     cookie_secure: bool | None = None
 
+    # Sign in with Google (optional): an OAuth client of type "Web application" in Google
+    # Cloud Console, with `<public_url>/api/auth/google/callback` as an authorized redirect
+    # URI. `public_url` is the address people open the app at (the Vite server in
+    # development), so the callback sets the session cookie on the app's own origin.
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    public_url: str = "http://localhost:5173"
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret)
+
     # Designs kept in an account (P-3): how many per account, the largest save request
     # (the browser's MAX_PROJECT_FILE_SIZE), the largest thumbnail, and saves/deletes per
     # account per minute.

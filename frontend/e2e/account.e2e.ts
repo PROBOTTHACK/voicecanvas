@@ -122,3 +122,50 @@ test("accounts unavailable: no account control, the editor works", async ({ page
   if (induced !== -1) log.errors.splice(induced, 1);
   checkConsoleClean(log);
 });
+
+test("accounts: continue with Google (Google's side mocked)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = trackConsole(page);
+  let signedIn = false;
+  let outcome: "cancelled" | "signed-in" = "cancelled";
+  const returns: string[] = [];
+  await page.route("**/api/auth/**", async (route: Route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/me")) {
+      const account = signedIn ? { id: "u-1", email: "kim@example.com" } : null;
+      return route.fulfill({ json: { account, providers: { google: true } } });
+    }
+    if (url.pathname.endsWith("/google/start")) {
+      // The real backend goes to Google and back; here it answers like the callback does.
+      returns.push(url.searchParams.get("return") ?? "");
+      if (outcome === "signed-in") signedIn = true;
+      const location = outcome === "signed-in" ? `${url.origin}/#/` : `${url.origin}/?signin=cancelled#/`;
+      return route.fulfill({ status: 302, headers: { location } });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Not Found" } });
+  });
+  await fakeDesignsApi(page);
+  await openEditor(page, { account: "own" });
+
+  const header = page.locator("header");
+  await header.getByRole("button", { name: "Sign in", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Sign in" });
+  const google = dialog.getByRole("button", { name: "Continue with Google" });
+  check("the dialog offers Google when the server has it", await google.isVisible());
+
+  // Cancelled on Google's page: back in the app with a plain message, still signed out.
+  const designRoute = await page.evaluate(() => window.location.hash);
+  await google.click();
+  await page.getByText("Google sign-in was cancelled.").waitFor();
+  check("it asked to come back to the open design", returns[0] === designRoute, JSON.stringify(returns));
+  check("the message's marker is gone from the address", !(await page.evaluate(() => window.location.search)).includes("signin"));
+  check("still signed out", (await page.locator("header").getByRole("button", { name: "Sign in", exact: true }).count()) === 1);
+
+  // Signed in with Google: the normal account menu.
+  outcome = "signed-in";
+  await page.locator("header").getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("dialog", { name: "Sign in" }).getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Account: kim@example.com" }).waitFor();
+  check("signed in after Google", true);
+  checkConsoleClean(log);
+});

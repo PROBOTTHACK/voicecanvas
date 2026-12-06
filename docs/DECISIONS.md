@@ -119,3 +119,13 @@ Change any of these only with a documented reason (add a dated entry below).
   - **Re-measuring is limited by the free tier's daily tokens:** a full run costs about 400k. Positions, page, history, multi-step, unsupported and injection still need a run on a fresh quota.
   - **Spoken replies use the browser's speech synthesis**, behind an interface like speech input. They are on by default with a mute toggle, and always stop before the mic opens.
   - **Demo script:** `docs/DEMO.md`, built only from commands that passed. Its commands are also the golden set's `demo` category (copies of existing cases), re-checked with `--only demo`.
+- **2026-12-06 — UI polish: crisp, not template-like.** From a screenshot audit of every screen: the indigo accent is now a signal only (selection, focus, links, live mic), not filled buttons or segmented controls. Primary actions are white buttons. Section headings are sentence case. Floating layers get modest shadows with no blur. The "V" tile became a monochrome mark (`components/ui/Logo.tsx`). The sign-in copy no longer promises features "coming next". Rules: `DESIGN_SYSTEM.md`. Visual and copy only; behaviour and accessible names unchanged.
+- **2026-12-06 — Sign in with Google.**
+  - **Flow:** our backend runs OAuth 2.0 Authorization Code with PKCE (`app/auth/google.py`, `app/api/google_auth.py`).
+    - The browser only gets our normal session cookie; tokens stay on the server.
+    - `state`, `nonce` and the PKCE verifier travel in a 10-minute httpOnly cookie scoped to `/api/auth/google`.
+    - The ID token is verified with PyJWT against Google's published keys (audience, issuer, expiry, nonce), and `email_verified` is required.
+  - **Accounts:** a Google identity is keyed by Google's `sub` (table `oauth_identities`). The first time, it links to the account with the same verified email, or creates an account without a password (`users.password_hash` is now nullable).
+  - **The app learns whether Google is set up** from `/api/auth/me` (`providers`), so there is no extra request. Without `VOICECANVAS_GOOGLE_CLIENT_ID`/`_SECRET`, the button is hidden.
+  - **Failures** come back as `?signin=cancelled|failed|unavailable` and show one plain message. Details go to the server log only.
+  - **Setup:** `GOOGLE_SIGNIN.md`.

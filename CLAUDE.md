@@ -87,6 +87,7 @@ python -m uv run python -m evals.run_golden   # on demand: real-model accuracy r
 - `docs/P5_IMAGES_PLAN.md` — the images plan (P-5, built)
 - `docs/PERSISTENCE_PLAN.md` — the cloud persistence plan (P-1 to P-6)
 - `docs/DEMO.md` — the voice demo script, setup checklist and measured accuracy
+- `docs/GOOGLE_SIGNIN.md` — setting up "Continue with Google" (Google Cloud Console, env)
 
 ## First task for a fresh session
 Don't generate the app. Summarize understanding, list main components, confirm stack/constraints, explain how document model / Zustand / Fabric / command engine relate, state current stage, propose the exact first Sprint 1 milestone — then wait for the repo state or an explicit go-ahead.

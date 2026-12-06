@@ -24,9 +24,20 @@ export const ACCOUNT_MESSAGES = {
   unexpected: "Something went wrong. Please try again.",
 } as const;
 
+/** Sign-in methods besides email and password that this server has set up. */
+export interface SignInProviders {
+  google: boolean;
+}
+
+export interface Me {
+  /** The signed-in account, or null when signed out. */
+  account: Account | null;
+  providers: SignInProviders;
+}
+
 export interface AccountClient {
-  /** The signed-in account, or null when signed out. Throws when accounts can't be reached. */
-  me(): Promise<Account | null>;
+  /** Who is signed in and how one can sign in. Throws when accounts can't be reached. */
+  me(): Promise<Me>;
   register(email: string, password: string): Promise<Account>;
   login(email: string, password: string): Promise<Account>;
   logout(): Promise<void>;
@@ -66,11 +77,13 @@ export function createAccountClient({ base = "/api/auth", fetch: fetchImpl = (..
 
   return {
     async me() {
-      // {"account": {...}} or {"account": null}: signed out isn't an error.
+      // {"account": {...} | null, "providers": {...}}: signed out isn't an error.
       const result = await call("/me");
-      const account = typeof result.body === "object" && result.body !== null ? (result.body as { account?: unknown }).account : undefined;
-      if (result.status === 200 && (account === null || isAccount(account))) return account;
-      throw failure(result);
+      const body = typeof result.body === "object" && result.body !== null ? (result.body as { account?: unknown; providers?: unknown }) : {};
+      const account = body.account;
+      if (result.status !== 200 || !(account === null || isAccount(account))) throw failure(result);
+      const providers = typeof body.providers === "object" && body.providers !== null ? (body.providers as { google?: unknown }) : {};
+      return { account, providers: { google: providers.google === true } };
     },
     register: (email, password) => signIn("/register", email, password),
     login: (email, password) => signIn("/login", email, password),

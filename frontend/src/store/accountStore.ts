@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Account } from "../services/account/accountClient";
+import type { Account, SignInProviders } from "../services/account/accountClient";
 
 /**
  * Who is signed in. `unknown` until the first check; `unavailable` when accounts can't be
@@ -15,3 +15,6 @@ export type AccountState =
 export const createInitialAccountState = (): AccountState => ({ status: "unknown" });
 
 export const useAccountStore = create<AccountState>()(() => createInitialAccountState());
+
+/** How one can sign in on this server (besides email and password); from the session check. */
+export const useSignInProviders = create<SignInProviders>()(() => ({ google: false }));

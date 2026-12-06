@@ -12,6 +12,8 @@ import { accountImages, startSync, syncNotes } from './features/sync/syncLifecyc
 import { renderThumbnail } from './services/canvas/thumbnail'
 import { configureVoice } from './features/voice/voiceController'
 import { loadSession } from './features/account/session'
+import { takeSignInOutcome } from './features/account/googleSignIn'
+import { useProjectMessage } from './features/persistence/projectActions'
 import { httpAgentClient } from './services/agent/httpAgentClient'
 import { createWebSpeechService } from './services/speech/webSpeechService'
 import { createBrowserSpeechOutput } from './services/speech/speechOutput'
@@ -31,6 +33,9 @@ configureVoice({ speech: createWebSpeechService(), agent: httpAgentClient, outpu
 // Before routing: a design created as the app opens (#/new) is noted for the account.
 startSync({ storage: indexedDbStorage, records: indexedDbSyncStore, images: indexedDbImageStore })
 await startRouting()
+// Back from Google without signing in: say why, once (features/account/googleSignIn.ts).
+const signInOutcome = takeSignInOutcome(window.location, window.history)
+if (signInOutcome) useProjectMessage.setState({ message: signInOutcome })
 // Who is signed in: checked in the background, the app never waits for it.
 void loadSession()
 

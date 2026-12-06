@@ -21,7 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-__all__ = ["Base", "Design", "DesignThumbnail", "Image", "User", "UserSession"]
+__all__ = ["Base", "Design", "DesignThumbnail", "Image", "OAuthIdentity", "User", "UserSession"]
 
 
 class User(Base):
@@ -30,8 +30,9 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     # Trimmed and lower-cased before it gets here (app/api/auth.py).
     email: Mapped[str] = mapped_column(String(254), unique=True)
-    # Argon2id (app/auth/passwords.py); never leaves the server.
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # Argon2id (app/auth/passwords.py); never leaves the server. None for an account made
+    # with Google that never set a password.
+    password_hash: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -117,4 +118,18 @@ class Image(Base):
     hash: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
     mime: Mapped[str] = mapped_column(String(20))
     size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class OAuthIdentity(Base):
+    """An outside account that signs in to a user (P-6: Google). `subject` is the
+    provider's stable id for the person (Google's `sub`), never the email."""
+
+    __tablename__ = "oauth_identities"
+
+    provider: Mapped[str] = mapped_column(String(20), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

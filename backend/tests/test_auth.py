@@ -15,6 +15,8 @@ from app.main import create_app
 
 OURS = {"Origin": "http://localhost:5173"}
 PASSWORD = "correct horse battery"
+# /me lists the sign-in methods set up besides passwords; none in these tests.
+NO_PROVIDERS = {"google": False}
 
 
 class Clock:
@@ -60,7 +62,7 @@ def test_register_signs_in(client: TestClient) -> None:
     assert body["email"] == address
     assert set(body) == {"id", "email"}
     me = client.get("/api/auth/me")
-    assert me.status_code == 200 and me.json() == {"account": body}
+    assert me.status_code == 200 and me.json() == {"account": body, "providers": NO_PROVIDERS}
 
 
 def test_cookie_flags(client: TestClient) -> None:
@@ -82,7 +84,7 @@ def test_logout_and_login(client: TestClient) -> None:
     address = email()
     register(client, address)
     assert client.post("/api/auth/logout").status_code == 204
-    assert client.get("/api/auth/me").json() == {"account": None}
+    assert client.get("/api/auth/me").json() == {"account": None, "providers": NO_PROVIDERS}
     assert login(client, address).status_code == 200
     assert client.get("/api/auth/me").json()["account"]["email"] == address
 
@@ -92,7 +94,7 @@ def test_logout_revokes_the_session_server_side(client: TestClient) -> None:
     token = client.cookies.get(COOKIE_NAME)
     client.post("/api/auth/logout")
     client.cookies.set(COOKIE_NAME, token or "", path="/api")
-    assert client.get("/api/auth/me").json() == {"account": None}
+    assert client.get("/api/auth/me").json() == {"account": None, "providers": NO_PROVIDERS}
 
 
 def test_duplicate_email(client: TestClient) -> None:
@@ -139,7 +141,7 @@ def test_wrong_password_and_unknown_email_look_the_same(client: TestClient) -> N
 def test_session_expires(client: TestClient, clock: Clock) -> None:
     register(client, email())
     clock.now += timedelta(days=31)
-    assert client.get("/api/auth/me").json() == {"account": None}
+    assert client.get("/api/auth/me").json() == {"account": None, "providers": NO_PROVIDERS}
 
 
 def test_session_slides_while_in_use(client: TestClient, clock: Clock) -> None:
@@ -226,6 +228,6 @@ def test_password_hashing() -> None:
 def test_signed_out_is_not_an_error(client: TestClient) -> None:
     response = client.get("/api/auth/me")
     assert response.status_code == 200
-    assert response.json() == {"account": None}
+    assert response.json() == {"account": None, "providers": NO_PROVIDERS}
     client.cookies.set(COOKIE_NAME, "made-up-token", path="/api")
-    assert client.get("/api/auth/me").json() == {"account": None}
+    assert client.get("/api/auth/me").json() == {"account": None, "providers": NO_PROVIDERS}

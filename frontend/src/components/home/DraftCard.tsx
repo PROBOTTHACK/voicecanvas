@@ -45,10 +45,10 @@ export function DraftCard({ draft }: { draft: DraftSummary }) {
       >
         <div className="flex aspect-[16/10] items-center justify-center rounded-t-xl bg-app p-4">
           {thumbnail ? (
-            <img src={thumbnail} alt="" data-draft-thumbnail className="max-h-full max-w-full rounded-sm shadow-lg" />
+            <img src={thumbnail} alt="" data-draft-thumbnail className="max-h-full max-w-full rounded-sm shadow-sm" />
           ) : (
             <div
-              className="max-h-full max-w-full rounded-sm bg-canvas shadow-lg"
+              className="max-h-full max-w-full rounded-sm bg-canvas shadow-sm"
               style={{ aspectRatio: `${draft.width} / ${draft.height}`, [draft.width >= draft.height * 1.6 ? "width" : "height"]: "100%" }}
             />
           )}
@@ -130,7 +130,7 @@ function CardMenu({ items, onClose }: { items: { label: string; danger?: boolean
     };
   }, [onClose]);
   return (
-    <div ref={menu} role="menu" className="absolute right-2 bottom-12 z-20 w-36 rounded-lg border border-line bg-panel-raised p-1 shadow-2xl">
+    <div ref={menu} role="menu" className="absolute right-2 bottom-12 z-20 w-36 rounded-lg border border-line bg-panel-raised p-1 shadow-sm shadow-black/30">
       {items.map((item) => (
         <button
           key={item.label}

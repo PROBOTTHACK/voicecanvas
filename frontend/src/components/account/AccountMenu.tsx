@@ -54,12 +54,12 @@ export function AccountMenu() {
         aria-expanded={menuOpen}
         title={email}
         onClick={() => setMenuOpen((open) => !open)}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent uppercase transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-hover text-xs font-semibold text-fg uppercase transition-colors hover:bg-line focus-visible:outline-2 focus-visible:outline-accent"
       >
         {email.charAt(0)}
       </button>
       {menuOpen && (
-        <div role="menu" aria-label="Account" className="absolute top-10 right-0 z-30 w-56 rounded-lg border border-line bg-panel-raised p-1 text-sm shadow-xl">
+        <div role="menu" aria-label="Account" className="absolute top-10 right-0 z-30 w-56 rounded-lg border border-line bg-panel-raised p-1 text-sm shadow-lg shadow-black/30">
           <p className="truncate px-2.5 py-2 text-xs text-muted" title={email}>
             Signed in as <span className="text-fg">{email}</span>
           </p>

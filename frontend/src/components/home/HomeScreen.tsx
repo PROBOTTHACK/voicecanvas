@@ -6,6 +6,7 @@ import { useSyncStatus } from "../../features/sync/syncStatus";
 import { CreateDesign } from "./CreateDesign";
 import { DraftCard } from "./DraftCard";
 import { UploadOffer } from "./UploadOffer";
+import { Logo } from "../ui/Logo";
 
 /**
  * Home (EX-16): create a design from a size, and every draft kept in this
@@ -21,8 +22,7 @@ export function HomeScreen() {
     <div className="flex h-full flex-col overflow-hidden bg-app text-fg">
       <header className="relative flex h-14 shrink-0 items-center justify-between border-b border-line bg-panel px-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-sm font-bold">V</div>
-          <span className="text-sm font-semibold tracking-tight">VoiceCanvas</span>
+          <Logo />
           <span className="h-4 w-px bg-line" aria-hidden />
           <h1 className="text-sm text-subtle">Home</h1>
         </div>

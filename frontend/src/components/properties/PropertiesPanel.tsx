@@ -129,7 +129,7 @@ function ImageSection({ image, locked }: { image: ImageObject; locked: boolean }
       <PanelSection title="Crop">
         <p className="mb-2 text-xs leading-snug text-muted">Drag the handles to crop; Shift keeps proportions. Enter applies, Escape cancels.</p>
         <div className="flex gap-2">
-          <button type="button" onClick={() => applyCrop()} className={`${ACTION_BUTTON} justify-center bg-accent! text-fg!`}>
+          <button type="button" onClick={() => applyCrop()} className={`${ACTION_BUTTON} justify-center bg-fg! text-app!`}>
             Done
           </button>
           <button type="button" onClick={() => cancelCrop()} className={`${ACTION_BUTTON} justify-center`}>

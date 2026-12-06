@@ -88,7 +88,7 @@ export function LayersPanel() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label="Layers">
-      <h2 className="px-4 pt-4 pb-2 text-[11px] font-semibold uppercase tracking-wider text-subtle">Layers</h2>
+      <h2 className="px-4 pt-4 pb-2 text-xs font-medium text-muted">Layers</h2>
 
       {rows.length === 0 ? (
         <p className="px-4 text-xs leading-relaxed text-subtle">No layers yet — add a shape or text.</p>

@@ -30,7 +30,7 @@ function Segmented<T extends string | number>({ label, options, value, onChange 
           aria-checked={option.value === value}
           onClick={() => onChange(option.value)}
           className={`rounded-md px-2 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
-            option.value === value ? "bg-accent text-white" : "text-subtle hover:bg-hover hover:text-fg"
+            option.value === value ? "bg-hover text-fg" : "text-subtle hover:text-fg"
           }`}
         >
           {option.label}
@@ -93,7 +93,7 @@ export function ExportPanel({ anchor }: { anchor: React.RefObject<HTMLElement | 
       ref={panel}
       role="dialog"
       aria-label="Export"
-      className="absolute top-12 right-0 z-30 w-64 space-y-3 rounded-xl border border-line bg-panel-raised p-3 text-sm shadow-2xl"
+      className="absolute top-12 right-0 z-30 w-64 space-y-3 rounded-lg border border-line bg-panel-raised p-3 text-sm shadow-lg shadow-black/30"
     >
       <div className="space-y-1.5">
         <div className="text-xs text-subtle">Format</div>
@@ -119,7 +119,7 @@ export function ExportPanel({ anchor }: { anchor: React.RefObject<HTMLElement | 
           type="button"
           disabled={busy}
           onClick={() => void run()}
-          className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-xs font-medium text-white transition-colors hover:bg-accent/90 disabled:opacity-50"
+          className="inline-flex h-8 items-center rounded-md bg-fg px-3 text-xs font-medium text-app transition-colors hover:bg-fg/90 disabled:opacity-50"
         >
           {busy ? "Exporting…" : "Export"}
         </button>

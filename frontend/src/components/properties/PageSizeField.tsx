@@ -20,7 +20,7 @@ export function PageSizeField({ width, height }: { width: number; height: number
           onClick={() => setOpen(true)}
           aria-haspopup="dialog"
           title="Change the page size"
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-hover"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted hover:bg-hover hover:text-fg"
         >
           <Scaling size={12} />
           Resize

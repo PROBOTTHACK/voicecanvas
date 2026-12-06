@@ -3,7 +3,7 @@ import { SYNC_LABELS, useSyncStatus, type DesignSyncState } from "../../features
 
 const ICONS: Record<DesignSyncState["state"], { icon: LucideIcon; className: string }> = {
   synced: { icon: Cloud, className: "text-success" },
-  pending: { icon: CloudUpload, className: "text-accent" },
+  pending: { icon: CloudUpload, className: "text-muted" },
   local: { icon: HardDrive, className: "text-subtle" },
   offline: { icon: CloudOff, className: "text-subtle" },
   problem: { icon: AlertCircle, className: "text-danger" },

@@ -8,8 +8,8 @@ export function UploadOffer() {
   if (count === 0) return null;
   const designs = count === 1 ? "the design" : `the ${count} designs`;
   return (
-    <section role="region" aria-label="Save designs to your account" className="flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent-soft px-4 py-3">
-      <CloudUpload size={18} strokeWidth={1.75} className="text-accent" aria-hidden />
+    <section role="region" aria-label="Save designs to your account" className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-4 py-3">
+      <CloudUpload size={16} strokeWidth={1.75} className="text-muted" aria-hidden />
       <p className="min-w-0 flex-1 text-sm">Save {designs} in this browser to your account? You'll find them wherever you sign in.</p>
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => void answerUploadOffer(false)} className="h-8 rounded-lg px-3 text-sm text-muted transition-colors hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-accent">
@@ -18,7 +18,7 @@ export function UploadOffer() {
         <button
           type="button"
           onClick={() => void answerUploadOffer(true)}
-          className="h-8 rounded-lg bg-accent px-3 text-sm font-medium text-fg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="h-8 rounded-md bg-fg px-3 text-[13px] font-medium text-app transition-colors hover:bg-fg/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Save to account
         </button>

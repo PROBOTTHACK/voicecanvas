@@ -18,6 +18,7 @@ import { InlineRename } from "../ui/InlineRename";
 import { toggleExportPanel, useExportPanel } from "../../features/export/exportActions";
 import { ExportPanel } from "./ExportPanel";
 import { AccountMenu } from "../account/AccountMenu";
+import { Logo } from "../ui/Logo";
 import { SyncLabel } from "../home/SyncBadge";
 import { goHome } from "../../features/app/location";
 
@@ -49,8 +50,7 @@ export function EditorHeader() {
           title="Home: all your designs"
           className="flex items-center gap-3 rounded-md pr-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-sm font-bold">V</span>
-          <span className="text-sm font-semibold tracking-tight">VoiceCanvas</span>
+          <Logo />
         </button>
         <span className="h-4 w-px bg-line" aria-hidden />
         {renaming ? (
@@ -95,9 +95,9 @@ export function EditorHeader() {
           aria-haspopup="dialog"
           aria-expanded={exportOpen}
           onClick={toggleExportPanel}
-          className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="inline-flex h-8 items-center gap-1.5 rounded-md bg-fg px-3 text-[13px] font-medium text-app transition-colors hover:bg-fg/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <Download size={16} strokeWidth={1.75} />
+          <Download size={15} strokeWidth={1.75} />
           Export
         </button>
         {exportOpen && <ExportPanel anchor={exportButton} />}

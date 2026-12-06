@@ -20,7 +20,7 @@ export function IconButton({
 }: IconButtonProps) {
   const dimensions = size === "sm" ? "h-8 w-8" : "h-9 w-9";
   const state = active
-    ? "bg-accent-soft text-accent"
+    ? "bg-hover text-fg"
     : "text-muted hover:bg-hover hover:text-fg";
 
   return (

@@ -54,7 +54,7 @@ export function VoiceBar() {
     <div className="pointer-events-none absolute right-[248px] bottom-4 left-4 flex justify-center">
       <section
         aria-label="Voice"
-        className="pointer-events-auto w-full max-w-[520px] rounded-xl border border-line bg-panel/95 shadow-lg shadow-black/40 backdrop-blur"
+        className="pointer-events-auto w-full max-w-[520px] rounded-lg border border-line bg-panel shadow-lg shadow-black/30"
       >
         {voice.status === "clarifying" ? <ClarificationPanel question={voice.question} options={voice.options} /> : <VoiceStatus voice={voice} />}
         <form onSubmit={onSubmit} className="flex items-center gap-1.5 p-1.5">

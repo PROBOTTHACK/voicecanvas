@@ -52,7 +52,7 @@ export function UploadsPanel() {
         <button
           type="button"
           onClick={() => input.current?.click()}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-accent px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-accent"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-fg px-3 py-1.5 text-[13px] font-medium text-app transition-colors hover:bg-fg/90 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <ImagePlus size={16} strokeWidth={1.75} />
           Upload images

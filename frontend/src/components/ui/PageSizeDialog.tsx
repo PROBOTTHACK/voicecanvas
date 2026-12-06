@@ -96,7 +96,7 @@ export function PageSizeDialog({ title, confirmLabel, initial, scaleOption = fal
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[min(640px,90vh)] w-[min(640px,94vw)] flex-col rounded-xl border border-line bg-panel text-sm shadow-2xl"
+        className="flex max-h-[min(640px,90vh)] w-[min(640px,94vw)] flex-col rounded-lg border border-line bg-panel text-sm shadow-lg shadow-black/40"
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">{title}</h2>
@@ -115,7 +115,7 @@ export function PageSizeDialog({ title, confirmLabel, initial, scaleOption = fal
                 aria-selected={item.id === tab}
                 onClick={() => setTab(item.id)}
                 className={`block w-full rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
-                  item.id === tab ? "bg-accent-soft text-fg" : "text-subtle hover:bg-hover hover:text-fg"
+                  item.id === tab ? "bg-hover text-fg" : "text-subtle hover:bg-hover hover:text-fg"
                 }`}
               >
                 {item.label}
@@ -134,7 +134,7 @@ export function PageSizeDialog({ title, confirmLabel, initial, scaleOption = fal
                     aria-checked={isChosen(size)}
                     onClick={() => choose(size)}
                     className={`flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
-                      isChosen(size) ? "bg-accent text-white" : "text-fg hover:bg-hover"
+                      isChosen(size) ? "bg-accent-soft text-fg ring-1 ring-accent/60 ring-inset" : "text-fg hover:bg-hover"
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
@@ -193,7 +193,7 @@ export function PageSizeDialog({ title, confirmLabel, initial, scaleOption = fal
             <button type="button" onClick={onClose} className="h-8 rounded-lg px-3 text-xs font-medium text-subtle hover:bg-hover hover:text-fg">
               Cancel
             </button>
-            <button type="button" onClick={confirm} className="h-8 rounded-lg bg-accent px-3 text-xs font-medium text-white hover:bg-accent/90">
+            <button type="button" onClick={confirm} className="h-8 rounded-md bg-fg px-3 text-xs font-medium text-app hover:bg-fg/90">
               {confirmLabel}
             </button>
           </div>

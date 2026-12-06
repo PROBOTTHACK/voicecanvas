@@ -3,6 +3,7 @@
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,7 @@ from app.api.rate_limit import DailyBudget, FailureCounter, RateLimiter
 from app.auth.google import GoogleOAuth
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
+from app.frontend import serve_frontend
 from app.logging_setup import configure_logging
 from app.storage.objects import ObjectStore, S3ObjectStore
 
@@ -65,7 +67,16 @@ def create_app(
         yield
         await db_engine.dispose()
 
-    app = FastAPI(title="VoiceCanvas backend", version=health.SERVICE_VERSION, lifespan=lifespan)
+    production = settings.app_env == "production"
+    app = FastAPI(
+        title="VoiceCanvas backend",
+        version=health.SERVICE_VERSION,
+        lifespan=lifespan,
+        # The API's interactive docs are for development only.
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
     app.state.settings = settings
     app.state.engine = db_engine
     app.state.session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
@@ -113,6 +124,8 @@ def create_app(
     app.include_router(google_auth.router, prefix="/api")
     app.include_router(designs.router, prefix="/api")
     app.include_router(images.router, prefix="/api")
+    if settings.frontend_dist:
+        serve_frontend(app, Path(settings.frontend_dist))
     return app
 
 

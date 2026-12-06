@@ -52,10 +52,19 @@ class ObjectStore(Protocol):
 
     async def delete(self, key: str) -> None: ...
 
+    async def delete_prefix(self, prefix: str) -> int:
+        """Deletes every object whose key starts with `prefix`; how many."""
+        ...
+
 
 def checksum_of_hex(hex_digest: str) -> str:
     """A hex SHA-256 as storage writes checksums: base64 of the raw digest."""
     return base64.b64encode(bytes.fromhex(hex_digest)).decode("ascii")
+
+
+def owner_prefix(owner_id: object) -> str:
+    """Every image of one account: `images/<owner id>/`."""
+    return f"images/{owner_id}/"
 
 
 def image_key(owner_id: object, image_hash: str) -> str:
@@ -148,6 +157,25 @@ class S3ObjectStore:
         except (ClientError, BotoCoreError) as error:
             raise StorageUnavailable(str(error)) from error
 
+    async def delete_prefix(self, prefix: str) -> int:
+        # One at a time: simple, and works on every S3-compatible store (batch deletes
+        # need checksums some stores handle differently). Accounts hold few images.
+        try:
+            keys = await asyncio.to_thread(self._keys, prefix)
+            for key in keys:
+                await asyncio.to_thread(self._client.delete_object, Bucket=self._bucket, Key=key)
+        except (ClientError, BotoCoreError) as error:
+            raise StorageUnavailable(str(error)) from error
+        return len(keys)
+
+    def _keys(self, prefix: str) -> list[str]:
+        keys: list[str] = []
+        for page in self._client.get_paginator("list_objects_v2").paginate(
+            Bucket=self._bucket, Prefix=prefix
+        ):
+            keys.extend(item["Key"] for item in page.get("Contents", []))
+        return keys
+
 
 @dataclass
 class MemoryObjectStore:
@@ -189,6 +217,13 @@ class MemoryObjectStore:
     async def delete(self, key: str) -> None:
         self._check()
         self.objects.pop(key, None)
+
+    async def delete_prefix(self, prefix: str) -> int:
+        self._check()
+        keys = [key for key in self.objects if key.startswith(prefix)]
+        for key in keys:
+            del self.objects[key]
+        return len(keys)
 
     def upload(self, url: str, data: bytes, headers: dict[str, str]) -> bool:
         """The browser's PUT: refused unless it matches what was signed."""

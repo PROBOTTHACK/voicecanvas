@@ -1,17 +1,20 @@
-import { LogOut } from "lucide-react";
+import { LogOut, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "../../features/account/session";
 import { useAccountStore } from "../../store/accountStore";
+import { DeleteAccountDialog } from "./DeleteAccountDialog";
 import { SignInDialog } from "./SignInDialog";
 
 /**
  * The header's account control: "Sign in" when signed out, the account's initial with a
- * small menu (email, Sign out) when signed in, nothing while unknown or unavailable.
+ * small menu (email, Sign out, Delete account) when signed in, nothing while unknown or
+ * unavailable.
  */
 export function AccountMenu() {
   const account = useAccountStore((state) => state);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export function AccountMenu() {
     );
   }
 
-  const { email } = account.account;
+  const { email, hasPassword = true } = account.account;
   return (
     <div ref={menu} className="relative">
       <button
@@ -75,8 +78,22 @@ export function AccountMenu() {
             <LogOut size={14} strokeWidth={1.75} />
             Sign out
           </button>
+          <div className="my-1 h-px bg-line" aria-hidden />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false);
+              setDeleting(true);
+            }}
+            className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-danger hover:bg-hover"
+          >
+            <Trash2 size={14} strokeWidth={1.75} />
+            Delete account…
+          </button>
         </div>
       )}
+      {deleting && <DeleteAccountDialog email={email} hasPassword={hasPassword} onClose={() => setDeleting(false)} />}
     </div>
   );
 }

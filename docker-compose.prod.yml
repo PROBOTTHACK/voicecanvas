@@ -1,0 +1,95 @@
+# VoiceCanvas in production on one server (docs/DEPLOY_ORACLE.md).
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy is reachable from the internet (ports 80 and 443). The app, the database and
+# the image storage talk on Docker's internal network. Data lives in named volumes.
+
+# Its own project name, so it never touches the development containers (docker-compose.yml).
+name: voicecanvas-prod
+
+x-app: &app
+  build: .
+  image: voicecanvas-app
+  env_file: .env.prod
+  environment:
+    VOICECANVAS_APP_ENV: production
+    VOICECANVAS_DATABASE_URL: postgresql+asyncpg://voicecanvas:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.prod}@db:5432/voicecanvas
+    VOICECANVAS_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env.prod}
+    VOICECANVAS_CORS_ORIGINS: '["https://${DOMAIN}"]'
+    VOICECANVAS_STORAGE_ENDPOINT_URL: http://storage:7070
+    VOICECANVAS_STORAGE_PUBLIC_URL: https://storage.${DOMAIN}
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      storage:
+        condition: service_healthy
+
+  # Applies database migrations, then exits; the app starts after it.
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voicecanvas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: voicecanvas
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voicecanvas -d voicecanvas"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  storage:
+    image: versity/versitygw:v1.11.0
+    restart: unless-stopped
+    entrypoint: ["sh", "-c", "mkdir -p /data/$$BUCKET && exec versitygw posix /data"]
+    environment:
+      BUCKET: ${VOICECANVAS_STORAGE_BUCKET:-voicecanvas}
+      ROOT_ACCESS_KEY: ${VOICECANVAS_STORAGE_ACCESS_KEY:?set VOICECANVAS_STORAGE_ACCESS_KEY in .env.prod}
+      ROOT_SECRET_KEY: ${VOICECANVAS_STORAGE_SECRET_KEY:?set VOICECANVAS_STORAGE_SECRET_KEY in .env.prod}
+      VGW_CORS_ALLOW_ORIGIN: https://${DOMAIN}
+      VGW_HEALTH: /health
+      VGW_QUIET: "true"
+    volumes:
+      - objects:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:7070/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  caddy-data:
+  caddy-config:
+  db-data:
+  objects:

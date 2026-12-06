@@ -60,7 +60,8 @@ def test_register_signs_in(client: TestClient) -> None:
     assert response.status_code == 201
     body = response.json()
     assert body["email"] == address
-    assert set(body) == {"id", "email"}
+    assert set(body) == {"id", "email", "hasPassword"}
+    assert body["hasPassword"] is True
     me = client.get("/api/auth/me")
     assert me.status_code == 200 and me.json() == {"account": body, "providers": NO_PROVIDERS}
 

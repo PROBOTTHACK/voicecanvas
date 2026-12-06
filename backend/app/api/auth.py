@@ -13,7 +13,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ from app.auth.sessions import COOKIE_NAME, create_session, resolve_session, revo
 from app.config import Settings
 from app.db.engine import session as db_session
 from app.db.models import User
+from app.storage.objects import ObjectStore, StorageUnavailable, owner_prefix
 
 router = APIRouter(prefix="/auth", dependencies=[Depends(require_same_origin)])
 
@@ -39,6 +40,8 @@ MESSAGES = {
     "mismatch": "That email and password don't match.",
     "too_many": "Too many attempts. Wait a few minutes and try again.",
     "signed_out": "You're not signed in.",
+    "wrong_password": "That password isn't right.",
+    "delete_unavailable": "Your account can't be deleted right now. Try again in a few minutes.",
 }
 
 EMAIL_SHAPE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -55,6 +58,13 @@ class Credentials(BaseModel):
 class AccountOut(BaseModel):
     id: uuid.UUID
     email: str
+    # False for an account made with Google that never set a password (deleting it then
+    # needs no password).
+    hasPassword: bool  # noqa: N815 (the wire format is camelCase)
+
+    @staticmethod
+    def of(user: User) -> "AccountOut":
+        return AccountOut(id=user.id, email=user.email, hasPassword=user.password_hash is not None)
 
 
 def now_of(request: Request) -> datetime:
@@ -130,7 +140,7 @@ async def register(
             raise HTTPException(status_code=409, detail=MESSAGES["taken"]) from None
         token = await create_session(db, user, settings.session_days, now_of(request))
     set_session_cookie(response, token, settings)
-    return AccountOut(id=user.id, email=user.email)
+    return AccountOut.of(user)
 
 
 @router.post("/login")
@@ -160,7 +170,7 @@ async def login(
             await db.commit()
         token = await create_session(db, user, settings.session_days, now_of(request))
     set_session_cookie(response, token, settings)
-    return AccountOut(id=user.id, email=user.email)
+    return AccountOut.of(user)
 
 
 @router.post("/logout", status_code=204)
@@ -212,8 +222,45 @@ async def me(
         if error.status_code == 401:
             return MeOut(account=None, providers=_providers(request))
         raise
-    return MeOut(account=AccountOut(id=user.id, email=user.email), providers=_providers(request))
+    return MeOut(account=AccountOut.of(user), providers=_providers(request))
 
 
 def _providers(request: Request) -> dict[str, bool]:
     return {"google": getattr(request.app.state, "google", None) is not None}
+
+
+class DeleteAccountBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    # Required for an account with a password; an account made with Google has none.
+    password: Annotated[str, StringConstraints(max_length=1000)] | None = None
+
+
+@router.delete("/account", status_code=204)
+async def delete_account(
+    body: DeleteAccountBody,
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(db_session)],
+) -> None:
+    """Deletes the signed-in account and everything kept in it: designs, thumbnails, image
+    records and their stored files, sessions and linked Google identities. Drafts in the
+    browser are not touched. The stored files go first, so a storage failure leaves the
+    account whole rather than half-deleted."""
+    user = await current_user(request, response, db)
+    owner, email, password_hash = user.id, user.email, user.password_hash
+    if password_hash is not None:
+        failures: FailureCounter = request.app.state.login_failures
+        if failures.blocked(email):
+            raise HTTPException(status_code=429, detail=MESSAGES["too_many"])
+        if body.password is None or not verify_password(password_hash, body.password):
+            failures.record(email)
+            raise HTTPException(status_code=401, detail=MESSAGES["wrong_password"])
+    store: ObjectStore = request.app.state.object_store
+    try:
+        await store.delete_prefix(owner_prefix(owner))
+    except StorageUnavailable as error:
+        raise HTTPException(status_code=503, detail=MESSAGES["delete_unavailable"]) from error
+    async with database_errors():
+        await db.execute(delete(User).where(User.id == owner))
+        await db.commit()
+    _clear_cookie(response)

@@ -1,0 +1,23 @@
+# Caddy: HTTPS for VoiceCanvas (certificates are obtained and renewed automatically).
+# DOMAIN comes from .env.prod, e.g. vc.example.com or <server-ip>.sslip.io.
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+		# Images come from the storage host (presigned URLs); everything else from here.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://storage.{$DOMAIN}; connect-src 'self' https://storage.{$DOMAIN}; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+		-Server
+	}
+	reverse_proxy app:8000
+}
+
+# Image storage: browsers upload and download images here with presigned URLs. The Host
+# header is passed through unchanged, so the signatures match.
+storage.{$DOMAIN} {
+	reverse_proxy storage:7070
+}

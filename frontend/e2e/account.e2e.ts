@@ -169,3 +169,50 @@ test("accounts: continue with Google (Google's side mocked)", async ({ page }) =
   check("signed in after Google", true);
   checkConsoleClean(log);
 });
+
+test("accounts: delete account (password checked, then signed out; drafts stay)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const log = trackConsole(page);
+  let signedIn = true;
+  const deletions: unknown[] = [];
+  await page.route("**/api/auth/**", async (route: Route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/me")) {
+      const account = signedIn ? { id: "u-1", email: "kim@example.com", hasPassword: true } : null;
+      return route.fulfill({ json: { account, providers: { google: false } } });
+    }
+    if (path.endsWith("/account") && request.method() === "DELETE") {
+      const body = request.postDataJSON() as { password?: string };
+      deletions.push(body);
+      if (body.password !== "correct horse battery") return route.fulfill({ status: 401, json: { detail: "That password isn't right." } });
+      signedIn = false;
+      return route.fulfill({ status: 204, body: "" });
+    }
+    return route.fulfill({ status: 404, json: { detail: "Not Found" } });
+  });
+  await fakeDesignsApi(page);
+  await openEditor(page, { account: "own" });
+  const designId = await page.evaluate(() => window.location.hash);
+
+  await page.getByRole("button", { name: "Account: kim@example.com" }).click();
+  await page.getByRole("menuitem", { name: "Delete account…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete account" });
+  check("the dialog says what goes and what stays", ((await dialog.textContent()) ?? "").includes("The designs in this browser stay here."));
+  await dialog.getByLabel("Password").fill("wrong");
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await dialog.getByText("That password isn't right.").waitFor();
+  check("a wrong password keeps the account", signedIn);
+
+  await dialog.getByLabel("Password").fill("correct horse battery");
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await page.getByText("Your account was deleted. Your designs are still in this browser.").waitFor();
+  check("signed out after deleting", (await page.locator("header").getByRole("button", { name: "Sign in", exact: true }).count()) === 1);
+  check("the open design is still here", (await page.evaluate(() => window.location.hash)) === designId);
+  check("two requests: wrong then right", deletions.length === 2, JSON.stringify(deletions));
+
+  // The wrong password's 401 is induced: Chrome logs it. Drop exactly that entry.
+  const induced = log.errors.findIndex((error) => error.includes("status of 401"));
+  if (induced !== -1) log.errors.splice(induced, 1);
+  checkConsoleClean(log);
+});

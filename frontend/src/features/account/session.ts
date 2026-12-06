@@ -40,6 +40,20 @@ export const signIn = (email: string, password: string) => run(() => client.logi
 
 export const createAccount = (email: string, password: string) => run(() => client.register(email.trim(), password));
 
+/**
+ * Deletes the account on the server (its designs, images and sessions); the drafts in this
+ * browser stay. Signed out afterwards.
+ */
+export async function deleteAccount(password: string | null): Promise<AccountActionResult> {
+  try {
+    await client.deleteAccount(password);
+  } catch (error) {
+    return { ok: false, message: error instanceof AccountError ? error.message : "Something went wrong. Please try again." };
+  }
+  useAccountStore.setState({ status: "signed-out" }, true);
+  return { ok: true };
+}
+
 /** Signs out; the local state is signed out even if the server can't be reached. */
 export async function signOut(): Promise<void> {
   try {

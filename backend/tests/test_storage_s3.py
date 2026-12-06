@@ -70,3 +70,25 @@ def test_unreachable_storage_raises_storage_unavailable() -> None:
     )
     with pytest.raises(StorageUnavailable):
         asyncio.run(S3ObjectStore(settings).head("images/x/y"))
+
+
+def test_delete_prefix_removes_one_accounts_images(store: S3ObjectStore) -> None:
+    owner, other = uuid.uuid4(), uuid.uuid4()
+
+    async def run() -> None:
+        async with httpx.AsyncClient() as http:
+            for who, data in [(owner, b"a"), (owner, b"b"), (other, b"c")]:
+                image_hash = hashlib.sha256(data).hexdigest()
+                target = await store.presign_put(
+                    image_key(who, image_hash), "image/png", len(data), checksum_of_hex(image_hash)
+                )
+                assert (
+                    await http.put(target.url, content=data, headers=target.headers)
+                ).status_code == 200
+        assert await store.delete_prefix(f"images/{owner}/") == 2
+        assert await store.head(image_key(owner, hashlib.sha256(b"a").hexdigest())) is None
+        kept = image_key(other, hashlib.sha256(b"c").hexdigest())
+        assert await store.head(kept) is not None
+        await store.delete(kept)
+
+    asyncio.run(run())

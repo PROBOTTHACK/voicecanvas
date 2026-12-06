@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     storage_region: str = "us-east-1"
     storage_timeout_seconds: float = 10.0
     max_image_bytes: int = 10 * 1024 * 1024
+    # All of one account's images together (P-6); unused ones are cleaned up daily.
+    max_account_image_bytes: int = 500 * 1024 * 1024
     image_url_seconds: int = 300
 
     @property
@@ -89,6 +91,10 @@ class Settings(BaseSettings):
     # free-tier quota).
     rate_limit_per_minute: int = 20
     daily_request_budget: int = 1000
+
+    # Production: the built frontend (`npm run build` -> frontend/dist), served by this app
+    # so the app and /api share one origin. Unset in development (Vite serves it).
+    frontend_dist: str | None = None
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # Local debugging only: also log what was said. Never on in shared environments.

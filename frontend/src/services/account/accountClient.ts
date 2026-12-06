@@ -7,6 +7,8 @@
 export interface Account {
   id: string;
   email: string;
+  /** False for an account made with Google without a password (absent: assume it has one). */
+  hasPassword?: boolean;
 }
 
 /** A failure with a plain message for the sign-in dialog; `status` 0 = network. */
@@ -41,6 +43,8 @@ export interface AccountClient {
   register(email: string, password: string): Promise<Account>;
   login(email: string, password: string): Promise<Account>;
   logout(): Promise<void>;
+  /** Deletes the signed-in account and everything kept in it (the password if it has one). */
+  deleteAccount(password: string | null): Promise<void>;
 }
 
 function isAccount(value: unknown): value is Account {
@@ -89,6 +93,10 @@ export function createAccountClient({ base = "/api/auth", fetch: fetchImpl = (..
     login: (email, password) => signIn("/login", email, password),
     async logout() {
       const result = await call("/logout", { method: "POST" });
+      if (result.status !== 204) throw failure(result);
+    },
+    async deleteAccount(password) {
+      const result = await call("/account", { method: "DELETE", body: JSON.stringify(password === null ? {} : { password }) });
       if (result.status !== 204) throw failure(result);
     },
   };

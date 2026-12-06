@@ -21,7 +21,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -140,6 +140,16 @@ async def upload(
     async with _unavailable():
         if await _has(db, owner, image_hash):
             return JSONResponse({"exists": True})
+        used = await db.scalar(
+            select(func.coalesce(func.sum(Image.size_bytes), 0)).where(Image.owner_id == owner)
+        )
+        if (used or 0) + body.size > settings.max_account_image_bytes:
+            limit = settings.max_account_image_bytes / (1024 * 1024)
+            full = (
+                f"Your account's image storage is full ({limit:g} MB). "
+                "Delete designs with images you no longer need."
+            )
+            raise HTTPException(status_code=413, detail=full)
         target = await _store(request).presign_put(
             image_key(owner, image_hash), body.mime, body.size, checksum_of_hex(image_hash)
         )

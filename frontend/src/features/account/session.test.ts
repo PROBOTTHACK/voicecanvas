@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { ACCOUNT_MESSAGES, AccountError, createAccountClient, type AccountClient } from "../../services/account/accountClient";
 import { createInitialAccountState, useAccountStore } from "../../store/accountStore";
-import { configureAccount, createAccount, loadSession, signIn, signOut } from "./session";
+import { configureAccount, createAccount, deleteAccount, loadSession, signIn, signOut } from "./session";
 
 const ME = { id: "u-1", email: "kim@example.com" };
 const json = (status: number, body: unknown) => new Response(status === 204 ? null : JSON.stringify(body), { status });
@@ -63,6 +63,7 @@ describe("session", () => {
       login: async (email) => ({ id: "u-1", email }),
       register: async (email) => ({ id: "u-2", email }),
       logout: async () => {},
+      deleteAccount: async () => {},
     };
     configureAccount(fake);
   });
@@ -93,6 +94,20 @@ describe("session", () => {
     };
     expect(await createAccount("kim@example.com", "longpassword")).toEqual({ ok: false, message: "An account with this email already exists. Sign in instead." });
     expect(useAccountStore.getState()).toEqual({ status: "signed-out" });
+  });
+
+  it("delete account: signed out on success; a refusal keeps the account and says why", async () => {
+    useAccountStore.setState({ status: "signed-in", account: ME }, true);
+    const passwords: (string | null)[] = [];
+    fake.deleteAccount = async (password) => {
+      passwords.push(password);
+      if (password !== "right") throw new AccountError("That password isn't right.", 401);
+    };
+    expect(await deleteAccount("wrong")).toEqual({ ok: false, message: "That password isn't right." });
+    expect(useAccountStore.getState().status).toBe("signed-in");
+    expect(await deleteAccount("right")).toEqual({ ok: true });
+    expect(useAccountStore.getState()).toEqual({ status: "signed-out" });
+    expect(passwords).toEqual(["wrong", "right"]);
   });
 
   it("sign out always ends signed out, even if the server can't be reached", async () => {

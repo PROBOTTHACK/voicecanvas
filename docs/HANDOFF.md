@@ -1,17 +1,23 @@
-# Handoff: voice, persistence P-1 to P-5 and demo-ready voice (2026-12-06)
+# Handoff: ready to deploy (2026-12-06)
 
-**Start a new session by reading** `CLAUDE.md`, this file, [`DEMO.md`](DEMO.md) and [`PERSISTENCE_PLAN.md`](PERSISTENCE_PLAN.md).
+**Start a new session by reading** `CLAUDE.md`, this file, [`DEPLOY_ORACLE.md`](DEPLOY_ORACLE.md) and [`DEMO.md`](DEMO.md).
 
-P-5 is committed (`e0c034a`). Demo-ready voice is built and committed together with this handoff once the user approves. Its parts: real-model measurement, prompt and `ids` fixes, spoken replies, the demo script and the golden `demo` category.
+Done on `feat/voice-agent` (pushed to `origin`):
+- voice V-1 to V-7, persistence P-1 to P-5;
+- demo-ready voice (`3e5ce52`), the UI polish (`6ac21e4`), Google sign-in (`3d6b817`);
+- the production package and readiness (P-6): Dockerfile, `docker-compose.prod.yml`, Caddy, delete account, image quota, cleanup, backups. It is committed with this handoff once the user approves.
 
 **Next steps:**
-- Re-measure the golden categories the free quota cut off (position, page, history, multi, unsupported, injection) on a fresh day.
-- Then P-6 (readiness). It has no detailed plan yet: write one in plan mode and get approval before building. The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
+1. Go live on Oracle with the user, following `DEPLOY_ORACLE.md`. They create the Oracle (and Google OAuth) accounts.
+2. Re-measure the golden categories the free quota cut off (position, page, history, multi, unsupported, injection) on a fresh day.
+3. Merge `feat/voice-agent` into `main` once the deployment is verified.
+
+The previous handoff, written at the end of the manual editor phase, is in git history at commit `ff92e78`.
 
 ## Where things stand
-- **Branch:** `feat/voice-agent`. It is not merged to `main` and not pushed.
+- **Branch:** `feat/voice-agent`, pushed to `origin`; not merged to `main`.
 - **Voice phase:** V-1 to V-7 are done ([`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md)). V-8 (streaming and WebSockets) was left for later.
-- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API), P-4 (sync) and P-5 (images) are done. **Next is P-6 (readiness)**: R2 by settings, account deletion, quotas, image garbage collection, backup and deployment notes.
+- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API), P-4 (sync) and P-5 (images) are done, and P-6 (readiness) is built. R2 stays possible by settings, but the chosen host (Oracle) runs the storage itself.
 - **Commits on the branch** (oldest first):
 
 | Commit | Milestone |
@@ -50,13 +56,14 @@ P-5 is committed (`e0c034a`). Demo-ready voice is built and committed together w
 
 | Check | Result |
 |---|---|
-| Backend `pytest` (PostgreSQL and storage running) | 442 passed |
+| Backend `pytest` (PostgreSQL and storage running) | 468 passed |
 | `ruff check`, `ruff format --check`, `mypy` (strict) | clean |
 | Frontend `npx tsc -b` and `npm run lint` | clean |
-| `npm test` | 1184 unit tests |
+| `npm test` | 1188 unit tests |
 | `npm run build` | OK |
-| `npx playwright test` | 37/37 (about 13 min) |
+| `npx playwright test` | 39/39 (about 13 min) |
 | Golden set, real model (2026-12-06) | first run 87/107 (11 unanswered: DNS, rate limit); after the fixes 79 of the 80 answered correct, no retries, median 1.8 s; the rest hit the daily free limit (see `DEMO.md`) |
+| Production stack locally (`docker-compose.prod.yml`, `DOMAIN=localhost`) | smoke 9/9: HTTPS, Secure cookie, photo through presigned storage, sync, voice, delete account removes its files, no console or CSP errors; backup, restore and the cleanup job run |
 | P-5 live check (real backend, throw-away database and bucket, two browsers) | 17/17: one object per photo, design JSON about 1 KB, duplicate adds no object, second browser shows the photo, offline message then opens once online, `.vcanvas` still embeds the photo |
 
 ## What exists

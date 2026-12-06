@@ -129,3 +129,12 @@ Change any of these only with a documented reason (add a dated entry below).
   - **The app learns whether Google is set up** from `/api/auth/me` (`providers`), so there is no extra request. Without `VOICECANVAS_GOOGLE_CLIENT_ID`/`_SECRET`, the button is hidden.
   - **Failures** come back as `?signin=cancelled|failed|unavailable` and show one plain message. Details go to the server log only.
   - **Setup:** `GOOGLE_SIGNIN.md`.
+- **2026-12-06 — Production package and readiness (P-6).**
+  - **One image, one origin.** A multi-stage `Dockerfile` builds the frontend, and the backend serves it (`app/frontend.py`: content-hashed `/assets` cached for a year, `index.html` never cached, `/api` untouched). Cookies, the same-origin guard and Google's redirect need nothing else.
+  - **`docker-compose.prod.yml`** (project `voicecanvas-prod`, so it never touches the development containers) runs five services: Caddy (automatic HTTPS, security headers and CSP), app, a one-shot `migrate`, PostgreSQL and VersityGW. Only Caddy publishes ports. Image storage is served at `storage.<DOMAIN>`, with the Host header kept so presigned signatures match. In production, the API docs are off.
+  - **Delete my account** (`DELETE /api/auth/account`, password required when the account has one; `hasPassword` is on the account): the stored files go first, so a storage failure leaves the account whole; then the user row, which cascades to everything else. Drafts in the browser stay.
+  - **Limits and upkeep:**
+    - 500 MB of images per account (413 with a plain message);
+    - a daily cleanup of images no design uses, after a 24-hour grace;
+    - daily backups (`pg_dump` plus a tar of the storage volume, keeping 7), restore tried once.
+  - **Hosting:** Oracle Cloud's Always Free Arm VM, by the user's choice (`DEPLOY_ORACLE.md`). It needs HTTPS for the microphone; `<ip>.sslip.io` works without a domain.

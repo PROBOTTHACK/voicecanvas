@@ -1,6 +1,7 @@
 # VoiceCanvas: one image with the built frontend and the backend that serves it.
 # Builds natively on arm64 (Oracle Ampere) and amd64.
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   Render: render.yaml (docs/DEPLOY_RENDER.md)
+#   A server: docker compose -f docker-compose.prod.yml up -d --build (docs/DEPLOY_ORACLE.md)
 
 # --- 1. The frontend (Vite build) --------------------------------------------------------
 FROM node:24-slim AS frontend
@@ -29,5 +30,8 @@ COPY --from=frontend /build/frontend/dist /app/frontend-dist
 USER voicecanvas
 ENV PATH="/app/backend/.venv/bin:$PATH"
 EXPOSE 8000
-# Caddy in front terminates HTTPS and forwards the client's address.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Migrations first (Render's free plan has no separate step; with Compose, `migrate` has
+# already run them and this is a no-op), then the app on $PORT (Render sets it; 8000
+# otherwise). A proxy in front (Caddy, Render) terminates HTTPS and forwards the client's
+# address.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

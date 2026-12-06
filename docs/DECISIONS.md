@@ -138,3 +138,9 @@ Change any of these only with a documented reason (add a dated entry below).
     - a daily cleanup of images no design uses, after a 24-hour grace;
     - daily backups (`pg_dump` plus a tar of the storage volume, keeping 7), restore tried once.
   - **Hosting:** Oracle Cloud's Always Free Arm VM, by the user's choice (`DEPLOY_ORACLE.md`). It needs HTTPS for the microphone; `<ip>.sslip.io` works without a domain.
+- **2026-12-06 — Free hosting without a card: Render + Neon, images in PostgreSQL.**
+  - **Why:** Oracle's sign-up asks for a credit card, which the user doesn't have. Render (free Docker web service), Neon (free PostgreSQL) and Groq don't. Cloudflare R2 asks for a payment method too, so it is out as well.
+  - **Images in the database** (`storage_backend=database`, `app/storage/database_store.py`): table `image_blobs`, behind the same `ObjectStore` interface. The browser flow and the frontend are unchanged: the "presigned" URLs point at this app (`/api/blobs/<token>`), with an HMAC-SHA256 token that allows one action on one key until it expires. An upload must match the signed type, size and SHA-256, the same checks S3 makes. Neon's free 0.5 GB limits accounts to 50 MB of images there; fine for a prototype. S3 stays the default.
+  - **No proxy in front:** the app sends the security headers and CSP itself in production (`app/security_headers.py`, the same as the Caddyfile's).
+  - **No cron or pre-deploy step on the free plan:** the container runs `alembic upgrade head` before starting, and the app cleans up unused images once after each start. The public URL and CORS origin default to Render's `RENDER_EXTERNAL_URL`. Neon's connection string is accepted as pasted (`sslmode` becomes asyncpg's `ssl`, `channel_binding` is dropped).
+  - **Trade-off:** the free service sleeps after 15 minutes (a minute to wake). A free pinger keeps it awake.

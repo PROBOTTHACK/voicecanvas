@@ -1,0 +1,34 @@
+# Render Blueprint: VoiceCanvas on Render's free plan, with the database on Neon
+# (docs/DEPLOY_RENDER.md). Render builds the Dockerfile; the app serves the frontend and
+# /api on one https address, and keeps uploaded images in the database.
+services:
+  - type: web
+    name: voicecanvas
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: VOICECANVAS_APP_ENV
+        value: production
+      - key: VOICECANVAS_STORAGE_BACKEND
+        value: database
+      # Signs the image upload and download links.
+      - key: VOICECANVAS_SECRET_KEY
+        generateValue: true
+      # Neon's free tier holds about 0.5 GB: at most 50 MB of images per account.
+      - key: VOICECANVAS_MAX_ACCOUNT_IMAGE_BYTES
+        value: "52428800"
+      # Asked for when the Blueprint is created (never stored in this file):
+      # Neon's connection string, pasted as is (the direct one, not "-pooler").
+      - key: VOICECANVAS_DATABASE_URL
+        sync: false
+      # The Groq key (https://console.groq.com/keys).
+      - key: VOICECANVAS_LLM_API_KEY
+        sync: false
+      # Optional, for "Continue with Google" (docs/GOOGLE_SIGNIN.md); leave empty to hide it.
+      - key: VOICECANVAS_GOOGLE_CLIENT_ID
+        sync: false
+      - key: VOICECANVAS_GOOGLE_CLIENT_SECRET
+        sync: false

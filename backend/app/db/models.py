@@ -21,7 +21,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-__all__ = ["Base", "Design", "DesignThumbnail", "Image", "OAuthIdentity", "User", "UserSession"]
+__all__ = [
+    "Base",
+    "Design",
+    "DesignThumbnail",
+    "Image",
+    "ImageBlob",
+    "OAuthIdentity",
+    "User",
+    "UserSession",
+]
 
 
 class User(Base):
@@ -118,6 +127,22 @@ class Image(Base):
     hash: Mapped[str] = mapped_column(CHAR(64), primary_key=True)
     mime: Mapped[str] = mapped_column(String(20))
     size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ImageBlob(Base):
+    """An image's bytes kept in PostgreSQL, when `storage_backend` is "database" (free
+    hosting with no object storage; app/storage/database_store.py). `key` is the storage
+    key (`images/<owner_id>/<hash>`), so it mirrors an S3 object."""
+
+    __tablename__ = "image_blobs"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(100))
+    size: Mapped[int] = mapped_column(Integer)
+    # Base64 of the SHA-256 digest, as S3 reports checksums.
+    checksum_sha256: Mapped[str] = mapped_column(String(44))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

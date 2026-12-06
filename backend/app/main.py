@@ -1,8 +1,10 @@
 """FastAPI application factory. Run in dev with ``uv run fastapi dev app/main.py``."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -14,14 +16,17 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from app.agent.providers.base import LLMProvider
 from app.agent.providers.fake import FakeProvider
 from app.agent.providers.openai_compatible import OpenAICompatibleProvider
-from app.api import agent, auth, designs, google_auth, health, images
+from app.api import agent, auth, blobs, designs, google_auth, health, images
 from app.api.rate_limit import DailyBudget, FailureCounter, RateLimiter
 from app.auth.google import GoogleOAuth
 from app.config import Settings, get_settings
 from app.db.engine import create_engine
 from app.frontend import serve_frontend
 from app.logging_setup import configure_logging
-from app.storage.objects import ObjectStore, S3ObjectStore
+from app.maintenance.gc_images import collect_garbage
+from app.security_headers import add_security_headers
+from app.storage.factory import store_from_settings
+from app.storage.objects import ObjectStore
 
 logger = logging.getLogger("voicecanvas")
 
@@ -50,6 +55,15 @@ def google_from_settings(settings: Settings) -> GoogleOAuth | None:
     )
 
 
+async def _clean_up_images(app: FastAPI) -> None:
+    try:
+        async with app.state.session_factory() as db:
+            removed = await collect_garbage(db, app.state.object_store, datetime.now(UTC))
+        logger.info("removed %d unused images", removed)
+    except Exception:  # noqa: BLE001 - a failed cleanup must never stop the app; next start retries
+        logger.exception("cleaning up unused images failed")
+
+
 def create_app(
     settings: Settings,
     provider: LLMProvider | None = None,
@@ -62,12 +76,21 @@ def create_app(
     configure_logging(settings)
     db_engine = engine if engine is not None else create_engine(settings)
 
+    production = settings.app_env == "production"
+    background: set[asyncio.Task[None]] = set()
+
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Hosting with no cron (Render's free plan): clean up unused images once per start.
+        if production and settings.storage_backend == "database":
+            task = asyncio.create_task(_clean_up_images(app))
+            background.add(task)
+            task.add_done_callback(background.discard)
         yield
+        for task in background:
+            task.cancel()
         await db_engine.dispose()
 
-    production = settings.app_env == "production"
     app = FastAPI(
         title="VoiceCanvas backend",
         version=health.SERVICE_VERSION,
@@ -90,11 +113,17 @@ def create_app(
     # Designs: saves and deletes per account.
     app.state.design_write_limiter = RateLimiter(settings.design_writes_per_minute, 60)
     # Images (P-5): object storage (no connection until first used), uploads per account.
-    app.state.object_store = object_store if object_store is not None else S3ObjectStore(settings)
+    app.state.object_store = (
+        object_store
+        if object_store is not None
+        else store_from_settings(settings, app.state.session_factory)
+    )
     app.state.image_write_limiter = RateLimiter(settings.design_writes_per_minute, 60)
     # Sign in with Google, when it is set up.
     app.state.google = google if google is not None else google_from_settings(settings)
 
+    if production:
+        add_security_headers(app, settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -124,6 +153,7 @@ def create_app(
     app.include_router(google_auth.router, prefix="/api")
     app.include_router(designs.router, prefix="/api")
     app.include_router(images.router, prefix="/api")
+    app.include_router(blobs.router, prefix="/api")
     if settings.frontend_dist:
         serve_frontend(app, Path(settings.frontend_dist))
     return app

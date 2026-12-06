@@ -1,5 +1,6 @@
 """Deletes uploaded images no design of their owner refers to any more (rows and stored
-files). Run daily on the server:
+files). With images in the database (Render), the app runs it once at every start. On a
+server, run it daily:
 
     docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm app \
         python -m app.maintenance.gc_images
@@ -22,7 +23,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.db.engine import create_engine
 from app.db.models import Image
-from app.storage.objects import ObjectStore, S3ObjectStore, StorageUnavailable, image_key
+from app.storage.factory import store_from_settings
+from app.storage.objects import ObjectStore, StorageUnavailable, image_key
 
 logger = logging.getLogger("voicecanvas.gc")
 GRACE = timedelta(hours=24)
@@ -74,8 +76,11 @@ async def main() -> int:
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(name)s %(message)s")
     engine = create_engine(settings)
     try:
-        async with async_sessionmaker(engine, expire_on_commit=False)() as db:
-            removed = await collect_garbage(db, S3ObjectStore(settings), datetime.now(UTC))
+        sessions = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessions() as db:
+            removed = await collect_garbage(
+                db, store_from_settings(settings, sessions), datetime.now(UTC)
+            )
     except StorageUnavailable as error:
         logger.error("image storage unavailable: %s", error)
         return 1

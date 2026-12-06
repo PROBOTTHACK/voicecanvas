@@ -1,5 +1,7 @@
 # Deploying VoiceCanvas on Oracle Cloud (Always Free)
 
+> Oracle's sign-up asks for a credit card. Free with no card: [`DEPLOY_RENDER.md`](DEPLOY_RENDER.md) (Render + Neon).
+
 One free Arm server runs everything: Caddy (HTTPS), the app (frontend + API), PostgreSQL and
 the image storage, with Docker Compose. Budget about an hour the first time.
 

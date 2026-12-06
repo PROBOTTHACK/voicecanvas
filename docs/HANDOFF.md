@@ -1,14 +1,15 @@
 # Handoff: ready to deploy (2026-12-06)
 
-**Start a new session by reading** `CLAUDE.md`, this file, [`DEPLOY_ORACLE.md`](DEPLOY_ORACLE.md) and [`DEMO.md`](DEMO.md).
+**Start a new session by reading** `CLAUDE.md`, this file, [`DEPLOY_RENDER.md`](DEPLOY_RENDER.md) and [`DEMO.md`](DEMO.md).
 
 Done on `feat/voice-agent` (pushed to `origin`):
 - voice V-1 to V-7, persistence P-1 to P-5;
 - demo-ready voice (`3e5ce52`), the UI polish (`6ac21e4`), Google sign-in (`3d6b817`);
-- the production package and readiness (P-6): Dockerfile, `docker-compose.prod.yml`, Caddy, delete account, image quota, cleanup, backups. It is committed with this handoff once the user approves.
+- the production package and readiness (P-6): Dockerfile, `docker-compose.prod.yml`, Caddy, delete account, image quota, cleanup, backups (`a42cf68`);
+- free hosting with no card: Render + Neon, with images kept in PostgreSQL (`render.yaml`, `DEPLOY_RENDER.md`).
 
 **Next steps:**
-1. Go live on Oracle with the user, following `DEPLOY_ORACLE.md`. They create the Oracle (and Google OAuth) accounts.
+1. Go live on Render + Neon with the user, following `DEPLOY_RENDER.md`. They create the Neon, Render (and Google OAuth) accounts. Oracle asks for a credit card, which the user doesn't have; `DEPLOY_ORACLE.md` stays for a server of one's own.
 2. Re-measure the golden categories the free quota cut off (position, page, history, multi, unsupported, injection) on a fresh day.
 3. Merge `feat/voice-agent` into `main` once the deployment is verified.
 
@@ -17,7 +18,7 @@ The previous handoff, written at the end of the manual editor phase, is in git h
 ## Where things stand
 - **Branch:** `feat/voice-agent`, pushed to `origin`; not merged to `main`.
 - **Voice phase:** V-1 to V-7 are done ([`VOICE_BACKEND_PLAN.md`](VOICE_BACKEND_PLAN.md)). V-8 (streaming and WebSockets) was left for later.
-- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API), P-4 (sync) and P-5 (images) are done, and P-6 (readiness) is built. R2 stays possible by settings, but the chosen host (Oracle) runs the storage itself.
+- **Cloud persistence phase:** P-1 (database foundation), P-2 (accounts), P-3 (designs API), P-4 (sync) and P-5 (images) are done, and P-6 (readiness) is built. Images go to S3-compatible storage (`storage_backend=s3`: VersityGW in development and on a server, or R2) or into PostgreSQL (`storage_backend=database`: Render + Neon).
 - **Commits on the branch** (oldest first):
 
 | Commit | Milestone |
